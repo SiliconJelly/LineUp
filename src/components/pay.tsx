@@ -1,0 +1,247 @@
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+
+import type { WalletMethod, WalletTxn } from '@/data/types';
+import { checkout } from '@/payments/checkout';
+import { useTurfy, walletBalance } from '@/store/useTurfy';
+import { color, font, radius, space } from '@/theme/tokens';
+
+import { Button, Icon, Sheet, taka, tap, Txt, type IconName } from './ui';
+
+export const methodIcons: Record<WalletMethod, IconName> = {
+  bKash: 'cellphone',
+  Nagad: 'cellphone-wireless',
+  Rocket: 'rocket-launch-outline',
+  Card: 'credit-card-outline',
+  Bank: 'bank-outline',
+  'Bangla QR': 'qrcode',
+  Wallet: 'wallet-outline',
+};
+
+const TEST_METHODS: WalletMethod[] = ['bKash', 'Nagad', 'Rocket', 'Card', 'Bank', 'Bangla QR'];
+
+type Phase = { k: 'choose' } | { k: 'working' } | { k: 'test' } | { k: 'done'; method: WalletMethod } | { k: 'error'; message: string };
+
+/**
+ * One way to pay everywhere in Turfy: from your balance, or through EPS
+ * (bKash, Nagad, Rocket, cards, banks and Bangla QR). Top-ups only use EPS.
+ * Records the money movement in the wallet, then calls `onPaid`.
+ */
+export function PaySheet({
+  open,
+  onClose,
+  amount,
+  title,
+  kind,
+  orderId,
+  onPaid,
+  amountOptions,
+}: {
+  open: boolean;
+  onClose: () => void;
+  amount: number;
+  /** What it's for, as the receipt will say it. */
+  title: string;
+  kind: WalletTxn['kind'];
+  /** Your order id. Made up from the kind and time if you leave it out. */
+  orderId?: string;
+  /** Runs once the money is confirmed. */
+  onPaid: (p: { method: WalletMethod; ref?: string }) => void;
+  /** For top-ups: amounts to pick from. */
+  amountOptions?: number[];
+}) {
+  const [chosen, setChosen] = useState<number | null>(null);
+  const amt = chosen ?? amount;
+  const balance = useTurfy(walletBalance);
+  const me = useTurfy((s) => s.session);
+  const topUp = useTurfy((s) => s.topUp);
+  const spend = useTurfy((s) => s.spend);
+  const isTopUp = kind === 'topup';
+  const canWallet = !isTopUp && balance >= amt;
+  const [source, setSource] = useState<'wallet' | 'eps' | null>(null);
+  const [phase, setPhase] = useState<Phase>({ k: 'choose' });
+  const pick = source ?? (canWallet ? 'wallet' : 'eps');
+
+  const close = () => {
+    setPhase({ k: 'choose' });
+    setSource(null);
+    setChosen(null);
+    onClose();
+  };
+
+  /** Money arrived through EPS: top-ups stay in the wallet, purchases pass straight through. */
+  const settleEps = (method: WalletMethod, ref: string) => {
+    topUp(amt, method, ref);
+    if (!isTopUp) spend(amt, title, kind, method);
+    tap('success');
+    setPhase({ k: 'done', method });
+    onPaid({ method, ref });
+  };
+
+  const pay = async () => {
+    if (pick === 'wallet') {
+      if (!spend(amt, title, kind)) return setPhase({ k: 'error', message: `Your balance is ${taka(balance)}. Top up or pay with EPS.` });
+      tap('success');
+      setPhase({ k: 'done', method: 'Wallet' });
+      onPaid({ method: 'Wallet' });
+      return;
+    }
+    setPhase({ k: 'working' });
+    const r = await checkout({ amount: amt, purpose: title, orderId: orderId ?? `${kind}-${Date.now()}`, customer: { name: me?.name ?? '', phone: me?.phone ?? '' } });
+    if (r.kind === 'test') setPhase({ k: 'test' });
+    else if (r.kind === 'paid') settleEps(r.method, r.ref);
+    else if (r.kind === 'cancelled') setPhase({ k: 'choose' });
+    else setPhase({ k: 'error', message: r.message });
+  };
+
+  const sheetTitle = phase.k === 'done' ? (isTopUp ? 'Money added' : 'Paid') : isTopUp ? `Top up ${taka(amt)}` : `Pay ${taka(amt)}`;
+
+  return (
+    <Sheet open={open} title={sheetTitle} onClose={close}>
+      <View style={styles.body}>
+        {phase.k === 'done' ? (
+          <View style={styles.centre}>
+            <View style={styles.tick}>
+              <Icon name="check" size={30} tint={color.onAccent} />
+            </View>
+            <Txt v="title" style={{ fontFamily: font.display, fontSize: 40, lineHeight: 44 }}>
+              {taka(amt)}
+            </Txt>
+            <Txt v="dim" style={{ textAlign: 'center' }}>
+              {isTopUp ? `Added with ${phase.method}. Your balance is ${taka(balance)}.` : `${title}. Paid with ${phase.method === 'Wallet' ? 'your Turfy balance' : phase.method}.`}
+            </Txt>
+            <Button label="Done" style={{ alignSelf: 'stretch' }} onPress={close} />
+          </View>
+        ) : phase.k === 'working' ? (
+          <View style={[styles.centre, { paddingVertical: space.xxl }]}>
+            <ActivityIndicator color={color.accent} />
+            <Txt v="dim">Opening secure checkout…</Txt>
+          </View>
+        ) : phase.k === 'test' ? (
+          <View style={{ gap: space.md }}>
+            <View style={styles.testBanner} accessibilityRole="alert">
+              <Icon name="flask-outline" size={18} tint={color.warn} />
+              <Txt v="label" tint={color.warn} style={{ flex: 1 }}>
+                Test mode. EPS isn’t connected on this server yet, so no money moves. Pick how you’d pay.
+              </Txt>
+            </View>
+            <View style={styles.grid}>
+              {TEST_METHODS.map((m) => (
+                <Pressable
+                  key={m}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Pay ${taka(amt)} with ${m}, test mode`}
+                  onPress={() => {
+                    setPhase({ k: 'working' });
+                    setTimeout(() => settleEps(m, `TEST-${Date.now().toString().slice(-8)}`), 1100);
+                  }}
+                  style={({ pressed }) => [styles.method, pressed && { backgroundColor: color.surfaceAlt }]}>
+                  <Icon name={methodIcons[m]} tint={color.ink} />
+                  <Txt v="label" tint={color.ink}>
+                    {m}
+                  </Txt>
+                </Pressable>
+              ))}
+            </View>
+            <Button kind="ghost" label="Back" onPress={() => setPhase({ k: 'choose' })} />
+          </View>
+        ) : (
+          <View style={{ gap: space.md }}>
+            {amountOptions ? (
+              <View style={styles.amounts} accessibilityRole="radiogroup" accessibilityLabel="Amount">
+                {amountOptions.map((a) => (
+                  <Pressable
+                    key={a}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: a === amt }}
+                    onPress={() => {
+                      tap();
+                      setChosen(a);
+                    }}
+                    style={[styles.amount, a === amt && { borderColor: color.accent, backgroundColor: color.accentSoft }]}>
+                    <Txt v="headline" style={{ fontFamily: font.display, fontSize: 22 }} tint={a === amt ? color.accent : color.ink}>
+                      {taka(a)}
+                    </Txt>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+            <Txt v="dim">{title}</Txt>
+            <View style={{ gap: space.sm }} accessibilityRole="radiogroup">
+              {!isTopUp ? (
+                <Option
+                  icon="wallet-outline"
+                  title="Turfy balance"
+                  body={canWallet ? `${taka(balance)} available` : `${taka(balance)} available. Top up ${taka(amt - balance)} more to use it`}
+                  selected={pick === 'wallet'}
+                  disabled={!canWallet}
+                  onPress={() => setSource('wallet')}
+                />
+              ) : null}
+              <Option
+                icon="shield-lock-outline"
+                title="bKash, Nagad, card or bank"
+                body="Secure checkout by EPS. Rocket and Bangla QR too."
+                selected={pick === 'eps'}
+                onPress={() => setSource('eps')}
+              />
+            </View>
+            {phase.k === 'error' ? (
+              <Txt v="label" tint={color.live} accessibilityRole="alert">
+                {phase.message}
+              </Txt>
+            ) : null}
+            <Button icon={pick === 'wallet' ? 'check' : 'lock-outline'} label={`${isTopUp ? 'Add' : 'Pay'} ${taka(amt)}`} onPress={pay} />
+          </View>
+        )}
+      </View>
+    </Sheet>
+  );
+}
+
+function Option({ icon, title, body, selected, disabled, onPress }: { icon: IconName; title: string; body: string; selected: boolean; disabled?: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ selected, disabled }}
+      accessibilityLabel={`${title}. ${body}`}
+      disabled={disabled}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={[styles.option, selected && { borderColor: color.accent, backgroundColor: color.accentSoft }, disabled && { opacity: 0.5 }]}>
+      <View style={styles.optionIcon}>
+        <Icon name={icon} tint={selected ? color.accent : color.ink} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Txt v="headline">{title}</Txt>
+        <Txt v="label">{body}</Txt>
+      </View>
+      <Icon name={selected ? 'radiobox-marked' : 'radiobox-blank'} tint={selected ? color.accent : color.lineStrong} />
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { padding: space.lg, gap: space.md },
+  centre: { alignItems: 'center', gap: space.md },
+  tick: { width: 56, height: 56, borderRadius: 28, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center' },
+  testBanner: { flexDirection: 'row', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: color.warnSoft },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  amounts: { flexDirection: 'row', gap: space.sm },
+  amount: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, borderWidth: 1.5, borderColor: color.line },
+  method: {
+    width: '31.5%',
+    minHeight: 72,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: color.line,
+    backgroundColor: color.surface,
+  },
+  option: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1.5, borderColor: color.line },
+  optionIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+});

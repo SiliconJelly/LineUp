@@ -1,0 +1,562 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState, type ReactNode } from 'react';
+import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+
+import { MapButton, MapKey, NearbyMap, type MapPin } from '@/components/map';
+import { AskTeamButton, ConnectButton, GameRow, PitchCard, PlayerRow, spotsWord, TeamRow, turfPins } from '@/components/nearby';
+import { positionName } from '@/components/profile';
+import { Button, Card, Chip, Empty, hourLabel, Icon, IconButton, List, LiveTag, Screen, Segmented, Txt } from '@/components/ui';
+import { distanceLabel } from '@/data/game';
+import {
+  fit,
+  freeSlots,
+  freeTonight,
+  lobbyOpen,
+  matches,
+  metres,
+  playerSpot,
+  positionsIn,
+  teamSpot,
+  travel,
+  turfState,
+} from '@/data/nearby';
+import { locateMe, useHere, useWatchLocation, type Here } from '@/hooks/useHere';
+import { useNow } from '@/hooks/useNow';
+import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { color, font, radius, size, space } from '@/theme/tokens';
+
+type Tab = 'games' | 'pitches' | 'teams' | 'players';
+const ZOOMS = [1.5, 3, 6, 12];
+const SUGGESTIONS = ['Keeper', 'Banani', '5-a-side', 'Competitive'];
+
+function InboxButton() {
+  const unread = useTurfy((s) => Object.values(s.chats).reduce((n, c) => n + c.unread, 0));
+  return (
+    <View>
+      <IconButton icon="message-text-outline" label={unread ? `Messages, ${unread} unread` : 'Messages'} filled onPress={() => router.push('/messages')} />
+      {unread ? (
+        <View style={styles.badge} pointerEvents="none">
+          <Txt v="caption" tint={color.onAccent} style={{ fontFamily: font.bodySemi, fontSize: 11, lineHeight: 14 }}>
+            {unread}
+          </Txt>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Where distances come from, and a way to switch to GPS. */
+function LocationChip({ here }: { here: Here }) {
+  const toast = useTurfy((s) => s.showToast);
+  const [busy, setBusy] = useState(false);
+  if (here.source === 'gps') {
+    return (
+      <View style={styles.locChip} accessible accessibilityLabel="Showing what's near your current location">
+        <Icon name="crosshairs-gps" size={16} tint={color.accent} />
+        <Txt v="label" tint={color.ink}>
+          Near you
+        </Txt>
+      </View>
+    );
+  }
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Showing ${here.area}. Use my location instead`}
+      disabled={busy}
+      onPress={async () => {
+        setBusy(true);
+        const r = await locateMe();
+        setBusy(false);
+        if (r === 'denied') toast('Location is off. Showing your area instead');
+        else if (r === 'away') toast(`You’re outside Dhaka, so we’re showing ${here.area}`);
+        else if (r === 'error') toast('Couldn’t find you. Showing your area');
+      }}
+      style={({ pressed }) => [styles.locChip, pressed && { backgroundColor: color.surfaceAlt }]}>
+      <Icon name={busy ? 'crosshairs' : 'crosshairs-gps'} size={16} tint={color.accent} />
+      <Txt v="label" tint={color.ink}>
+        {busy ? 'Finding you…' : `${here.area}. Use my location`}
+      </Txt>
+    </Pressable>
+  );
+}
+
+function SearchBox({ value, focused, onChange, onFocus, onBlur }: { value: string; focused: boolean; onChange: (v: string) => void; onFocus: () => void; onBlur: () => void }) {
+  return (
+    <View style={[styles.search, focused && styles.searchFocused]}>
+      <Icon name="magnify" size={20} tint={color.inkFaint} />
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        placeholder="Search games, teams, players or turfs"
+        placeholderTextColor={color.inkFaint}
+        accessibilityLabel="Search games, teams, players or turfs"
+        returnKeyType="search"
+        autoCorrect={false}
+        style={styles.searchInput}
+      />
+      {value ? <IconButton icon="close-circle" label="Clear search" tint={color.inkFaint} onPress={() => onChange('')} /> : null}
+    </View>
+  );
+}
+
+/** The card laid over the bottom of the map for the selected pin. */
+function PinCard({ id, here, now, onClose }: { id: string; here: Here; now: number; onClose: () => void }) {
+  const turfs = useTurfy((s) => s.turfs);
+  const lobbies = useTurfy((s) => s.lobbies);
+  const teams = useTurfy((s) => s.teams);
+  const players = useTurfy((s) => s.players);
+  const bookings = useTurfy((s) => s.bookings);
+  const [kind, ref] = id.split(':') as ['t' | 'team' | 'p', string];
+
+  let title = '';
+  let line = '';
+  let status = '';
+  let open: (() => void) | undefined;
+  let action: ReactNode = null;
+
+  if (kind === 't' && turfs[ref]) {
+    const t = turfs[ref];
+    const m = metres(here.coords, t.coords);
+    const st = turfState(t, lobbies, ME_ID, now);
+    title = t.name;
+    line = `${distanceLabel(m)}, ${travel(m)}`;
+    open = () => router.push({ pathname: '/turf/[id]', params: { id: t.id } });
+    if (st.kind === 'game') {
+      const g = st.games[0];
+      status = st.games.length > 1 ? `${st.games.length} games with space tonight` : `${hourLabel(g.hour)} game, ${spotsWord(g.needed - (g.joinedIds.length - 1))} left`;
+      action = <Button compact label="See game" onPress={() => router.push({ pathname: '/lobby/[id]', params: { id: g.id } })} />;
+    } else if (st.kind === 'empty') {
+      status = `Empty at ${st.free.slice(0, 3).map(hourLabel).join(', ')}`;
+      action = <Button compact label={`Start ${hourLabel(st.free[0])}`} accessibilityHint="Opens a game here and fills it with players nearby" onPress={() => router.push({ pathname: '/host', params: { turfId: t.id, hour: String(st.free[0]) } })} />;
+    } else if (st.kind === 'mine') {
+      status = `You’re playing at ${hourLabel(st.hour)}`;
+      const hosted = lobbies.find((l) => l.turfId === t.id && l.hostId === ME_ID && l.hour === st.hour);
+      const booking = bookings[`b-${t.id}-${st.hour}`];
+      action = <Button compact kind="secondary" label="Open" onPress={() => (hosted ? router.push({ pathname: '/lobby/[id]', params: { id: hosted.id } }) : booking && router.push({ pathname: '/booking/[id]', params: { id: booking.id } }))} />;
+    } else {
+      status = 'Full tonight';
+      action = <Button compact kind="secondary" label="Details" onPress={() => open?.()} />;
+    }
+  } else if (kind === 'team' && teams[ref]) {
+    const team = teams[ref];
+    title = team.name;
+    line = `${team.area}, ${distanceLabel(metres(here.coords, teamSpot(team)))}`;
+    status = `${spotsWord(team.openSpots)} open, ${team.level}`;
+    action = <AskTeamButton team={team} />;
+  } else if (kind === 'p' && players[ref]) {
+    const p = players[ref];
+    title = p.name;
+    line = `${positionName[p.position]}, ${distanceLabel(metres(here.coords, playerSpot(p)))}`;
+    status = freeTonight(p, now) ? 'Free tonight' : `Usually free ${p.availability.join(', ')}`;
+    open = () => router.push({ pathname: '/player/[id]', params: { id: p.id } });
+    action = <ConnectButton player={p} />;
+  } else return null;
+
+  return (
+    <View style={styles.pinCard}>
+      <Pressable accessibilityRole={open ? 'button' : undefined} accessibilityLabel={`${title}. ${line}. ${status}`} disabled={!open} onPress={open} style={{ flex: 1, minWidth: 0 }}>
+        <Txt v="headline" numberOfLines={1}>
+          {title}
+        </Txt>
+        <Txt v="label" numberOfLines={1}>
+          {line}
+        </Txt>
+        <Txt v="caption" tint={color.accent} numberOfLines={1}>
+          {status}
+        </Txt>
+      </Pressable>
+      {action}
+      <IconButton icon="close" label="Close" onPress={onClose} />
+    </View>
+  );
+}
+
+export default function Play() {
+  const params = useLocalSearchParams<{ tab?: Tab }>();
+  useWatchLocation();
+  const here = useHere();
+  const now = useNow(30_000);
+  const turfs = useTurfy((s) => s.turfs);
+  const lobbies = useTurfy((s) => s.lobbies);
+  const teams = useTurfy((s) => s.teams);
+  const players = useTurfy((s) => s.players);
+  const me = players[ME_ID];
+  const [picked, setTab] = useState<Tab | null>(null);
+  const tab = picked ?? params.tab ?? 'games';
+  const [zoom, setZoom] = useState(1);
+  const [query, setQuery] = useState('');
+  const [focused, setFocused] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  const radiusKm = ZOOMS[zoom];
+  const away = (at: { lat: number; lng: number }) => metres(here.coords, at);
+  const within = (m: number) => m / 1000 <= radiusKm;
+  const byDistance = <T extends { m: number }>(a: T, b: T) => a.m - b.m;
+
+  const games = lobbies
+    .filter((l) => lobbyOpen(l, now) && turfs[l.turfId])
+    .map((l) => ({ l, m: away(turfs[l.turfId].coords) }))
+    .sort(byDistance);
+  const pitches = Object.values(turfs)
+    .map((t) => ({ t, m: away(t.coords), free: freeSlots(t, lobbies, now) }))
+    .filter((x) => x.free.length)
+    .sort(byDistance);
+  const teamList = Object.values(teams)
+    .filter((t) => t.openSpots > 0 && !me.teamIds.includes(t.id))
+    .map((t) => ({ t, m: away(teamSpot(t)) }))
+    .sort(byDistance);
+  const people = Object.values(players)
+    .filter((p) => p.id !== ME_ID)
+    .map((p) => ({ p, m: away(playerSpot(p)), reason: fit(me, p).reasons[0] }))
+    .sort(byDistance);
+
+  const pins: MapPin[] = [
+    ...turfPins(turfs, lobbies, now, tab === 'teams' || tab === 'players'),
+    ...(tab === 'teams'
+      ? teamList.map(({ t }) => ({ id: `team:${t.id}`, at: teamSpot(t), tone: 'team' as const, kit: t.kit, label: `${t.short}, ${spotsWord(t.openSpots)}`, a11y: `${t.name}, ${spotsWord(t.openSpots)} open` }))
+      : []),
+    ...(tab === 'players' ? people.map(({ p }) => ({ id: `p:${p.id}`, at: playerSpot(p), tone: 'player' as const, name: p.name, a11y: `${p.name}, ${positionName[p.position]}` })) : []),
+  ];
+
+  /* ---------- Search ---------- */
+  const q = query.trim();
+  const pos = positionsIn(q);
+  const results = q
+    ? {
+        games: games.filter(({ l }) => {
+          const t = turfs[l.turfId];
+          return matches(q, t.name, t.area, players[l.hostId]?.name, l.format, l.level, l.note) || (pos.length > 0 && !!l.wants?.some((w) => pos.includes(w)));
+        }),
+        teams: teamList.filter(({ t }) => matches(q, t.name, t.short, t.area, t.level) || (pos.length > 0 && !!t.wants?.some((w) => pos.includes(w)))),
+        players: people.filter(({ p }) => matches(q, p.name, p.area, p.handle, positionName[p.position]) || pos.includes(p.position)),
+        pitches: pitches.filter(({ t }) => matches(q, t.name, t.area, t.address, ...t.formats)),
+      }
+    : null;
+  const total = results ? results.games.length + results.teams.length + results.players.length + results.pitches.length : 0;
+
+  const near = {
+    games: games.filter((g) => within(g.m)),
+    pitches: pitches.filter((x) => within(x.m)),
+    teams: teamList.filter((x) => within(x.m)),
+    players: people.filter((x) => within(x.m)),
+  };
+  const zoomOut = zoom < ZOOMS.length - 1 ? <Button kind="secondary" label={`Look within ${ZOOMS[zoom + 1]} km`} onPress={() => setZoom(zoom + 1)} /> : undefined;
+
+  return (
+    <Screen>
+      <View style={styles.header}>
+        <View style={{ flex: 1 }}>
+          <Txt v="largeTitle" accessibilityRole="header">
+            Play
+          </Txt>
+          <Txt v="label">Games, pitches, teams and players near you</Txt>
+        </View>
+        <InboxButton />
+      </View>
+      <View style={{ gap: space.sm, marginTop: -space.sm }}>
+        <SearchBox value={query} focused={focused} onChange={setQuery} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} />
+        {focused && !q ? (
+          <View style={styles.wrap}>
+            {SUGGESTIONS.map((s) => (
+              <Chip key={s} label={s} onPress={() => setQuery(s)} />
+            ))}
+          </View>
+        ) : null}
+      </View>
+
+      {results ? (
+        <View style={{ gap: space.xl }}>
+          <Txt v="label" accessibilityLiveRegion="polite">
+            {total ? `${total} ${total === 1 ? 'match' : 'matches'} for “${q}”, nearest first` : ''}
+          </Txt>
+          {total === 0 ? (
+            <Empty
+              icon="magnify-close"
+              title={`Nothing matches “${q}”`}
+              body="Try an area like Banani, a position like keeper, or a format like 5-a-side."
+              action={
+                <View style={styles.wrap}>
+                  {SUGGESTIONS.map((s) => (
+                    <Chip key={s} label={s} onPress={() => setQuery(s)} />
+                  ))}
+                </View>
+              }
+            />
+          ) : null}
+          {results.games.length ? (
+            <ResultGroup title="Games with space">
+              <List inset={space.lg + 64 + space.md}>
+                {results.games.map(({ l }) => (
+                  <GameRow key={l.id} lobby={l} from={here.coords} now={now} />
+                ))}
+              </List>
+            </ResultGroup>
+          ) : null}
+          {results.teams.length ? (
+            <ResultGroup title="Teams with space">
+              <List inset={space.lg + 44 + space.md}>
+                {results.teams.map(({ t }) => (
+                  <TeamRow key={t.id} team={t} from={here.coords} />
+                ))}
+              </List>
+            </ResultGroup>
+          ) : null}
+          {results.players.length ? (
+            <ResultGroup title="Players">
+              <List inset={space.lg + 44 + space.md}>
+                {results.players.slice(0, 8).map(({ p, m, reason }) => (
+                  <PlayerRow key={p.id} player={p} m={m} reason={reason} />
+                ))}
+              </List>
+            </ResultGroup>
+          ) : null}
+          {results.pitches.length ? (
+            <ResultGroup title="Empty pitches">
+              {results.pitches.map(({ t }) => (
+                <PitchCard key={t.id} turf={t} from={here.coords} now={now} />
+              ))}
+            </ResultGroup>
+          ) : null}
+        </View>
+      ) : (
+        <>
+          <View style={{ gap: space.sm }}>
+            <NearbyMap
+              me={here.coords}
+              meAccuracy={here.accuracy}
+              radiusKm={radiusKm}
+              height={320}
+              pins={pins}
+              selectedId={selected}
+              onSelect={setSelected}
+              route={selected?.startsWith('t:') ? turfs[selected.slice(2)]?.coords : null}>
+              {selected ? (
+                <PinCard id={selected} here={here} now={now} onClose={() => setSelected(null)} />
+              ) : (
+                <View style={styles.mapBottom} pointerEvents="box-none">
+                  <LocationChip here={here} />
+                  <View style={{ flexDirection: 'row', gap: space.sm }}>
+                    <MapButton icon="minus" label="Zoom out" disabled={zoom === ZOOMS.length - 1} onPress={() => setZoom(zoom + 1)} />
+                    <MapButton icon="plus" label="Zoom in" disabled={zoom === 0} onPress={() => setZoom(zoom - 1)} />
+                  </View>
+                </View>
+              )}
+            </NearbyMap>
+            <View style={styles.keyRow}>
+              <MapKey
+                items={[
+                  { tone: 'game', label: 'Game with spots' },
+                  { tone: 'empty', label: 'Empty pitch' },
+                  { tone: 'full', label: 'Full' },
+                ]}
+              />
+              <LiveTag />
+            </View>
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Find me a game"
+            accessibilityHint="Matches you to the closest game that needs a player"
+            onPress={() => router.push('/find')}
+            style={({ pressed }) => [styles.find, pressed && { opacity: 0.9, transform: [{ scale: 0.99 }] }]}>
+            <View style={styles.findIcon}>
+              <Icon name="lightning-bolt" size={22} tint={color.accent} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Txt v="headline" tint={color.onAccent}>
+                Find me a game
+              </Txt>
+              <Txt v="label" tint={color.onAccent} style={{ opacity: 0.8 }}>
+                Playing solo? We’ll put you in the closest game that needs you.
+              </Txt>
+            </View>
+            <Icon name="chevron-right" tint={color.onAccent} />
+          </Pressable>
+
+          <Segmented
+            value={tab}
+            onChange={(t) => {
+              setTab(t);
+              setSelected(null);
+            }}
+            options={[
+              { value: 'games', label: 'Games' },
+              { value: 'pitches', label: 'Pitches' },
+              { value: 'teams', label: 'Teams' },
+              { value: 'players', label: 'Players' },
+            ]}
+          />
+
+          {tab === 'games' ? (
+            <ListBlock title="Games with space" radiusKm={radiusKm} count={near.games.length}>
+              {near.games.length ? (
+                <List inset={space.lg + 64 + space.md}>
+                  {near.games.map(({ l }) => (
+                    <GameRow key={l.id} lobby={l} from={here.coords} now={now} />
+                  ))}
+                </List>
+              ) : (
+                <Empty icon="soccer" title={`No games with space within ${radiusKm} km`} body="Look further, or start one at an empty pitch and we’ll fill it." action={zoomOut ?? <Button kind="secondary" label="See empty pitches" onPress={() => setTab('pitches')} />} />
+              )}
+            </ListBlock>
+          ) : null}
+
+          {tab === 'pitches' ? (
+            <ListBlock title="Empty pitches" radiusKm={radiusKm} count={near.pitches.length} hint="Tap a time to start an open game. We’ll ask players nearby and book it when it fills.">
+              {near.pitches.length ? (
+                near.pitches.map(({ t }) => <PitchCard key={t.id} turf={t} from={here.coords} now={now} />)
+              ) : (
+                <Empty icon="soccer-field" title={`Every pitch within ${radiusKm} km is taken`} body="Slots free up when bookings fall through. Look a little further for now." action={zoomOut} />
+              )}
+            </ListBlock>
+          ) : null}
+
+          {tab === 'teams' ? (
+            <ListBlock title="Teams with space" radiusKm={radiusKm} count={near.teams.length} hint="Regular sides looking for players. Asking sends the captain a message.">
+              {near.teams.length ? (
+                <List inset={space.lg + 44 + space.md}>
+                  {near.teams.map(({ t }) => (
+                    <TeamRow key={t.id} team={t} from={here.coords} />
+                  ))}
+                </List>
+              ) : (
+                <Empty icon="shield-account-outline" title={`No teams with space within ${radiusKm} km`} body="Teams post open spots when someone leaves. Look further or check back tomorrow." action={zoomOut} />
+              )}
+            </ListBlock>
+          ) : null}
+
+          {tab === 'players' ? (
+            <ListBlock title="Players near you" radiusKm={radiusKm} count={near.players.length}>
+              <Card onPress={() => router.push('/meet')} label="Meet players one by one. Swipe through people who fit your game" style={styles.meet}>
+                <View style={[styles.findIcon, { backgroundColor: color.accentSoft }]}>
+                  <Icon name="cards-outline" size={22} tint={color.accent} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Txt v="headline">Meet players one by one</Txt>
+                  <Txt v="label">Swipe through people who fit your game</Txt>
+                </View>
+                <Icon name="chevron-right" tint={color.inkFaint} />
+              </Card>
+              {near.players.length ? (
+                <List inset={space.lg + 44 + space.md}>
+                  {near.players.map(({ p, m, reason }) => (
+                    <PlayerRow key={p.id} player={p} m={m} reason={freeTonight(p, now) ? `Free tonight${reason ? `. ${reason}` : ''}` : reason} />
+                  ))}
+                </List>
+              ) : (
+                <Empty icon="account-search-outline" title={`Nobody within ${radiusKm} km yet`} body="Look further, or open a game so people nearby can find you." action={zoomOut} />
+              )}
+            </ListBlock>
+          ) : null}
+        </>
+      )}
+    </Screen>
+  );
+}
+
+function ResultGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: space.md }}>
+      <Txt v="headline" accessibilityRole="header">
+        {title}
+      </Txt>
+      {children}
+    </View>
+  );
+}
+
+function ListBlock({ title, radiusKm, count, hint, children }: { title: string; radiusKm: number; count: number; hint?: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: space.md }}>
+      <View style={{ gap: 2 }}>
+        <View style={styles.blockHead}>
+          <Txt v="headline" accessibilityRole="header">
+            {title}
+          </Txt>
+          <Txt v="label" accessibilityLiveRegion="polite">
+            {count} within {radiusKm} km
+          </Txt>
+        </View>
+        {hint ? <Txt v="label">{hint}</Txt> : null}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  badge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    backgroundColor: color.live,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    minHeight: 52,
+    paddingLeft: space.lg,
+    paddingRight: space.xs,
+    borderRadius: radius.md,
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: color.line,
+  },
+  // The whole box shows focus, so the browser's own outline on the field is turned off.
+  searchInput: { flex: 1, minHeight: 50, fontFamily: font.body, fontSize: size.body, color: color.ink, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
+  searchFocused: { borderColor: color.accent, borderWidth: 2, paddingLeft: space.lg - 1 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.sm },
+  mapBottom: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', padding: space.md },
+  locChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: space.md,
+    borderRadius: radius.pill,
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: color.line,
+    flexShrink: 1,
+    marginRight: space.sm,
+  },
+  pinCard: {
+    position: 'absolute',
+    left: space.md,
+    right: space.md,
+    bottom: space.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingLeft: space.lg,
+    paddingRight: space.xs,
+    paddingVertical: space.md,
+    borderRadius: radius.card,
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: color.line,
+  },
+  keyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
+  find: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.lg,
+    borderRadius: radius.card,
+    backgroundColor: color.accent,
+  },
+  findIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center' },
+  meet: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  blockHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.sm },
+});

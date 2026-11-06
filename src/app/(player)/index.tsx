@@ -1,0 +1,324 @@
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+
+import { RoundActions, useKit } from '@/components/actions';
+import { PlayerCard } from '@/components/card';
+import { prizePool } from '@/components/cups';
+import { Floodlight } from '@/components/glow';
+import { GameRow, GameTile } from '@/components/nearby';
+import { PaySheet } from '@/components/pay';
+import { MatchRow } from '@/components/pitch';
+import { Avatar, Button, Card, firstName, FormStrip, greeting, hourLabel, Icon, IconButton, List, Screen, Section, taka, Txt } from '@/components/ui';
+import { checkinWindow, clockMs, mmss, periodMs, score, SIDE_NAME } from '@/data/game';
+import { lobbyOpen, metres, slotOver } from '@/data/nearby';
+import { playerCard, positionName } from '@/data/rating';
+import type { Booking, Game } from '@/data/types';
+import { useHere } from '@/hooks/useHere';
+import { useNow } from '@/hooks/useNow';
+import { ME_ID, useTurfy, walletBalance } from '@/store/useTurfy';
+import { color, font, radius, space, tier } from '@/theme/tokens';
+
+const night = (h: number) => (h < 6 ? h + 24 : h);
+
+/** Three steps from booking to kick-off, so it's obvious what to do next. */
+function Steps({ done }: { done: number }) {
+  const labels = ['Check in', 'Pick sides', 'Play'];
+  return (
+    <View style={styles.steps} accessibilityLabel={`Step ${Math.min(done + 1, 3)} of 3: ${labels[Math.min(done, 2)]}`}>
+      {labels.map((l, i) => (
+        <View key={l} style={{ flex: 1, gap: 6 }}>
+          <View style={[styles.stepBar, i < done && { backgroundColor: color.flood }, i === done && { backgroundColor: color.onBoard }]} />
+          <Txt v="caption" tint={i <= done ? color.onBoard : color.onBoardDim}>
+            {l}
+          </Txt>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Your next game, as a scoreboard. */
+function NextUp({ booking, live, now }: { booking?: Booking; live?: Game; now: number }) {
+  const turf = useTurfy((s) => (booking ? s.turfs[booking.turfId] : undefined));
+
+  if (!booking || !turf) {
+    return (
+      <Card style={{ gap: space.md }}>
+        <Txt v="headline">No game booked tonight</Txt>
+        <Txt v="dim">Join a game that’s short of players, or start one at an empty pitch and we’ll fill it.</Txt>
+        <Button icon="lightning-bolt" label="Find me a game" onPress={() => router.push('/find')} />
+      </Card>
+    );
+  }
+
+  if (live) {
+    const s = score(live);
+    const ms = clockMs(live, now);
+    const base = (live.period - 1) * periodMs(live.mode);
+    return (
+      <View style={styles.board}>
+        <View style={styles.boardTop}>
+          <View style={styles.liveRow}>
+            <View style={styles.liveDot} />
+            <Txt v="label" tint={color.onBoard}>
+              Live at {turf.name}
+            </Txt>
+          </View>
+          <Txt v="numeral" tint={color.flood}>
+            {mmss(base + ms)}
+          </Txt>
+        </View>
+        <View style={styles.scoreLine}>
+          <Txt v="headline" tint={color.onBoardDim} style={{ width: 64 }}>
+            {SIDE_NAME.A}
+          </Txt>
+          <Txt v="score" tint={color.onBoard}>
+            {s.A} – {s.B}
+          </Txt>
+          <Txt v="headline" tint={color.onBoardDim} style={{ width: 64, textAlign: 'right' }}>
+            {SIDE_NAME.B}
+          </Txt>
+        </View>
+        <Button kind="light" icon="whistle" label="Open referee mode" onPress={() => router.push({ pathname: '/game/[id]', params: { id: live.id } })} />
+      </View>
+    );
+  }
+
+  const win = checkinWindow(booking, now);
+  const here = booking.checkedInIds.includes(ME_ID);
+  const played = booking.gameIds.length > 0;
+  const step = played ? 3 : here ? 1 : 0;
+  const status = played
+    ? `${booking.gameIds.length} game${booking.gameIds.length > 1 ? 's' : ''} played. Start another or see results.`
+    : here
+      ? `${booking.checkedInIds.length} of ${booking.rosterIds.length} here. Pick sides when you’re ready.`
+      : win.state === 'early'
+        ? `${booking.rosterIds.length} coming. Check-in opens 15 minutes before.`
+        : win.state === 'open'
+          ? 'Check-in is open. Tap when you reach the pitch.'
+          : 'This slot has ended.';
+
+  return (
+    <View style={styles.board}>
+      <View style={styles.boardTop}>
+        <Txt v="label" tint={color.onBoardDim}>
+          Next up
+        </Txt>
+        <Txt v="label" tint={color.onBoardDim}>
+          {turf.area}
+        </Txt>
+      </View>
+      <View style={{ gap: 2 }}>
+        <Txt v="score" tint={color.onBoard} style={{ fontSize: 56, lineHeight: 60 }}>
+          {hourLabel(booking.hour)}
+        </Txt>
+        <Txt v="headline" tint={color.onBoard}>
+          {turf.name}
+        </Txt>
+        <Txt v="label" tint={color.onBoardDim}>
+          {status}
+        </Txt>
+      </View>
+      <Steps done={step} />
+      <Button
+        kind="light"
+        icon={here ? 'whistle-outline' : 'map-marker-check-outline'}
+        label={played ? 'Open booking' : here ? 'Pick sides' : 'Check in'}
+        onPress={() => router.push({ pathname: here && !played ? '/booking/[id]/setup' : '/booking/[id]', params: { id: booking.id } })}
+      />
+    </View>
+  );
+}
+
+function InboxButton() {
+  const unread = useTurfy((s) => Object.values(s.chats).reduce((n, c) => n + c.unread, 0));
+  return (
+    <View>
+      <IconButton icon="message-text-outline" label={unread ? `Messages, ${unread} unread` : 'Messages'} filled onPress={() => router.push('/messages')} />
+      {unread ? (
+        <View style={styles.badge} pointerEvents="none">
+          <Txt v="caption" tint={color.onBoard} style={{ fontFamily: font.bodySemi, fontSize: 11, lineHeight: 14 }}>
+            {unread}
+          </Txt>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+export default function Home() {
+  const me = useTurfy((s) => s.players[ME_ID]);
+  const bookings = useTurfy((s) => s.bookings);
+  const games = useTurfy((s) => s.games);
+  const lobbies = useTurfy((s) => s.lobbies);
+  const matches = useTurfy((s) => s.matches);
+  const turfs = useTurfy((s) => s.turfs);
+  const tournaments = useTurfy((s) => s.tournaments);
+  const balance = useTurfy(walletBalance);
+  const kit = useKit();
+  const live = Object.values(games).find((g) => g.status !== 'finished' && g.refereeId === ME_ID);
+  const now = useNow(live ? 1000 : 30_000);
+  const here = useHere();
+  const [topUp, setTopUp] = useState(false);
+
+  const mine = Object.values(bookings)
+    .filter((b) => b.bookedById === ME_ID)
+    .sort((a, b) => night(a.hour) - night(b.hour));
+  const next = live ? bookings[live.bookingId] : (mine.find((b) => checkinWindow(b, now).state !== 'over') ?? mine[0]);
+  const card = playerCard(me, games);
+  const yours = lobbies.filter((l) => l.joinedIds.includes(ME_ID) && !slotOver(l.hour, now) && !(l.hostId === ME_ID && l.status === 'booked'));
+  const near = lobbies
+    .filter((l) => lobbyOpen(l, now) && !l.joinedIds.includes(ME_ID))
+    .sort((a, b) => metres(here.coords, turfs[a.turfId].coords) - metres(here.coords, turfs[b.turfId].coords))
+    .slice(0, 6);
+  const liveMatches = Object.values(matches)
+    .filter((m) => m.status === 'live')
+    .slice(0, 3);
+  const cup = Object.values(tournaments)
+    .filter((t) => t.status === 'registering')
+    .sort((a, b) => prizePool(b) - prizePool(a))[0];
+
+  return (
+    <Screen>
+      <View style={styles.header}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => router.push('/me')} hitSlop={8}>
+          <Avatar name={me.name} sizePx={44} ring={kit} />
+        </Pressable>
+        <View style={{ flex: 1 }}>
+          <Txt v="label">{greeting(new Date(now))}</Txt>
+          <Txt v="headline" accessibilityRole="header" style={{ fontSize: 20 }}>
+            {firstName(me.name)}
+          </Txt>
+        </View>
+        <IconButton icon="qrcode-scan" label="Scan to pay" filled onPress={() => router.push('/scan')} />
+        <InboxButton />
+      </View>
+
+      {/* You, lit up: your card, your form, your money */}
+      <View style={styles.hero}>
+        <Floodlight tint={kit} strength={0.5} cx={0.28} cy={0.5} rx={0.6} ry={0.5} />
+        <PlayerCard player={me} games={games} width={132} compact onPress={() => router.push('/me')} />
+        <View style={{ flex: 1, gap: space.sm }}>
+          <View>
+            <Txt style={styles.ovr}>{card.ovr}</Txt>
+            <Txt v="label" tint={color.ink}>
+              {tier[card.tier].name}
+              {card.inForm ? ', in form' : ''}. {positionName[me.position]}
+            </Txt>
+          </View>
+          <FormStrip form={card.form} />
+          <Pressable accessibilityRole="button" accessibilityLabel={`Wallet balance ${taka(balance)}. Opens your wallet`} onPress={() => router.push('/wallet')} style={styles.balance}>
+            <Icon name="wallet-outline" size={18} tint={color.accent} />
+            <Txt v="headline" style={{ fontFamily: font.display, fontSize: 22, lineHeight: 26 }}>
+              {taka(balance)}
+            </Txt>
+            <Icon name="chevron-right" size={18} tint={color.inkFaint} />
+          </Pressable>
+        </View>
+      </View>
+
+      <RoundActions
+        items={[
+          { icon: 'lightning-bolt', label: 'Find game', primary: true, onPress: () => router.push('/find'), hint: 'Matches you to the closest game that needs a player' },
+          { icon: 'soccer-field', label: 'Book', onPress: () => router.push({ pathname: '/play', params: { tab: 'pitches' } }) },
+          { icon: 'qrcode-scan', label: 'Scan & pay', onPress: () => router.push('/scan') },
+          { icon: 'plus', label: 'Top up', onPress: () => setTopUp(true) },
+        ]}
+      />
+
+      <NextUp booking={next} live={live} now={now} />
+
+      {yours.length ? (
+        <Section title="Your open games">
+          <List inset={space.lg + 64 + space.md}>
+            {yours.map((l) => (
+              <GameRow key={l.id} lobby={l} from={here.coords} now={now} />
+            ))}
+          </List>
+        </Section>
+      ) : null}
+
+      {near.length ? (
+        <Section title="Games near you" action={{ label: 'See map', onPress: () => router.push('/play') }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.lg }} contentContainerStyle={{ gap: space.md, paddingHorizontal: space.lg }}>
+            {near.map((l) => (
+              <GameTile key={l.id} lobby={l} from={here.coords} now={now} />
+            ))}
+          </ScrollView>
+        </Section>
+      ) : null}
+
+      {cup ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${cup.name}. ${taka(prizePool(cup))} prize money. Opens the cup`}
+          onPress={() => router.push({ pathname: '/tournament/[id]', params: { id: cup.id } })}
+          style={({ pressed }) => [styles.cup, pressed && { transform: [{ scale: 0.98 }] }]}>
+          <LinearGradient colors={[tier.gold.from, tier.gold.to]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+          <Icon name="trophy" size={40} tint={tier.gold.ink} />
+          <View style={{ flex: 1 }}>
+            <Txt v="label" tint={tier.gold.ink}>
+              {cup.name}
+            </Txt>
+            <Txt tint={tier.gold.ink} style={{ fontFamily: font.display, fontSize: 30, lineHeight: 34 }}>
+              {taka(prizePool(cup))} to win
+            </Txt>
+          </View>
+          <Icon name="chevron-right" tint={tier.gold.ink} />
+        </Pressable>
+      ) : null}
+
+      {liveMatches.length ? (
+        <Section title="Live now" action={{ label: 'Cups', onPress: () => router.push('/cups') }}>
+          <List inset={0}>
+            {liveMatches.map((m) => (
+              <MatchRow key={m.id} match={m} />
+            ))}
+          </List>
+        </Section>
+      ) : null}
+
+      <PaySheet open={topUp} onClose={() => setTopUp(false)} amount={1000} amountOptions={[500, 1000, 2000, 5000]} title="Turfy wallet top up" kind="topup" onPaid={() => {}} />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.sm },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: space.xl, paddingVertical: space.lg, marginHorizontal: -space.lg, paddingHorizontal: space.lg },
+  ovr: { fontFamily: font.display, fontSize: 64, lineHeight: 66, color: color.ink },
+  balance: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    paddingHorizontal: space.md,
+    borderRadius: radius.pill,
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: color.line,
+  },
+  board: { backgroundColor: color.board, borderRadius: radius.card, padding: space.lg, gap: space.lg, borderWidth: 1, borderColor: color.boardLine },
+  boardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  liveRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.live },
+  scoreLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  steps: { flexDirection: 'row', gap: space.sm },
+  stepBar: { height: 4, borderRadius: 2, backgroundColor: color.boardLine },
+  cup: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.card, overflow: 'hidden' },
+  badge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    backgroundColor: color.live,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
