@@ -9,7 +9,7 @@ export default function PlayerTabs() {
       <Tabs.Screen name="index" options={tab('Home', 'home-outline', 'home')} />
       <Tabs.Screen name="cups" options={tab('Cups', 'trophy-outline', 'trophy')} />
       <Tabs.Screen name="play" options={ballTab('Play')} />
-      <Tabs.Screen name="wallet" options={tab('Wallet', 'wallet-outline', 'wallet')} />
+      <Tabs.Screen name="wallet" options={tab('Points', 'circle-multiple-outline', 'circle-multiple')} />
       <Tabs.Screen name="me" options={tab('Me', 'card-account-details-outline', 'card-account-details')} />
     </Tabs>
   );

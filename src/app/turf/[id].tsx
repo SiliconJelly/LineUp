@@ -9,6 +9,7 @@ import { useHere } from '@/hooks/useHere';
 import { useNow } from '@/hooks/useNow';
 import { useTurfy } from '@/store/useTurfy';
 import { color, radius, space } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
 
 export default function TurfDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -151,7 +152,7 @@ export default function TurfDetail() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   slot: {
@@ -167,4 +168,4 @@ const styles = StyleSheet.create({
   slotTaken: { borderColor: color.surfaceAlt, backgroundColor: color.surfaceAlt },
   slotGame: { borderColor: color.accent, backgroundColor: color.accentSoft },
   hostIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.accentSoft, alignItems: 'center', justifyContent: 'center' },
-});
+}));

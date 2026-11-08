@@ -1,4 +1,4 @@
-import type { Member, Payment, Plan } from './types';
+import type { Member } from './types';
 
 export const DAY = 24 * 60 * 60 * 1000;
 /** Members get a nudge this many days before they run out. */
@@ -27,21 +27,6 @@ export function daysLabel(t: number, now = Date.now()) {
 }
 
 export const shortDate = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-
-export function startOfMonth(now = Date.now()) {
-  const d = new Date(now);
-  return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
-}
-
-export function collectedThisMonth(payments: Payment[], now = Date.now()) {
-  const from = startOfMonth(now);
-  return payments.filter((p) => p.at >= from).reduce((t, p) => t + p.amount, 0);
-}
-
-/** What a member owes to be paid up: their plan price, if overdue or due. */
-export function owed(m: Member, plan: Plan | undefined, now = Date.now()) {
-  return plan && memberStatus(m, now) !== 'active' ? plan.price : 0;
-}
 
 /** The public registration and payment page for a turf. */
 export const joinUrl = (turfId: string) => `turfy.app/join/${turfId}`;

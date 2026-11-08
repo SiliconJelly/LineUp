@@ -4,43 +4,15 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { daysLabel, memberStatus, shortDate, statusCopy } from '@/data/business';
 import type { Member, Plan, Turf } from '@/data/types';
 import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { themed } from '@/theme/scheme';
 import { color, DEFAULT_KIT, font, KITS, radius, space } from '@/theme/tokens';
 
 import { BallMark } from './brand';
-import { Icon, Pill, tap, Txt, type IconName } from './ui';
+import { Icon, Pill, tap, Txt } from './ui';
 
 /** Your kit colour, used to light screens that are about you. */
 export function useKit() {
   return useTurfy((s) => s.players[ME_ID]?.kit) ?? DEFAULT_KIT;
-}
-
-export type RoundAction = { icon: IconName; label: string; onPress: () => void; primary?: boolean; hint?: string };
-
-/** A row of round buttons under a hero, the way banking apps do quick actions. */
-export function RoundActions({ items }: { items: RoundAction[] }) {
-  return (
-    <View style={styles.actions}>
-      {items.map((a) => (
-        <Pressable
-          key={a.label}
-          accessibilityRole="button"
-          accessibilityLabel={a.label}
-          accessibilityHint={a.hint}
-          onPress={() => {
-            tap();
-            a.onPress();
-          }}
-          style={({ pressed }) => [styles.action, pressed && { transform: [{ scale: 0.94 }] }]}>
-          <View style={[styles.circle, a.primary && { backgroundColor: color.accent, borderColor: color.accent }]}>
-            <Icon name={a.icon} size={24} tint={a.primary ? color.onAccent : color.ink} />
-          </View>
-          <Txt v="label" tint={color.ink} numberOfLines={1} style={{ fontSize: 13 }}>
-            {a.label}
-          </Txt>
-        </Pressable>
-      ))}
-    </View>
-  );
 }
 
 /** A turf membership, shaped like a bank card. Colour comes from the turf so each looks its own. */
@@ -109,10 +81,7 @@ export function JoinTile({ width = 160, onPress }: { width?: number; onPress: ()
   );
 }
 
-const styles = StyleSheet.create({
-  actions: { flexDirection: 'row', justifyContent: 'space-between' },
-  action: { alignItems: 'center', gap: space.sm, width: 76 },
-  circle: { width: 56, height: 56, borderRadius: 28, backgroundColor: color.surfaceAlt, borderWidth: 1, borderColor: color.line, alignItems: 'center', justifyContent: 'center' },
+const styles = themed(() => StyleSheet.create({
   joinTile: {
     borderRadius: radius.card,
     borderWidth: 1.5,
@@ -123,4 +92,4 @@ const styles = StyleSheet.create({
     gap: space.xs,
     padding: space.md,
   },
-});
+}));

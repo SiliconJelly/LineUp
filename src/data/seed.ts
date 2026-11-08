@@ -1,4 +1,5 @@
-import type { Booking, Chat, Lobby, Match, Member, Payment, PayMethod, Plan, Player, Team, Tournament, Turf, WalletTxn } from './types';
+import { nightKey, shiftNight } from './game';
+import type { Booking, Chat, Lobby, Match, Member, Payment, PayMethod, Plan, Player, Referee, ShopItem, Team, Tournament, Turf, WalletTxn } from './types';
 
 /**
  * Demo data for Dhaka. Turf and team names are invented; neighbourhoods,
@@ -209,13 +210,16 @@ export const players: Player[] = [
 ];
 
 export const teams: Team[] = [
-  { id: 't-dhan', name: 'Dhanmondi Lake FC', short: 'DLF', area: 'Dhanmondi', captainId: ME_ID, memberIds: [ME_ID, 'p-nabil'], kit: '#FFC93C', record: { w: 14, d: 3, l: 5 }, level: 'Competitive', openSpots: 2 },
-  { id: 't-mirpur', name: 'Mirpur 10 Strikers', short: 'M10', area: 'Mirpur', captainId: 'p-jisan', memberIds: ['p-jisan'], kit: '#4FA3FF', record: { w: 11, d: 4, l: 7 }, level: 'Competitive', openSpots: 1, wants: ['FWD'] },
-  { id: 't-uttara', name: 'Uttara Sector 7', short: 'US7', area: 'Uttara', captainId: 'p-fahim', memberIds: ['p-fahim'], kit: '#FF5A4E', record: { w: 9, d: 6, l: 6 }, level: 'Casual', openSpots: 3, wants: ['GK', 'DEF'] },
-  { id: 't-mpur', name: 'Mohammadpur Old Boys', short: 'MOB', area: 'Mohammadpur', captainId: 'p-arif', memberIds: ['p-arif'], kit: '#C9A7FF', record: { w: 18, d: 9, l: 10 }, level: 'League', openSpots: 2, wants: ['MID'] },
-  { id: 't-banani', name: 'Banani Night Shift', short: 'BNS', area: 'Banani', captainId: 'p-tasnia', memberIds: ['p-tasnia'], kit: '#EEF2E6', record: { w: 7, d: 2, l: 4 }, level: 'Competitive', openSpots: 0 },
-  { id: 't-bash', name: 'Bashundhara Blocks', short: 'BBK', area: 'Bashundhara', captainId: 'p-mahin', memberIds: ['p-mahin'], kit: '#FF9F43', record: { w: 10, d: 1, l: 9 }, level: 'Casual', openSpots: 4 },
+  { id: 't-dhan', name: 'Dhanmondi Lake FC', short: 'DLF', area: 'Dhanmondi', captainId: ME_ID, memberIds: [ME_ID, 'p-nabil', 'p-rakin', 'p-labiba', 'p-rumana'], kit: '#FFC93C', record: { w: 14, d: 3, l: 5 }, level: 'Competitive', openSpots: 2 },
+  { id: 't-mirpur', name: 'Mirpur 10 Strikers', short: 'M10', area: 'Mirpur', captainId: 'p-jisan', memberIds: ['p-jisan', 'p-sakib', 'p-tahmid'], kit: '#4FA3FF', record: { w: 11, d: 4, l: 7 }, level: 'Competitive', openSpots: 1, wants: ['FWD'] },
+  { id: 't-uttara', name: 'Uttara Sector 7', short: 'US7', area: 'Uttara', captainId: 'p-fahim', memberIds: ['p-fahim', 'p-imran'], kit: '#FF5A4E', record: { w: 9, d: 6, l: 6 }, level: 'Casual', openSpots: 3, wants: ['GK', 'DEF'] },
+  { id: 't-mpur', name: 'Mohammadpur Old Boys', short: 'MOB', area: 'Mohammadpur', captainId: 'p-arif', memberIds: ['p-arif', 'p-shahriar'], kit: '#C9A7FF', record: { w: 18, d: 9, l: 10 }, level: 'League', openSpots: 2, wants: ['MID'] },
+  { id: 't-banani', name: 'Banani Night Shift', short: 'BNS', area: 'Banani', captainId: 'p-tasnia', memberIds: ['p-tasnia', 'p-zarif', 'p-ishrat'], kit: '#EEF2E6', record: { w: 7, d: 2, l: 4 }, level: 'Competitive', openSpots: 0 },
+  { id: 't-bash', name: 'Bashundhara Blocks', short: 'BBK', area: 'Bashundhara', captainId: 'p-mahin', memberIds: ['p-mahin', 'p-ridwan', 'p-nafisa'], kit: '#FF9F43', record: { w: 10, d: 1, l: 9 }, level: 'Casual', openSpots: 4 },
 ];
+
+// Players list the teams whose squads they're in.
+for (const pl of players) pl.teamIds = teams.filter((t) => t.memberIds.includes(pl.id)).map((t) => t.id);
 
 const slots = (booked: number[], mine: number[] = []): Turf['slots'] =>
   [18, 19, 20, 21, 22, 23, 0, 1].map((hour) => ({
@@ -246,7 +250,7 @@ export const matches: Match[] = [
     ] },
   { id: 'm-live2', tournamentId: 'tr-winter', turfId: 'f-dhan', homeId: 't-uttara', awayId: 't-mpur', status: 'live', kickoff: '21:00', minute: 31, durationMin: 50, homeScore: 0, awayScore: 0, round: 'Group A',
     events: [{ id: 'e5', minute: 0, type: 'kickoff', teamId: 't-uttara' }, { id: 'e6', minute: 17, type: 'yellow', teamId: 't-mpur', playerId: 'p-arif' }] },
-  { id: 'm-up1', tournamentId: 'tr-winter', turfId: 'f-dhan', homeId: 't-banani', awayId: 't-bash', status: 'upcoming', kickoff: '22:15', minute: 0, durationMin: 50, homeScore: 0, awayScore: 0, round: 'Group A', events: [] },
+  { id: 'm-up1', tournamentId: 'tr-winter', turfId: 'f-dhan', homeId: 't-banani', awayId: 't-bash', status: 'upcoming', kickoff: '22:15', refereeId: 'ref-shapla', minute: 0, durationMin: 50, homeScore: 0, awayScore: 0, round: 'Group A', events: [] },
   { id: 'm-fin1', tournamentId: 'tr-winter', turfId: 'f-dhan', homeId: 't-dhan', awayId: 't-uttara', status: 'finished', kickoff: 'Tue', minute: 50, durationMin: 50, homeScore: 3, awayScore: 1, round: 'Group A',
     events: [{ id: 'e7', minute: 9, type: 'goal', teamId: 't-dhan', playerId: ME_ID }] },
   { id: 'm-fin2', tournamentId: 'tr-winter', turfId: 'f-dhan', homeId: 't-mirpur', awayId: 't-mpur', status: 'finished', kickoff: 'Tue', minute: 50, durationMin: 50, homeScore: 2, awayScore: 2, round: 'Group A', events: [] },
@@ -338,6 +342,18 @@ export const tournaments: Tournament[] = [
 ];
 
 const now = Date.now();
+
+/** Referees on turf staff. Owners assign them to bookings and cup fixtures. */
+export const referees: Referee[] = [
+  { id: 'ref-kamrul', name: 'Kamrul Islam', phone: '+880 1711 204455', turfIds: ['f-dhan', 'f-kala', 'f-hatir', 'f-mpur'], fee: 400, rating: 4.7, linked: true, ratings: 86 },
+  { id: 'ref-shapla', name: 'Shapla Akter', phone: '+880 1819 330021', turfIds: ['f-banani', 'f-gulshan', 'f-dhan', 'f-kala'], fee: 450, rating: 4.8, linked: true, ratings: 64 },
+  { id: 'ref-biplob', name: 'Biplob Das', phone: '+880 1552 908812', turfIds: ['f-mirpur', 'f-mpur', 'f-shyamoli', 'f-uttara', 'f-bash'], fee: 350, rating: 4.5, linked: true, ratings: 112 },
+  { id: 'ref-rumi', name: 'Rumi Chowdhury', phone: '+880 1913 552210', turfIds: ['f-kala', 'f-hatir', 'f-mpur'], fee: 400, rating: 4.6, linked: true, ratings: 41 },
+  { id: 'ref-jahid', name: 'Jahid Hasan', phone: '+880 1715 663301', turfIds: ['f-gulshan', 'f-banani', 'f-bash'], fee: 500, rating: 4.9, linked: true, ratings: 58 },
+  { id: 'ref-tania', name: 'Tania Sultana', phone: '+880 1611 420987', turfIds: ['f-mirpur', 'f-shyamoli', 'f-uttara'], fee: 350, rating: 4.4, linked: true, ratings: 37 },
+  { id: 'ref-sohel', name: 'Sohel Rana', phone: '+880 1817 774412', turfIds: ['f-dhan', 'f-kala', 'f-hatir'], fee: 400, rating: 4.5, linked: true, ratings: 29 },
+];
+
 export const chats: Chat[] = [
   { id: 'c-team', withId: 't-dhan', kind: 'team', unread: 2, messages: [
     { id: 'cm1', fromId: 'p-nabil', text: 'Bring the yellow bibs tonight', at: now - 1000 * 60 * 90 },
@@ -351,15 +367,35 @@ export const chats: Chat[] = [
 
 /**
  * Tonight's bookings. Yours is 10pm at Lakeview, with ten people in. Every other
- * booked slot belongs to a team, so a turf owner can referee any of them.
+ * booked slot belongs to a team. Referees are assigned to about half of them.
  */
 const others = players.filter((pl) => pl.id !== ME_ID).map((pl) => pl.id);
 /** Other teams book the rest of tonight's slots. Your team's game is the 10pm above. */
 const bookingTeams = teams.filter((t) => t.captainId !== ME_ID);
+const tonight = nightKey(now);
+/** Every other booking gets a referee who covers the turf and is free that hour. */
+const refBusy = new Set([`${tonight}:22:ref-kamrul`]);
+const refFor = (turfId: string, date: string, hour: number, n: number) => {
+  if (n % 2) return undefined;
+  const cover = referees.filter((r) => r.turfIds.includes(turfId));
+  for (let i = 0; i < cover.length; i++) {
+    const r = cover[(n + i) % cover.length];
+    const key = `${date}:${hour}:${r.id}`;
+    if (!refBusy.has(key)) {
+      refBusy.add(key);
+      return r.id;
+    }
+  }
+  return undefined;
+};
 export const bookings: Booking[] = [
   {
     id: 'b-f-dhan-22',
     turfId: 'f-dhan',
+    date: tonight,
+    price: 3200,
+    teamId: 't-dhan',
+    refereeId: 'ref-kamrul',
     hour: 22,
     bookedById: ME_ID,
     label: 'Rafi Ahmed',
@@ -378,6 +414,10 @@ export const bookings: Booking[] = [
         return {
           id: `b-${t.id}-${sl.hour}`,
           turfId: t.id,
+          date: tonight,
+          price: t.pricePerHour,
+          teamId: team.id,
+          refereeId: refFor(t.id, tonight, sl.hour, ti + si),
           hour: sl.hour,
           bookedById: team.captainId,
           label: team.name,
@@ -389,6 +429,36 @@ export const bookings: Booking[] = [
       }),
   ),
 ];
+
+/**
+ * The last two weeks of games at every turf, already played. This is what an
+ * owner's This week and Statements screens add up. A few are still unpaid.
+ */
+export const pastBookings: Booking[] = turfs.flatMap((t, ti) =>
+  Array.from({ length: 14 }, (_, back) => back + 1).flatMap((back) => {
+    const date = shiftNight(tonight, -back);
+    const count = 3 + ((ti * 7 + back * 3) % 4);
+    return t.slots.slice(0, count).map((sl, si): Booking => {
+      const team = teams[(ti + back + si) % teams.length];
+      return {
+        id: `b-${t.id}-${date}-${sl.hour}`,
+        turfId: t.id,
+        date,
+        price: t.pricePerHour,
+        teamId: team.id,
+        refereeId: refFor(t.id, date, sl.hour, back + si),
+        hour: sl.hour,
+        bookedById: team.captainId,
+        label: team.name,
+        // Older games are settled; a handful from this week still owe.
+        paid: back > 6 || (ti + back + si) % 5 !== 0,
+        rosterIds: [],
+        checkedInIds: [],
+        gameIds: [],
+      };
+    });
+  }),
+);
 
 /* ---------- Turf business ---------- */
 
@@ -487,9 +557,31 @@ export const payments: Payment[] = turfs.flatMap((t) => {
 const H = 60 * 60 * 1000;
 /** A little history so the wallet isn't empty on first open. */
 export const walletTxns: WalletTxn[] = [
-  { id: 'w-1', amount: 2000, title: 'Top up', kind: 'topup', method: 'bKash', at: now - 50 * H, ref: 'EPS2611040091' },
+  { id: 'w-1', amount: 2000, title: 'Top up', kind: 'topup', method: 'Bangla QR', at: now - 50 * H, ref: 'EPS2611040091' },
   { id: 'w-2', amount: -320, title: 'Lakeview Rooftop Arena, your share', kind: 'split', method: 'Wallet', at: now - 47 * H },
-  { id: 'w-3', amount: 1500, title: 'Top up', kind: 'topup', method: 'Nagad', at: now - 26 * H, ref: 'EPS2611050417' },
+  { id: 'w-3', amount: 1500, title: 'Top up', kind: 'topup', method: 'Bangla QR', at: now - 26 * H, ref: 'EPS2611050417' },
   { id: 'w-4', amount: -250, title: 'Kalabagan Cage, paid by Bangla QR', kind: 'qr', method: 'Bangla QR', at: now - 22 * H },
   { id: 'w-5', amount: 500, title: 'Golden Boot, Dhanmondi Night League', kind: 'prize', method: 'Wallet', at: now - 6 * H },
 ];
+
+/* ---------- At the turf ---------- */
+
+const RENTALS: Omit<ShopItem, 'id' | 'turfId' | 'stock'>[] = [
+  { kind: 'rental', name: 'Turf boots', detail: 'Sizes 6 to 11, cleaned after every game', price: 150, art: 'boot', tone: 'violet', sizes: ['6', '7', '8', '9', '10', '11'] },
+  { kind: 'rental', name: 'Kit set', detail: 'Shirt and shorts, washed', price: 120, art: 'shirt', tone: 'ocean', sizes: ['S', 'M', 'L', 'XL'] },
+  { kind: 'rental', name: 'Match ball', detail: 'Size 5, pumped and ready', price: 100, art: 'ball', tone: 'teal' },
+  { kind: 'rental', name: 'Keeper gloves', detail: 'One pair, sizes 8 to 10', price: 80, art: 'gloves', tone: 'coral', sizes: ['8', '9', '10'] },
+  { kind: 'rental', name: 'Bibs, set of 7', detail: 'Two colours to pick sides', price: 60, art: 'bib', tone: 'ember' },
+];
+const DRINKS: Omit<ShopItem, 'id' | 'turfId' | 'stock'>[] = [
+  { kind: 'drink', name: 'Energy drink', detail: '250 ml can, ice cold', price: 90, art: 'can', tone: 'berry', machine: 'Machine 1', slot: 'A1' },
+  { kind: 'drink', name: 'Electrolyte', detail: '500 ml, lemon', price: 70, art: 'bottle', tone: 'sun', machine: 'Machine 1', slot: 'A2' },
+  { kind: 'drink', name: 'Mineral water', detail: '500 ml bottle', price: 30, art: 'bottle', tone: 'ocean', machine: 'Machine 1', slot: 'B1' },
+  { kind: 'drink', name: 'Cola', detail: '250 ml can', price: 60, art: 'can', tone: 'coral', machine: 'Machine 1', slot: 'B2' },
+];
+
+/** What each turf rents and sells tonight. Stock differs so some things run out. */
+export const shopItems: ShopItem[] = turfs.flatMap((t, ti) => [
+  ...RENTALS.map((r, i) => ({ ...r, id: `${t.id}-r${i}`, turfId: t.id, stock: (ti + i * 3) % 7 === 0 ? 0 : 2 + ((ti * 5 + i * 3) % 9) })),
+  ...DRINKS.map((d, i) => ({ ...d, id: `${t.id}-d${i}`, turfId: t.id, stock: (ti + i) % 9 === 4 ? 0 : 4 + ((ti * 7 + i * 5) % 18) })),
+]);

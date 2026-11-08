@@ -9,10 +9,10 @@ Needs Pillow. Writes into assets/images/.
 import math
 from PIL import Image, ImageDraw, ImageFilter
 
-NIGHT = (11, 26, 20)
-NIGHT_TOP = (22, 48, 36)
-CHALK = (242, 245, 238)
-FLOOD = (255, 238, 196)
+NIGHT = (10, 13, 28)
+NIGHT_TOP = (52, 36, 140)
+CHALK = (245, 246, 255)
+FLOOD = (190, 175, 255)
 CENTRE_R, OUTER_D, OUTER_R = 0.30, 0.86, 0.30
 SS = 4  # supersampling for smooth edges
 
@@ -48,7 +48,7 @@ def ball(size, ball_rgba=CHALK + (255,), panel_rgba=NIGHT + (255,), knockout=Fal
 
 
 def night(size, glow=True):
-    """Turf at night: a vertical gradient with a floodlight glow from the top corner."""
+    """Indigo night: a vertical gradient from violet with a soft light from the top corner."""
     img = Image.new('RGB', (size, size), NIGHT)
     px = img.load()
     for y in range(size):
@@ -81,5 +81,7 @@ if __name__ == '__main__':
     centred(Image.new('RGBA', (1024, 1024), (0, 0, 0, 0)), ball(500, (255, 255, 255, 255), knockout=True)).save(out + 'android-icon-monochrome.png')
     # Splash: the ball alone. app.json sizes it to match the launch animation.
     ball(1024).save(out + 'splash-icon.png')
+    # Light-mode splash: the same ball in ink on chalk paper, matching the in-app light theme.
+    ball(1024, NIGHT + (255,), CHALK + (255,)).save(out + 'splash-icon-light.png')
     centred(Image.new('RGBA', (48, 48), NIGHT + (255,)), ball(40)).save(out + 'favicon.png')
     print('Icons written to', out)

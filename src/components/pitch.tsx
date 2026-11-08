@@ -4,6 +4,7 @@ import Svg, { Circle, Defs, Line, RadialGradient, Rect, Stop } from 'react-nativ
 
 import type { Match, Player } from '@/data/types';
 import { useTurfy } from '@/store/useTurfy';
+import { themed } from '@/theme/scheme';
 import { color, font, radius, space } from '@/theme/tokens';
 
 import { KitSwatch, LiveTag, Pill, tap, Txt } from './ui';
@@ -84,8 +85,8 @@ export function MatchRow({ match }: { match: Match }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   attackLabel: { position: 'absolute', right: 16, top: 16, fontFamily: font.bodyMedium, fontSize: 12, color: 'rgba(255,255,255,0.9)' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, minHeight: 60 },
   side: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, minWidth: 0 },
-});
+}));

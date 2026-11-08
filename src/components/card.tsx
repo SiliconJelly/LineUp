@@ -6,6 +6,7 @@ import { captureRef } from 'react-native-view-shot';
 
 import { playerCard, positionName } from '@/data/rating';
 import type { Game, Player } from '@/data/types';
+import { themed } from '@/theme/scheme';
 import { color, DEFAULT_KIT, flagBD, font, tier as tiers } from '@/theme/tokens';
 
 import { BallMark } from './brand';
@@ -229,7 +230,7 @@ export async function shareView(ref: RefObject<ViewRef | null>, filename: string
   return 'shared';
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   card: { overflow: 'hidden' },
   frame: { position: 'absolute', borderWidth: 1 },
-});
+}));

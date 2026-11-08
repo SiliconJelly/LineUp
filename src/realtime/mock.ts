@@ -16,6 +16,7 @@ export class MockRealtime implements RealtimeClient {
   private timers: ReturnType<typeof setInterval>[] = [];
   private pending: ReturnType<typeof setTimeout>[] = [];
   private seq = 0;
+  private confirming = new Set<string>();
 
   connect() {
     if (this.timers.length) return;
@@ -45,6 +46,11 @@ export class MockRealtime implements RealtimeClient {
     // Simulate the other side reacting to what you sent.
     if (event.kind === 'chat.message' && event.fromId === ME_ID) this.replyTo(event.chatId);
     if (event.kind === 'booking.checkin' && event.playerId === ME_ID) this.arriveAfter(event.bookingId);
+    // Captains confirm a submitted result a few seconds later.
+    if (event.kind === 'game.update' && event.game.result === 'submitted' && !this.confirming.has(event.game.id)) {
+      this.confirming.add(event.game.id);
+      this.later(3500 + Math.random() * 2500, { kind: 'game.confirmed', gameId: event.game.id });
+    }
     // Most people say yes to a direct invite.
     if (event.kind === 'lobby.invite' && Math.random() < 0.85) {
       this.later(2500 + Math.random() * 3000, { kind: 'lobby.joined', lobbyId: event.lobbyId, playerId: event.playerId });
@@ -75,7 +81,8 @@ export class MockRealtime implements RealtimeClient {
   private tickMatches() {
     const { matches, teams } = useTurfy.getState();
     for (const m of Object.values(matches)) {
-      if (m.status !== 'live') continue;
+      // A fixture with a referee in the app is driven by their game, not simulated.
+      if (m.status !== 'live' || m.gameId) continue;
       this.emit({ kind: 'match.tick', matchId: m.id });
       const minute = m.minute + 1;
 
@@ -223,4 +230,4 @@ function pick<T>(list: T[]): T {
   return list[Math.floor(Math.random() * list.length)];
 }
 
-export const realtime = new MockRealtime();
+export const mockRealtime = new MockRealtime();

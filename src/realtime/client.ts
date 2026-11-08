@@ -24,6 +24,8 @@ export type RealtimeEvent =
   | { kind: 'booking.checkin'; bookingId: string; playerId: string }
   /** The referee's latest game state, for everyone following (`game:<id>` channel). */
   | { kind: 'game.update'; game: Game }
+  /** Both captains confirmed the referee's result, so it counts towards stats. */
+  | { kind: 'game.confirmed'; gameId: string }
   /** A member paid through the turf's registration page or app (`turf:<id>` channel). */
   | { kind: 'payment.received'; memberId: string; method: PayMethod };
 
@@ -35,4 +37,6 @@ export interface RealtimeClient {
   subscribe(listener: Listener): () => void;
   /** Send an event to other clients (score updates by the match referee, chat, etc.). */
   publish(event: RealtimeEvent): void;
+  /** Demo only: plays the other player answering a connection request. The real one arrives as `connection.accepted`. */
+  requestConnection?(playerId: string): void;
 }

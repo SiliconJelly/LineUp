@@ -1,18 +1,21 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { distanceLabel } from '@/data/game';
 import { filled, freeSlots, metres, minutesUntil, spotsLeft, teamSpot, travel, turfState } from '@/data/nearby';
 import type { LatLng } from '@/data/dhaka';
 import type { Lobby, Player, Position, Team, Turf } from '@/data/types';
-import { realtime } from '@/realtime/mock';
+import { realtime } from '@/realtime';
 import { ME_ID, useTurfy } from '@/store/useTurfy';
-import { color, font, radius, space } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
+import { color, font, radius, space, vivid } from '@/theme/tokens';
 
+import { Art } from './art';
 import type { MapPin } from './map';
 import { positionName } from './profile';
-import { Avatar, Button, firstName, hourLabel, Icon, Pill, tap, Txt } from './ui';
+import { Avatar, Button, firstName, hourLabel, Icon, Pill, taka, tap, Txt } from './ui';
 
 /* ---------- Words ---------- */
 
@@ -38,11 +41,16 @@ export const placeLine = (area: string, m: number) => `${area}, ${distanceLabel(
 
 /* ---------- Pins ---------- */
 
-/** One pin per turf, showing the thing that matters most there tonight. */
-export function turfPins(turfs: Record<string, Turf>, lobbies: Lobby[], now: number, dim = false): MapPin[] {
+/**
+ * One pin per turf, showing the thing that matters most there tonight: a
+ * match being played right now, your game, a game with spots, or the price
+ * and the next free hour, like a booking site's map.
+ */
+export function turfPins(turfs: Record<string, Turf>, lobbies: Lobby[], now: number, dim = false, live: Set<string> = new Set()): MapPin[] {
   return Object.values(turfs).map((t) => {
     const st = turfState(t, lobbies, ME_ID, now);
     const id = `t:${t.id}`;
+    if (live.has(t.id) && st.kind !== 'mine') return { id, at: t.coords, tone: 'live', icon: 'whistle', label: 'Live now', a11y: `${t.name}. A match is being played now`, dim };
     if (st.kind === 'mine') return { id, at: t.coords, tone: 'mine', icon: 'check', label: `You, ${hourLabel(st.hour)}`, a11y: `${t.name}. Your game at ${hourLabel(st.hour)}`, dim };
     if (st.kind === 'game') {
       const g = st.games[0];
@@ -51,10 +59,92 @@ export function turfPins(turfs: Record<string, Turf>, lobbies: Lobby[], now: num
     }
     if (st.kind === 'empty') {
       const when = whenLabel(st.free[0], now);
-      return { id, at: t.coords, tone: 'empty', label: `Empty ${when === 'Now' ? 'now' : when.startsWith('In') ? 'soon' : when}`, a11y: `${t.name}. Empty at ${hourLabel(st.free[0])}`, dim };
+      return { id, at: t.coords, tone: 'empty', label: `${taka(t.pricePerHour)} ${when === 'Now' ? 'now' : when.startsWith('In') ? 'soon' : when}`, a11y: `${t.name}. ${taka(t.pricePerHour)} an hour, free at ${hourLabel(st.free[0])}`, dim };
     }
     return { id, at: t.coords, tone: 'full', label: 'Full tonight', a11y: `${t.name}. Full tonight`, dim };
   });
+}
+
+/* ---------- The strip under the map ---------- */
+
+const CARD_W = 232;
+
+/**
+ * Turfs near you as cards you swipe through under the map. Tap one and the
+ * map picks its pin; pick a pin and the strip slides to its card.
+ */
+export function TurfStrip({ turfs, from, now, selected, onSelect, live }: { turfs: Turf[]; from: LatLng; now: number; selected: string | null; onSelect: (pinId: string) => void; live: Set<string> }) {
+  const lobbies = useTurfy((s) => s.lobbies);
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const index = selected?.startsWith('t:') ? turfs.findIndex((t) => `t:${t.id}` === selected) : -1;
+  useEffect(() => {
+    if (index >= 0) scroller.current?.scrollTo({ x: Math.max(0, index * (CARD_W + space.md) - space.lg), animated: true });
+  }, [index]);
+  return (
+    <ScrollView
+      ref={scroller}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      snapToInterval={CARD_W + space.md}
+      decelerationRate="fast"
+      style={{ marginHorizontal: -space.lg }}
+      contentContainerStyle={{ gap: space.md, paddingHorizontal: space.lg }}>
+      {turfs.map((t) => {
+        const st = turfState(t, lobbies, ME_ID, now);
+        const free = freeSlots(t, lobbies, now);
+        const on = selected === `t:${t.id}`;
+        const isLive = live.has(t.id);
+        const tone = isLive ? vivid.coral : st.kind === 'game' ? vivid.turf : free.length ? vivid.violet : vivid.ocean;
+        const status = isLive ? 'Live now' : st.kind === 'mine' ? `Your game, ${hourLabel(st.hour)}` : st.kind === 'game' ? 'Game needs players' : free.length ? `Next free ${hourLabel(free[0])}` : 'Full tonight';
+        const m = metres(from, t.coords);
+        return (
+          <Pressable
+            key={t.id}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={`${t.name}, ${t.area}, ${distanceLabel(m)}. ${taka(t.pricePerHour)} an hour. ${status}`}
+            accessibilityHint={on ? 'Opens the turf' : 'Shows it on the map. Tap again to open'}
+            onPress={() => {
+              tap();
+              if (on) router.push({ pathname: '/turf/[id]', params: { id: t.id } });
+              else onSelect(`t:${t.id}`);
+            }}
+            style={({ pressed }) => [styles.stripCard, on && { borderColor: color.accent }, pressed && { transform: [{ scale: 0.98 }] }]}>
+            <View style={styles.stripTop}>
+              <LinearGradient colors={[tone.from, tone.to]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
+              <View style={styles.stripStatus}>
+                {isLive ? <View style={styles.liveDot} /> : null}
+                <Txt v="caption" tint="#FFFFFF" style={{ fontFamily: font.bodySemi }}>
+                  {status}
+                </Txt>
+              </View>
+              <View style={styles.stripArt}>
+                <Art kind={t.rooftop ? 'store' : 'pin'} size={56} tone={isLive ? 'coral' : 'teal'} />
+              </View>
+            </View>
+            <View style={{ padding: space.md, gap: 2 }}>
+              <Txt v="headline" numberOfLines={1}>
+                {t.name}
+              </Txt>
+              <Txt v="caption" numberOfLines={1}>
+                {t.area}, {distanceLabel(m)}
+              </Txt>
+              <View style={styles.stripFoot}>
+                <Txt v="headline" style={{ fontFamily: font.display, fontSize: 20 }}>
+                  {taka(t.pricePerHour)}
+                </Txt>
+                <Txt v="caption">an hour</Txt>
+                <View style={{ flex: 1 }} />
+                <View style={[styles.stripOpen, !on && { backgroundColor: color.surfaceAlt }]}>
+                  <Icon name={on ? 'arrow-right' : 'map-marker-outline'} size={18} tint={on ? color.onAccent : color.accent} />
+                </View>
+              </View>
+            </View>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
 }
 
 /* ---------- Pieces ---------- */
@@ -281,7 +371,7 @@ export function ConnectButton({ player }: { player: Player }) {
       accessibilityHint={`Sends ${firstName(player.name)} a request`}
       onPress={() => {
         connect(player.id);
-        realtime.requestConnection(player.id);
+        realtime.requestConnection?.(player.id);
         tap('success');
         toast(`Request sent to ${firstName(player.name)}`);
       }}
@@ -309,7 +399,7 @@ export function PlayerRow({ player, m, reason, action }: { player: Player; m: nu
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   bar: { flexDirection: 'row', gap: 3 },
   cell: { flex: 1, height: 8, borderRadius: 4 },
   splitRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 68 },
@@ -330,7 +420,14 @@ const styles = StyleSheet.create({
     borderColor: color.accent,
     backgroundColor: color.surface,
   },
-});
+  stripCard: { width: CARD_W, borderRadius: radius.card, overflow: 'hidden', backgroundColor: color.glass, borderWidth: 2, borderColor: color.glassLine },
+  stripTop: { height: 84, padding: space.md, justifyContent: 'space-between', overflow: 'hidden' },
+  stripStatus: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: 'rgba(0,0,0,0.22)' },
+  stripArt: { position: 'absolute', right: 8, bottom: -6 },
+  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#FFFFFF' },
+  stripFoot: { flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: space.xs },
+  stripOpen: { width: 32, height: 32, borderRadius: 16, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
+}));
 
 /** A game in a sideways row, the way food apps show what's near you. */
 export function GameTile({ lobby, from, now }: { lobby: Lobby; from: LatLng; now: number }) {

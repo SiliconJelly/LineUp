@@ -1,4 +1,5 @@
-import { useLocalSearchParams } from 'expo-router';
+import { backendEnabled, rpc } from '@/backend/client';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -9,6 +10,7 @@ import { Button, Card, Divider, Icon, KitSwatch, List, ListRow, Screen, Section,
 import type { Match, Tournament } from '@/data/types';
 import { ME_ID, useTurfy } from '@/store/useTurfy';
 import { color, font, space } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
 
 type Row = { teamId: string; p: number; w: number; d: number; l: number; gf: number; ga: number; pts: number; live: boolean };
 
@@ -144,6 +146,44 @@ function Bracket({ rows }: { rows: Row[] }) {
   );
 }
 
+/** Top scorers from every fixture's timeline, including the ones refereed live in Turfy. */
+function GoldenBoot({ t }: { t: Tournament }) {
+  const matches = useTurfy((s) => s.matches);
+  const players = useTurfy((s) => s.players);
+  const teams = useTurfy((s) => s.teams);
+  const goals = new Map<string, { n: number; teamId: string }>();
+  for (const id of t.matchIds) {
+    for (const e of matches[id]?.events ?? []) {
+      if (e.type !== 'goal' || !e.playerId) continue;
+      const cur = goals.get(e.playerId) ?? { n: 0, teamId: e.teamId };
+      goals.set(e.playerId, { n: cur.n + 1, teamId: cur.teamId });
+    }
+  }
+  const top = [...goals.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 5);
+  if (!top.length) return null;
+  return (
+    <Section title="Golden Boot race">
+      <List>
+        {top.map(([pid, g], i) => (
+          <ListRow
+            key={pid}
+            left={<Txt v="headline" style={{ width: 20, fontFamily: font.display }}>{i + 1}</Txt>}
+            title={players[pid]?.name ?? 'Player'}
+            subtitle={teams[g.teamId]?.name}
+            right={
+              <Txt v="headline" style={{ fontFamily: font.display, fontSize: 22 }} tint={i === 0 ? color.accent : color.ink}>
+                {g.n}
+              </Txt>
+            }
+            onPress={() => router.push({ pathname: '/player/[id]', params: { id: pid } })}
+          />
+        ))}
+      </List>
+      <Txt v="caption">Goals come from the referee’s timeline in every fixture.</Txt>
+    </Section>
+  );
+}
+
 export default function TournamentDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const t = useTurfy((s) => s.tournaments[id]);
@@ -213,8 +253,13 @@ export default function TournamentDetail() {
           title={`${t.name}, entry for ${myTeam.name}`}
           kind="entry"
           orderId={`entry-${t.id}-${myTeam.id}`}
+          order={async () => {
+            // Your place is held while you pay; the entry fee confirms it.
+            await rpc('register_team', { tr: t.id, team: myTeam.id });
+            return { purpose: 'entry', ref: `${t.id}:${myTeam.id}` };
+          }}
           onPaid={() => {
-            register(t.id);
+            if (!backendEnabled) register(t.id);
             toast(`${myTeam.short} is in the ${t.name}`);
           }}
         />
@@ -252,6 +297,7 @@ export default function TournamentDetail() {
           })
         : null}
       {view === 'knockout' ? <Bracket rows={rows} /> : null}
+      <GoldenBoot t={t} />
       {prizeList}
       <Section title="Official rules">
         <OfficialRules t={t} />
@@ -260,11 +306,11 @@ export default function TournamentDetail() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   tr: { flexDirection: 'row', alignItems: 'center', paddingVertical: space.sm, paddingHorizontal: 4 },
   num: { width: 32, textAlign: 'right', fontVariant: ['tabular-nums'] },
   liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: color.live },
   tie: { borderWidth: 1, borderColor: color.line, borderRadius: 12, backgroundColor: color.surface },
   slot: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, minHeight: 44 },
   connector: { width: 20, height: 140, borderTopWidth: 1.5, borderBottomWidth: 1.5, borderRightWidth: 1.5, borderColor: color.lineStrong, marginRight: 8 },
-});
+}));

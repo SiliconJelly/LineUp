@@ -8,6 +8,7 @@ import type { Format, GameMode, Side } from '@/data/types';
 import { useNow } from '@/hooks/useNow';
 import { useTurfy } from '@/store/useTurfy';
 import { color, radius, space } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
 
 const HALF_LENGTHS = [10, 15, 20, 25];
 const TARGETS = [3, 5, 7];
@@ -167,10 +168,10 @@ export default function GameSetup() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   fit: { flexDirection: 'row', gap: space.sm, alignItems: 'center', padding: space.md, borderRadius: radius.md, backgroundColor: color.accentSoft },
   sides: { flexDirection: 'row', gap: space.md },
   sideHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderBottomWidth: 1, borderBottomColor: color.line },
   player: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48, paddingHorizontal: space.md },
-});
+}));

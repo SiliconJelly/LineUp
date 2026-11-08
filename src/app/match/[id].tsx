@@ -4,9 +4,10 @@ import { StyleSheet, View } from 'react-native';
 
 import { Button, Icon, KitSwatch, List, ListRow, Screen, Section, tap, Txt, type IconName } from '@/components/ui';
 import type { MatchEvent } from '@/data/types';
-import { realtime } from '@/realtime/mock';
+import { realtime } from '@/realtime';
 import { ME_ID, useTurfy } from '@/store/useTurfy';
 import { color, radius, space } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
 
 const eventIcon: Record<MatchEvent['type'], IconName> = {
   goal: 'soccer',
@@ -140,11 +141,11 @@ export default function MatchCentre() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   board: { backgroundColor: color.board, borderRadius: radius.card + 4, padding: space.lg, gap: space.md },
   scoreLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   team: { width: 72, alignItems: 'center', gap: space.xs },
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.live },
   track: { height: 4, backgroundColor: color.boardLine, borderRadius: 2, overflow: 'hidden' },
   fill: { height: 4, backgroundColor: color.flood },
-});
+}));

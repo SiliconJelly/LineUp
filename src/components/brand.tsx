@@ -18,6 +18,7 @@ import Svg, {
 } from "react-native-svg";
 
 import { color, motion } from "@/theme/tokens";
+import { themed } from '@/theme/scheme';
 
 const native = Platform.OS !== "web";
 
@@ -184,7 +185,7 @@ export function LaunchCurtain() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   root: { zIndex: 1000 },
   half: {
     position: "absolute",
@@ -202,4 +203,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-});
+}));

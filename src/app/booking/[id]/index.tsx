@@ -4,13 +4,15 @@ import { useState } from 'react';
 import { Linking, Platform, StyleSheet, View } from 'react-native';
 
 import { positionName } from '@/components/profile';
+import { RefereeRow } from '@/components/referee';
 import { Avatar, Button, Card, Icon, List, ListRow, LiveTag, Pill, Screen, Section, Sheet, hourLabel, taka, tap, Txt } from '@/components/ui';
 import { checkinWindow, CHECKIN_RADIUS_M, clockTime, distanceLabel, distanceM, score, SIDE_NAME } from '@/data/game';
 import type { Turf } from '@/data/types';
 import { useNow } from '@/hooks/useNow';
-import { realtime } from '@/realtime/mock';
+import { realtime } from '@/realtime';
 import { ME_ID, useTurfy } from '@/store/useTurfy';
 import { color, radius, space } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
 
 type Problem = { kind: 'denied' } | { kind: 'far'; metres: number } | { kind: 'error' };
 
@@ -39,6 +41,7 @@ export default function BookingScreen() {
   const checkIn = useTurfy((s) => s.checkIn);
   const addWalkIn = useTurfy((s) => s.addWalkIn);
   const markPaid = useTurfy((s) => s.markBookingPaid);
+  const assignReferee = useTurfy((s) => s.assignReferee);
   const now = useNow(30_000);
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -54,9 +57,11 @@ export default function BookingScreen() {
 
   // Turf staff are at the venue, so they can run the game without checking in.
   const isOwner = session?.role === 'owner' && session.turfId === booking.turfId;
+  // The turf's assigned referee runs the game without checking in, like the owner.
+  const isRef = session?.role === 'referee' && booking.refereeId === session.userId;
   const win = checkinWindow(booking, now);
   const meHere = booking.checkedInIds.includes(ME_ID);
-  const canManage = isOwner || meHere;
+  const canManage = isOwner || isRef || meHere;
   const here = booking.rosterIds.filter((pid) => booking.checkedInIds.includes(pid));
   const played = booking.gameIds.map((g) => games[g]).filter(Boolean);
   const live = played.find((g) => g.status !== 'finished');
@@ -103,14 +108,26 @@ export default function BookingScreen() {
         )
       }>
       {/* Step one: be at the pitch */}
-      {isOwner ? (
+      {isRef ? (
+        <Card style={{ gap: space.sm }}>
+          <View style={styles.status}>
+            <View style={[styles.statusIcon, { backgroundColor: color.accentSoft }]}>
+              <Icon name="whistle" tint={color.accent} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Txt v="headline">You’re refereeing this one</Txt>
+              <Txt v="label">Mark players as they arrive, pick sides, then run the game. Everything you log goes onto their cards.</Txt>
+            </View>
+          </View>
+        </Card>
+      ) : isOwner ? (
         <Card style={{ gap: space.md }}>
           <View style={styles.status}>
             <View style={[styles.statusIcon, { backgroundColor: booking.paid ? color.accentSoft : color.warnSoft }]}>
               <Icon name={booking.paid ? 'check' : 'cash-clock'} tint={booking.paid ? color.accent : color.warn} />
             </View>
             <View style={{ flex: 1 }}>
-              <Txt v="headline">{booking.paid ? 'Slot paid' : `${taka(turf.pricePerHour)} to collect`}</Txt>
+              <Txt v="headline">{booking.paid ? 'Slot paid' : `${taka(booking.price)} to collect`}</Txt>
               <Txt v="label">Mark players as they arrive, then pick sides and referee.</Txt>
             </View>
           </View>
@@ -188,6 +205,14 @@ export default function BookingScreen() {
         </Card>
       )}
 
+      <RefereeRow
+        turfId={booking.turfId}
+        refereeId={booking.refereeId}
+        canAssign={isOwner}
+        slot={{ bookingId: booking.id, date: booking.date, hour: booking.hour }}
+        onAssign={(id) => assignReferee(booking.id, id)}
+      />
+
       <Section
         title={`Who’s here, ${here.length} of ${booking.rosterIds.length}`}
         action={canManage ? { label: 'Add someone', onPress: () => setWalkIns(true) } : undefined}>
@@ -254,8 +279,8 @@ export default function BookingScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   status: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   statusIcon: { width: 40, height: 40, borderRadius: radius.md, backgroundColor: color.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   problem: { flexDirection: 'row', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: color.liveSoft },
-});
+}));

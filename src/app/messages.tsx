@@ -6,6 +6,7 @@ import { color, font, space } from '@/theme/tokens';
 
 export default function Messages() {
   const chats = useTurfy((s) => s.chats);
+  const blocked = useTurfy((s) => s.blocked);
   const players = useTurfy((s) => s.players);
   const teams = useTurfy((s) => s.teams);
   const connections = useTurfy((s) => s.connections);
@@ -15,7 +16,9 @@ export default function Messages() {
     .filter(([, v]) => v === 'connected')
     .map(([id]) => id)
     .filter((id) => !Object.values(chats).some((c) => c.withId === id));
-  const list = Object.values(chats).sort((a, b) => (b.messages.at(-1)?.at ?? 0) - (a.messages.at(-1)?.at ?? 0));
+  const list = Object.values(chats)
+    .filter((c) => !(c.kind === 'dm' && blocked.includes(c.withId)))
+    .sort((a, b) => (b.messages.at(-1)?.at ?? 0) - (a.messages.at(-1)?.at ?? 0));
 
   return (
     <Screen back title="Messages">

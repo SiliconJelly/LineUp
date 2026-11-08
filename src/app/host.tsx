@@ -10,6 +10,7 @@ import { useHere } from '@/hooks/useHere';
 import { useNow } from '@/hooks/useNow';
 import { useTurfy } from '@/store/useTurfy';
 import { color, font, space } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
 
 /** Turn an empty slot into an open game that fills itself. */
 export default function Host() {
@@ -181,10 +182,10 @@ export default function Host() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   turf: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   turfIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.accentSoft, alignItems: 'center', justifyContent: 'center' },
   step: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   stepNum: { width: 26, height: 26, borderRadius: 13, backgroundColor: color.accentSoft, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
-});
+}));

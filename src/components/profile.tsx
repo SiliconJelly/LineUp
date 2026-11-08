@@ -1,17 +1,19 @@
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { achievements, positionName } from '@/data/rating';
 import { career, gamesFor, lines as gameLines, resultFor, score, sideOf, SIDE_NAME } from '@/data/game';
 import type { Player } from '@/data/types';
-import { realtime } from '@/realtime/mock';
+import { realtime } from '@/realtime';
 import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { themed } from '@/theme/scheme';
 import { color, DEFAULT_KIT, font, radius, space } from '@/theme/tokens';
 
 import { PlayerCard } from './card';
 import { Floodlight } from './glow';
 import { HeatPitch } from './pitch';
+import { SafetySheet } from './safety';
 import { Button, Card, Chip, firstName, FormStrip, Icon, KitSwatch, List, ListRow, Section, Stat, StatTile, Txt, type IconName } from './ui';
 
 export { positionName };
@@ -50,6 +52,8 @@ export function ProfileView({ player, actions }: { player: Player; actions?: Rea
   const turfs = useTurfy((s) => s.turfs);
   const { width } = useWindowDimensions();
   const isMe = player.id === ME_ID;
+  const blocked = useTurfy((st) => st.blocked.includes(player.id));
+  const [safety, setSafety] = useState(false);
   // Seeded career plus every game refereed in Turfy since.
   const { stats: s, form } = career(player, games);
   const recent = gamesFor(player.id, games).reverse().slice(0, 5);
@@ -72,7 +76,9 @@ export function ProfileView({ player, actions }: { player: Player; actions?: Rea
       {player.bio ? <Txt v="dim">{player.bio}</Txt> : null}
 
       {!isMe ? (
-        connection === 'connected' ? (
+        blocked ? (
+          <Txt v="dim">You blocked {firstName(player.name)}.</Txt>
+        ) : connection === 'connected' ? (
           <Button icon="message-outline" label={`Message ${firstName(player.name)}`} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: openChatWith(player.id) } })} />
         ) : (
           <Button
@@ -81,11 +87,25 @@ export function ProfileView({ player, actions }: { player: Player; actions?: Rea
             disabled={connection === 'pending'}
             onPress={() => {
               connect(player.id);
-              realtime.requestConnection(player.id);
+              realtime.requestConnection?.(player.id);
               toast(`Request sent to ${firstName(player.name)}`);
             }}
           />
         )
+      ) : null}
+      {!isMe ? (
+        <>
+          <Txt
+            v="label"
+            tint={color.inkDim}
+            accessibilityRole="button"
+            accessibilityHint={`Report ${firstName(player.name)} to Turfy, or block them`}
+            onPress={() => setSafety(true)}
+            style={{ alignSelf: 'center', paddingHorizontal: space.lg, paddingVertical: space.md }}>
+            Report or block
+          </Txt>
+          <SafetySheet open={safety} onClose={() => setSafety(false)} playerId={player.id} name={player.name} />
+        </>
       ) : null}
 
       {/* Numbers: four tiles, then the softer ones in one card */}
@@ -185,11 +205,11 @@ export function ProfileView({ player, actions }: { player: Player; actions?: Rea
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   hero: { alignItems: 'center', gap: space.lg, paddingTop: space.lg, marginHorizontal: -space.lg, paddingHorizontal: space.lg },
   medals: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.lg },
   medal: { width: '33.33%', alignItems: 'center', gap: 4, paddingHorizontal: 4 },
   medalIcon: { width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   tiles: { flexDirection: 'row', gap: space.md },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-});
+}));

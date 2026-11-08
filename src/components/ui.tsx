@@ -1,5 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { Children, isValidElement, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import {
@@ -24,7 +25,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Result } from '@/data/types';
 import { useTurfy } from '@/store/useTurfy';
-import { color, font, radius, size, space } from '@/theme/tokens';
+import { avatarTint, color, font, grad, radius, size, space } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
+
+import { Art, type ArtKind } from './art';
+import { Backdrop } from './backdrop';
 
 export type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -33,9 +38,23 @@ export function Icon({ name, size: s = 22, tint = color.ink }: { name: IconName;
 }
 
 /** Back, or home when the screen was opened from a link with no history. */
+/**
+ * Where "home" is for whoever is using the app. `/` is the player home, which
+ * owners, referees and signed-out visitors can't open, so a screen reached
+ * without history (a reload, a shared link) needs the right one to go back to.
+ */
+export function homeHref() {
+  const s = useTurfy.getState().session;
+  if (!s) return '/welcome' as const;
+  if (!s.userId) return '/onboarding' as const;
+  if (s.role === 'owner') return '/owner' as const;
+  if (s.role === 'referee') return '/referee' as const;
+  return '/' as const;
+}
+
 export function goBack() {
   if (router.canGoBack()) router.back();
-  else router.replace('/');
+  else router.replace(homeHref());
 }
 
 export function tap(kind: 'light' | 'success' | 'heavy' = 'light') {
@@ -46,7 +65,7 @@ export function tap(kind: 'light' | 'success' | 'heavy' = 'light') {
 
 /* ---------- Type ---------- */
 
-const variants = {
+const variants = themed(() => ({
   largeTitle: { fontFamily: font.bodyBold, fontSize: size.largeTitle, lineHeight: 36, letterSpacing: -0.6, color: color.ink },
   title: { fontFamily: font.bodySemi, fontSize: size.title, lineHeight: 28, letterSpacing: -0.3, color: color.ink },
   headline: { fontFamily: font.bodySemi, fontSize: size.headline, lineHeight: 24, color: color.ink },
@@ -56,9 +75,9 @@ const variants = {
   caption: { fontFamily: font.body, fontSize: size.caption, lineHeight: 18, color: color.inkFaint },
   numeral: { fontFamily: font.display, fontSize: size.numeral, lineHeight: 32, color: color.ink, fontVariant: ['tabular-nums'] },
   score: { fontFamily: font.display, fontSize: size.score, lineHeight: size.score + 4, color: color.ink, fontVariant: ['tabular-nums'] },
-} satisfies Record<string, TextStyle>;
+}) satisfies Record<string, TextStyle>);
 
-export type TxtVariant = keyof typeof variants;
+export type TxtVariant = 'largeTitle' | 'title' | 'headline' | 'body' | 'dim' | 'label' | 'caption' | 'numeral' | 'score';
 
 export function Txt({ v = 'body', style, tint, ...rest }: TextProps & { v?: TxtVariant; tint?: string; style?: StyleProp<TextStyle> }) {
   return <Text {...rest} style={[variants[v], tint ? { color: tint } : null, style]} />;
@@ -78,7 +97,8 @@ export function Screen({
   footer,
   children,
   scroll = true,
-  bg = color.bg,
+  bg,
+  glow = 1,
 }: {
   title?: string;
   subtitle?: string;
@@ -87,7 +107,10 @@ export function Screen({
   footer?: ReactNode;
   children: ReactNode;
   scroll?: boolean;
+  /** A flat colour instead of the moving backdrop, for boards and full-bleed screens. */
   bg?: string;
+  /** How strong the backdrop's light is. */
+  glow?: number;
 }) {
   const insets = useSafeAreaInsets();
   const top = (
@@ -111,7 +134,8 @@ export function Screen({
   const pad = { paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, gap: space.xl };
 
   return (
-    <View style={{ flex: 1, backgroundColor: bg }}>
+    <View style={{ flex: 1, backgroundColor: bg ?? color.bg }}>
+      {bg ? null : <Backdrop intensity={glow} />}
       {scroll ? (
         <ScrollView
           contentContainerStyle={[pad, { paddingBottom: (footer ? 120 : space.xxxl) + insets.bottom }]}
@@ -155,7 +179,7 @@ export function Card({
         tap();
         onPress();
       }}
-      style={({ pressed }) => [...base, pressed && { backgroundColor: color.surfaceAlt }]}>
+      style={({ pressed }) => [...base, pressed && { backgroundColor: color.surfaceAlt, transform: [{ scale: 0.985 }] }]}>
       {children}
     </Pressable>
   );
@@ -260,14 +284,14 @@ export function ListRow({
 
 type ButtonKind = 'primary' | 'secondary' | 'ghost' | 'danger' | 'board' | 'light';
 
-const buttonPalette: Record<ButtonKind, { bg: string; fg: string; border: string }> = {
+const buttonPalette = themed<Record<ButtonKind, { bg: string; fg: string; border: string }>>(() => ({
   primary: { bg: color.accent, fg: color.onAccent, border: color.accent },
   secondary: { bg: color.surface, fg: color.ink, border: color.lineStrong },
   ghost: { bg: 'transparent', fg: color.accent, border: 'transparent' },
   danger: { bg: color.liveSoft, fg: color.live, border: color.liveSoft },
   board: { bg: color.boardRaised, fg: color.onBoard, border: color.boardLine },
   light: { bg: color.onBoard, fg: color.board, border: color.onBoard },
-};
+}));
 
 export function Button({
   label,
@@ -289,6 +313,7 @@ export function Button({
   accessibilityHint?: string;
 }) {
   const p = buttonPalette[kind];
+  const gradient = kind === 'primary' && !disabled;
   return (
     <Pressable
       accessibilityRole="button"
@@ -303,9 +328,11 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         compact && styles.buttonCompact,
-        { backgroundColor: p.bg, borderColor: p.border, opacity: disabled ? 0.4 : pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] },
+        { backgroundColor: p.bg, borderColor: gradient ? 'transparent' : p.border, opacity: disabled ? 0.4 : pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] },
+        gradient && styles.buttonLift,
         style,
       ]}>
+      {gradient ? <LinearGradient colors={grad.action} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: compact ? radius.md : 18 }]} /> : null}
       {icon ? <Icon name={icon} size={compact ? 18 : 20} tint={p.fg} /> : null}
       <Text style={[styles.buttonText, compact && { fontSize: size.label }, { color: p.fg }]} numberOfLines={1}>
         {label}
@@ -357,9 +384,9 @@ export function Chip({ label, active, onPress, icon }: { label: string; active?:
           : undefined
       }
       hitSlop={4}
-      style={[styles.chip, active && { backgroundColor: color.ink, borderColor: color.ink }]}>
-      {icon ? <Icon name={icon} size={16} tint={active ? color.surface : color.inkDim} /> : null}
-      <Text style={[styles.chipText, active && { color: color.surface }]}>{label}</Text>
+      style={[styles.chip, active && { backgroundColor: color.accent, borderColor: color.accent }]}>
+      {icon ? <Icon name={icon} size={16} tint={active ? color.onAccent : color.inkDim} /> : null}
+      <Text style={[styles.chipText, active && { color: color.onAccent }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -391,14 +418,14 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
 }
 
 type Tone = 'neutral' | 'accent' | 'go' | 'live' | 'warn' | 'board';
-const toneColors: Record<Tone, { bg: string; fg: string }> = {
+const toneColors = themed<Record<Tone, { bg: string; fg: string }>>(() => ({
   neutral: { bg: color.surfaceAlt, fg: color.inkDim },
   accent: { bg: color.accentSoft, fg: color.accent },
   go: { bg: color.goSoft, fg: color.go },
   live: { bg: color.liveSoft, fg: color.live },
   warn: { bg: color.warnSoft, fg: color.warn },
   board: { bg: color.boardRaised, fg: color.onBoard },
-};
+}));
 
 /** A small status label. Always words, never colour alone. */
 export function Pill({ label, tone = 'neutral', icon }: { label: string; tone?: Tone; icon?: IconName }) {
@@ -434,10 +461,40 @@ export function Field({ label, helper, error, style, ...input }: TextInputProps 
   );
 }
 
+/** A tick box with its label beside it; the whole row is the target. */
+export function Checkbox({ checked, onChange, children, label }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; label: string }) {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked }}
+      accessibilityLabel={label}
+      onPress={() => {
+        tap();
+        onChange(!checked);
+      }}
+      hitSlop={6}
+      style={styles.checkRow}>
+      <View style={[styles.checkBox, checked && { backgroundColor: color.accent, borderColor: color.accent }]}>
+        {checked ? <Icon name="check-bold" size={16} tint={color.onAccent} /> : null}
+      </View>
+      <View style={{ flex: 1 }}>{children}</View>
+    </Pressable>
+  );
+}
+
+/** How far through a flow you are: one bar per step, filled up to here. */
+export function StepBar({ step, steps }: { step: number; steps: number }) {
+  return (
+    <View style={styles.stepBar} accessible accessibilityRole="progressbar" accessibilityLabel={`Step ${step + 1} of ${steps}`}>
+      {Array.from({ length: steps }, (_, i) => (
+        <View key={i} style={[styles.stepSeg, { backgroundColor: i <= step ? color.accent : color.lineStrong }]} />
+      ))}
+    </View>
+  );
+}
+
 /* ---------- Identity ---------- */
 
-/** Deep, saturated tints so chalk initials read on the night background. */
-const avatarTints = ['#1F5A40', '#2E3F7A', '#6B3F22', '#5E2D59', '#1F5566', '#5C5220'];
 
 /** Initials on a soft tint picked from the name, so people are recognisable at a glance. */
 export function Avatar({ name, sizePx = 44, kit, ring }: { name: string; sizePx?: number; kit?: string; ring?: string }) {
@@ -447,7 +504,7 @@ export function Avatar({ name, sizePx = 44, kit, ring }: { name: string; sizePx?
     .join('')
     .slice(0, 2)
     .toUpperCase();
-  const tint = avatarTints[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % avatarTints.length];
+  const tint = avatarTint([...name].reduce((n, c) => n + c.charCodeAt(0), 0));
   return (
     <View
       aria-hidden
@@ -523,11 +580,11 @@ export function LiveTag({ minute }: { minute?: number }) {
 }
 
 const resultWord: Record<Result, string> = { W: 'win', D: 'draw', L: 'loss' };
-const resultStyle: Record<Result, { bg: string; fg: string }> = {
+const resultStyle = themed<Record<Result, { bg: string; fg: string }>>(() => ({
   W: { bg: color.accent, fg: color.onAccent },
   D: { bg: color.surfaceAlt, fg: color.inkDim },
   L: { bg: color.liveSoft, fg: color.live },
-};
+}));
 
 /** Last results, oldest first. Letter and colour, so it reads without colour. */
 export function FormStrip({ form }: { form: Result[] }) {
@@ -632,12 +689,16 @@ export function ToastHost() {
   );
 }
 
-export function Empty({ icon, title, body, action }: { icon: IconName; title: string; body: string; action?: ReactNode }) {
+export function Empty({ icon, art, title, body, action }: { icon: IconName; art?: ArtKind; title: string; body: string; action?: ReactNode }) {
   return (
     <Card style={{ alignItems: 'center', gap: space.sm, paddingVertical: space.xl }}>
-      <View style={[styles.tileIcon, { width: 48, height: 48, borderRadius: 24, backgroundColor: color.surfaceAlt }]}>
-        <Icon name={icon} size={24} tint={color.inkDim} />
-      </View>
+      {art ? (
+        <Art kind={art} size={72} />
+      ) : (
+        <View style={[styles.tileIcon, { width: 48, height: 48, borderRadius: 24, backgroundColor: color.surfaceAlt }]}>
+          <Icon name={icon} size={24} tint={color.inkDim} />
+        </View>
+      )}
       <Txt v="headline" style={{ textAlign: 'center' }}>
         {title}
       </Txt>
@@ -652,6 +713,8 @@ export function Empty({ icon, title, body, action }: { icon: IconName; title: st
 /* ---------- Formatting ---------- */
 
 export const taka = (n: number) => '৳' + n.toLocaleString('en-IN');
+/** Turfy points. One point is worth ৳1. */
+export const pts = (n: number) => `${n.toLocaleString('en-IN')} ${Math.abs(n) === 1 ? 'point' : 'points'}`;
 export const hourLabel = (h: number) => {
   const hh = h % 12 === 0 ? 12 : h % 12;
   return `${hh}${h < 12 ? 'am' : 'pm'}`;
@@ -663,7 +726,7 @@ export function greeting(now = new Date()) {
   return h < 5 ? 'Late night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -space.sm, marginBottom: -space.md },
   footer: {
     position: 'absolute',
@@ -678,14 +741,16 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
     borderTopWidth: 1,
     borderTopColor: color.line,
+    borderTopLeftRadius: radius.card,
+    borderTopRightRadius: radius.card,
   },
-  card: { backgroundColor: color.surface, borderRadius: radius.card, borderWidth: 1, borderColor: color.line },
+  card: { backgroundColor: color.glass, borderRadius: radius.card, borderWidth: 1, borderColor: color.glassLine },
   sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 60 },
   button: {
-    minHeight: 52,
+    minHeight: 54,
     paddingHorizontal: space.xl,
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -693,9 +758,14 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   buttonCompact: { minHeight: 44, paddingHorizontal: space.lg, borderRadius: radius.md },
+  buttonLift: { shadowColor: '#5B3DF5', shadowOpacity: 0.35, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 },
+  checkBox: { width: 26, height: 26, borderRadius: 8, borderWidth: 2, borderColor: color.lineStrong, alignItems: 'center', justifyContent: 'center', backgroundColor: color.surface },
+  stepBar: { flexDirection: 'row', gap: 6 },
+  stepSeg: { flex: 1, height: 5, borderRadius: 3 },
   buttonText: { fontFamily: font.bodySemi, fontSize: size.body, lineHeight: 22 },
   iconButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  iconFilled: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.line },
+  iconFilled: { backgroundColor: color.glass, borderWidth: 1, borderColor: color.glassLine },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -704,11 +774,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: color.line,
-    backgroundColor: color.surface,
+    borderColor: color.glassLine,
+    backgroundColor: color.glass,
   },
   chipText: { fontFamily: font.bodyMedium, fontSize: size.label, color: color.ink },
-  segTrack: { flexDirection: 'row', backgroundColor: color.surfaceAlt, borderRadius: radius.md, padding: 3 },
+  segTrack: { flexDirection: 'row', backgroundColor: color.glass, borderRadius: radius.md, padding: 3, borderWidth: 1, borderColor: color.glassLine },
   segItem: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 10, paddingHorizontal: space.sm },
   segOn: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.line },
   segText: { fontFamily: font.bodySemi, fontSize: size.label, color: color.inkDim },
@@ -746,4 +816,4 @@ const styles = StyleSheet.create({
     zIndex: 100,
   },
   toastText: { flex: 1, fontFamily: font.bodyMedium, fontSize: size.label + 1, lineHeight: 20, color: color.onBoard },
-});
+}));

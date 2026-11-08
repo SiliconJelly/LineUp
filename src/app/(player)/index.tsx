@@ -3,15 +3,18 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { RoundActions, useKit } from '@/components/actions';
+import { useKit } from '@/components/actions';
+import { Art } from '@/components/art';
 import { PlayerCard } from '@/components/card';
 import { prizePool } from '@/components/cups';
 import { Floodlight } from '@/components/glow';
 import { GameRow, GameTile } from '@/components/nearby';
-import { PaySheet } from '@/components/pay';
+import { Tile } from '@/components/tile';
+import { TopUpSheet } from '@/components/topup';
 import { MatchRow } from '@/components/pitch';
 import { Avatar, Button, Card, firstName, FormStrip, greeting, hourLabel, Icon, IconButton, List, Screen, Section, taka, Txt } from '@/components/ui';
-import { checkinWindow, clockMs, mmss, periodMs, score, SIDE_NAME } from '@/data/game';
+import { useAtTurf } from '@/hooks/useAtTurf';
+import { checkinWindow, clockMs, mmss, nightKey, periodMs, score, SIDE_NAME } from '@/data/game';
 import { lobbyOpen, metres, slotOver } from '@/data/nearby';
 import { playerCard, positionName } from '@/data/rating';
 import type { Booking, Game } from '@/data/types';
@@ -19,6 +22,7 @@ import { useHere } from '@/hooks/useHere';
 import { useNow } from '@/hooks/useNow';
 import { ME_ID, useTurfy, walletBalance } from '@/store/useTurfy';
 import { color, font, radius, space, tier } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
 
 const night = (h: number) => (h < 6 ? h + 24 : h);
 
@@ -162,9 +166,12 @@ export default function Home() {
   const now = useNow(live ? 1000 : 30_000);
   const here = useHere();
   const [topUp, setTopUp] = useState(false);
+  const at = useAtTurf(now);
+  const atTurf = at ? turfs[at.turfId] : undefined;
 
+  const tonight = nightKey(now);
   const mine = Object.values(bookings)
-    .filter((b) => b.bookedById === ME_ID)
+    .filter((b) => b.bookedById === ME_ID && b.date === tonight)
     .sort((a, b) => night(a.hour) - night(b.hour));
   const next = live ? bookings[live.bookingId] : (mine.find((b) => checkinWindow(b, now).state !== 'over') ?? mine[0]);
   const card = playerCard(me, games);
@@ -209,24 +216,49 @@ export default function Home() {
             </Txt>
           </View>
           <FormStrip form={card.form} />
-          <Pressable accessibilityRole="button" accessibilityLabel={`Wallet balance ${taka(balance)}. Opens your wallet`} onPress={() => router.push('/wallet')} style={styles.balance}>
-            <Icon name="wallet-outline" size={18} tint={color.accent} />
+          <Pressable accessibilityRole="button" accessibilityLabel={`${balance} points. Opens your points`} onPress={() => router.push('/wallet')} style={styles.balance}>
+            <Art kind="coin" size={26} />
             <Txt v="headline" style={{ fontFamily: font.display, fontSize: 22, lineHeight: 26 }}>
-              {taka(balance)}
+              {balance.toLocaleString('en-IN')}
             </Txt>
+            <Txt v="caption">points</Txt>
             <Icon name="chevron-right" size={18} tint={color.inkFaint} />
           </Pressable>
         </View>
       </View>
 
-      <RoundActions
-        items={[
-          { icon: 'lightning-bolt', label: 'Find game', primary: true, onPress: () => router.push('/find'), hint: 'Matches you to the closest game that needs a player' },
-          { icon: 'soccer-field', label: 'Book', onPress: () => router.push({ pathname: '/play', params: { tab: 'pitches' } }) },
-          { icon: 'qrcode-scan', label: 'Scan & pay', onPress: () => router.push('/scan') },
-          { icon: 'plus', label: 'Top up', onPress: () => setTopUp(true) },
-        ]}
-      />
+      {atTurf ? (
+        <View style={styles.atTurf}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+            <View style={styles.hereDot} />
+            <Txt v="label" tint={color.ink} style={{ flex: 1 }}>
+              You’re at {atTurf.name}
+            </Txt>
+          </View>
+          <View style={{ flexDirection: 'row', gap: space.md }}>
+            <Tile tone="ocean" art="boot" size="sm" title="Rent gear" caption="Boots, kits, balls" onPress={() => router.push({ pathname: '/shop/[turfId]', params: { turfId: atTurf.id, tab: 'rental' } })} style={{ flex: 1 }} />
+            <Tile tone="berry" art="can" size="sm" title="Drinks" caption="From the machine" onPress={() => router.push({ pathname: '/shop/[turfId]', params: { turfId: atTurf.id, tab: 'drink' } })} style={{ flex: 1 }} />
+          </View>
+        </View>
+      ) : null}
+
+      <View style={{ gap: space.md }}>
+        <Tile
+          tone="violet"
+          art="ball"
+          size="lg"
+          title="Find me a game"
+          caption={near.length ? `${near.length} near you need players tonight` : 'We’ll match you to the closest game'}
+          badge={near.length ? `${near.length} open now` : undefined}
+          hint="Matches you to the closest game that needs a player"
+          onPress={() => router.push('/find')}
+        />
+        <View style={{ flexDirection: 'row', gap: space.md }}>
+          <Tile tone="teal" art="pin" size="sm" title="Book a pitch" caption="Live on the map" onPress={() => router.push({ pathname: '/play', params: { tab: 'pitches' } })} style={{ flex: 1 }} />
+          <Tile tone="coral" art="qr" size="sm" title="Scan and pay" caption="Turf desk QR" onPress={() => router.push('/scan')} style={{ flex: 1 }} />
+        </View>
+        <Tile tone="sun" art="coin" size="sm" title="Buy points" caption="Pay any bank or wallet app with Bangla QR" onPress={() => setTopUp(true)} />
+      </View>
 
       <NextUp booking={next} live={live} now={now} />
 
@@ -280,12 +312,12 @@ export default function Home() {
         </Section>
       ) : null}
 
-      <PaySheet open={topUp} onClose={() => setTopUp(false)} amount={1000} amountOptions={[500, 1000, 2000, 5000]} title="Turfy wallet top up" kind="topup" onPaid={() => {}} />
+      <TopUpSheet open={topUp} onClose={() => setTopUp(false)} />
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.sm },
   hero: { flexDirection: 'row', alignItems: 'center', gap: space.xl, paddingVertical: space.lg, marginHorizontal: -space.lg, paddingHorizontal: space.lg },
   ovr: { fontFamily: font.display, fontSize: 64, lineHeight: 66, color: color.ink },
@@ -297,10 +329,12 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: space.md,
     borderRadius: radius.pill,
-    backgroundColor: color.surface,
+    backgroundColor: color.glass,
     borderWidth: 1,
-    borderColor: color.line,
+    borderColor: color.glassLine,
   },
+  atTurf: { gap: space.md, padding: space.md, borderRadius: radius.tile, backgroundColor: color.glass, borderWidth: 1.5, borderColor: color.go },
+  hereDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.go },
   board: { backgroundColor: color.board, borderRadius: radius.card, padding: space.lg, gap: space.lg, borderWidth: 1, borderColor: color.boardLine },
   boardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   liveRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
@@ -321,4 +355,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

@@ -8,7 +8,7 @@ import { distanceLabel } from '@/data/game';
 import { fit, freeTonight, metres, playerSpot } from '@/data/nearby';
 import type { Player } from '@/data/types';
 import { useHere } from '@/hooks/useHere';
-import { realtime } from '@/realtime/mock';
+import { realtime } from '@/realtime';
 import { ME_ID, useTurfy } from '@/store/useTurfy';
 import { color, space } from '@/theme/tokens';
 
@@ -86,6 +86,7 @@ export default function Meet() {
   const here = useHere();
   const players = useTurfy((s) => s.players);
   const seen = useTurfy((s) => s.seen);
+  const blocked = useTurfy((s) => s.blocked);
   const connections = useTurfy((s) => s.connections);
   const connect = useTurfy((s) => s.connect);
   const pass = useTurfy((s) => s.pass);
@@ -96,12 +97,12 @@ export default function Meet() {
   const queue = useMemo(
     () =>
       Object.values(players)
-        .filter((p) => p.id !== ME_ID && !seen.includes(p.id) && !connections[p.id] && p.bio)
+        .filter((p) => p.id !== ME_ID && !seen.includes(p.id) && !blocked.includes(p.id) && !connections[p.id] && p.bio)
         .filter((p) => want === 'all' || p.lookingFor === want)
         .map((p) => ({ p, m: metres(here.coords, playerSpot(p)) }))
         // Good fit first, nudged by how close they are.
         .sort((a, b) => fit(me, b.p).score - b.m / 1500 - (fit(me, a.p).score - a.m / 1500)),
-    [players, seen, connections, me, want, here.coords],
+    [players, seen, blocked, connections, me, want, here.coords],
   );
   const next = queue[0];
 
@@ -121,7 +122,7 @@ export default function Meet() {
           onDecide={(yes) => {
             if (yes) {
               connect(next.p.id);
-              realtime.requestConnection(next.p.id);
+              realtime.requestConnection?.(next.p.id);
               tap('success');
               toast(`Request sent to ${firstName(next.p.name)}`);
             } else pass(next.p.id);

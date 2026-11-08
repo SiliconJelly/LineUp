@@ -2,14 +2,12 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
-import {
-  JoinTile,
-  MembershipCard,
-  RoundActions,
-  useKit,
-} from "@/components/actions";
-import { Floodlight } from "@/components/glow";
-import { methodIcons, PaySheet } from "@/components/pay";
+import { JoinTile, MembershipCard } from "@/components/actions";
+import { Art } from "@/components/art";
+import { Float } from "@/components/backdrop";
+import { methodIcons } from "@/components/pay";
+import { Tile } from "@/components/tile";
+import { TopUpSheet } from "@/components/topup";
 import {
   Empty,
   Icon,
@@ -17,6 +15,7 @@ import {
   List,
   ListRow,
   Screen,
+  pts,
   Section,
   taka,
   Txt,
@@ -26,6 +25,7 @@ import type { WalletTxn } from "@/data/types";
 import { useNow } from "@/hooks/useNow";
 import { ME_ID, useTurfy, walletBalance } from "@/store/useTurfy";
 import { color, font, space } from "@/theme/tokens";
+import { themed } from '@/theme/scheme';
 
 const kindIcon: Record<WalletTxn["kind"], IconName> = {
   topup: "arrow-bottom-left",
@@ -35,6 +35,8 @@ const kindIcon: Record<WalletTxn["kind"], IconName> = {
   qr: "qrcode-scan",
   prize: "trophy-award",
   split: "account-multiple-outline",
+  shop: "shopping-outline",
+  refund: "cash-refund",
 };
 
 function dayGroup(at: number, now: number) {
@@ -59,7 +61,6 @@ const time = (at: number) =>
     .toLowerCase();
 
 export default function Wallet() {
-  const kit = useKit();
   const now = useNow(60_000);
   const balance = useTurfy(walletBalance);
   const txns = useTurfy((s) => s.walletTxns);
@@ -80,15 +81,12 @@ export default function Wallet() {
       else acc.push({ day, items: [t] });
       return acc;
     }, []);
-  const [whole, paisa] = balance
-    .toLocaleString("en-IN", { minimumFractionDigits: 2 })
-    .split(".");
 
   return (
     <Screen>
       <View style={styles.head}>
         <Txt v="largeTitle" accessibilityRole="header" style={{ flex: 1 }}>
-          Wallet
+          Points
         </Txt>
         <IconButton
           icon="qrcode"
@@ -98,62 +96,24 @@ export default function Wallet() {
         />
       </View>
 
-      <View style={styles.hero}>
-        <Floodlight
-          tint={kit}
-          strength={0.5}
-          cx={0.5}
-          cy={0.5}
-          rx={0.75}
-          ry={0.5}
-        />
+      <View style={styles.hero} accessible accessibilityLabel={`${pts(balance)}, worth ${taka(balance)}`}>
+        <Float depth={1.1} rotate={-10} style={styles.coin}>
+          <Art kind="coin" size={92} />
+        </Float>
         <Txt v="label" tint={color.inkDim}>
-          Turfy balance
+          You have
         </Txt>
-        <View
-          style={{ flexDirection: "row", alignItems: "flex-end" }}
-          accessible
-          accessibilityLabel={`Balance ${taka(balance)}`}
-        >
-          <Txt style={styles.currency}>৳</Txt>
-          <Txt style={styles.balance}>{whole}</Txt>
-          <Txt style={styles.paisa}>.{paisa}</Txt>
-        </View>
-        <View style={styles.eps}>
-          <Icon name="shield-lock-outline" size={14} tint={color.inkDim} />
-          <Txt v="caption" tint={color.inkDim}>
-            Payments by EPS
-          </Txt>
-        </View>
+        <Txt style={styles.balance}>{balance.toLocaleString("en-IN")}</Txt>
+        <Txt v="label">points, worth {taka(balance)}</Txt>
       </View>
 
-      <RoundActions
-        items={[
-          {
-            icon: "plus",
-            label: "Top up",
-            primary: true,
-            onPress: () => setTopUp(true),
-            hint: "Adds money with bKash, Nagad, card or bank",
-          },
-          {
-            icon: "qrcode-scan",
-            label: "Scan to pay",
-            onPress: () => router.push("/scan"),
-            hint: "Pay a turf by scanning its Bangla QR",
-          },
-          {
-            icon: "card-account-details-outline",
-            label: "Memberships",
-            onPress: () => router.push("/memberships"),
-          },
-          {
-            icon: "qrcode",
-            label: "My pass",
-            onPress: () => router.push("/pass"),
-          },
-        ]}
-      />
+      <View style={{ gap: space.md }}>
+        <Tile tone="sun" art="qr" size="md" title="Buy points" caption="Show a Bangla QR and pay from bKash, Nagad, Rocket or any bank app" onPress={() => setTopUp(true)} />
+        <View style={{ flexDirection: "row", gap: space.md }}>
+          <Tile tone="coral" art="qr" size="sm" title="Scan and pay" caption="At the turf desk" onPress={() => router.push("/scan")} style={{ flex: 1 }} />
+          <Tile tone="ocean" art="card" size="sm" title="Memberships" caption="Your turf passes" onPress={() => router.push("/memberships")} style={{ flex: 1 }} />
+        </View>
+      </View>
 
       <Section
         title="Your memberships"
@@ -216,7 +176,7 @@ export default function Wallet() {
                       </View>
                     }
                     title={t.title}
-                    subtitle={`${t.method}, ${time(t.at)}${t.ref ? `. Ref ${t.ref}` : ""}`}
+                    subtitle={`${t.method === "Wallet" ? "Points" : t.method}, ${time(t.at)}${t.ref ? `. Ref ${t.ref}` : ""}`}
                     right={
                       <Txt
                         v="headline"
@@ -224,11 +184,11 @@ export default function Wallet() {
                         style={{ fontFamily: font.display, fontSize: 20 }}
                       >
                         {t.amount > 0 ? "+" : "−"}
-                        {taka(Math.abs(t.amount))}
+                        {Math.abs(t.amount).toLocaleString("en-IN")}
                       </Txt>
                     }
                     chevron={false}
-                    label={`${t.title}. ${t.amount > 0 ? "In" : "Out"} ${taka(Math.abs(t.amount))} by ${t.method}, ${g.day} at ${time(t.at)}`}
+                    label={`${t.title}. ${t.amount > 0 ? "Added" : "Spent"} ${pts(Math.abs(t.amount))}${t.method === "Wallet" ? "" : ` by ${t.method}`}, ${g.day} at ${time(t.at)}`}
                   />
                 ))}
               </List>
@@ -238,32 +198,24 @@ export default function Wallet() {
           <Empty
             icon="wallet-outline"
             title="Nothing here yet"
-            body="Top up with bKash, Nagad, card or bank, then pay for games, memberships and cups in one tap."
+            body="Buy points with any bank or wallet app by Bangla QR, then pay for games, rentals and drinks in one tap."
           />
         )}
       </Section>
 
-      <PaySheet
-        open={topUp}
-        onClose={() => setTopUp(false)}
-        amount={1000}
-        amountOptions={[500, 1000, 2000, 5000]}
-        title="Turfy wallet top up"
-        kind="topup"
-        onPaid={() => {}}
-      />
+      <TopUpSheet open={topUp} onClose={() => setTopUp(false)} />
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", marginTop: space.sm },
   hero: {
     alignItems: "center",
     gap: 2,
-    paddingVertical: space.xl,
-    marginHorizontal: -space.lg,
+    paddingVertical: space.lg,
   },
+  coin: { marginBottom: space.sm },
   currency: {
     fontFamily: font.display,
     fontSize: 34,
@@ -298,4 +250,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-});
+}));

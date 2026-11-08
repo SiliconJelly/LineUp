@@ -5,10 +5,11 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar, Button, Card, Chip, firstName, goBack, Icon, IconButton, KitSwatch, List, ListRow, Pill, Screen, Section, Segmented, Sheet, tap, Txt, type IconName } from '@/components/ui';
-import { clockMs, eventMinute, lines, mmss, modeLabel, other, periodMs, periodName, periods, resultFor, score, SIDE_KIT, SIDE_NAME } from '@/data/game';
-import type { Game, GameEvent, Player, Side } from '@/data/types';
+import { clockMs, eventMinute, lines, mmss, modeLabel, other, periodMs, periodName, periods, resultFor, score, sideKit, sideName } from '@/data/game';
+import type { EventDetail, Game, GameEvent, Player, Side } from '@/data/types';
 import { useNow } from '@/hooks/useNow';
 import { currentUserId, ME_ID, useTurfy } from '@/store/useTurfy';
+import { themed } from '@/theme/scheme';
 import { color, radius, space } from '@/theme/tokens';
 
 const eventIcon: Record<GameEvent['type'], IconName> = {
@@ -16,25 +17,37 @@ const eventIcon: Record<GameEvent['type'], IconName> = {
   save: 'hand-back-right-outline',
   yellow: 'card',
   red: 'card',
+  foul: 'alert-octagon-outline',
+  sub: 'swap-horizontal',
   kickoff: 'whistle-outline',
   halftime: 'whistle-outline',
   fulltime: 'whistle',
 };
 const eventTint = (t: GameEvent['type'], dark?: boolean) =>
-  t === 'goal' ? (dark ? color.flood : color.accent) : t === 'yellow' ? color.yellowCard : t === 'red' ? color.live : dark ? color.onBoardDim : color.inkFaint;
+  t === 'goal' ? (dark ? color.flood : color.go) : t === 'yellow' ? color.yellowCard : t === 'red' ? color.live : dark ? color.onBoardDim : color.inkFaint;
 
-function describe(e: GameEvent, players: Record<string, Player>) {
-  const side = e.side ? SIDE_NAME[e.side] : '';
+const restart: Record<'free_kick' | 'penalty_kick' | 'advantage', string> = { free_kick: 'free kick', penalty_kick: 'penalty', advantage: 'advantage played' };
+
+function describe(e: GameEvent, g: Game, players: Record<string, Player>) {
+  const side = e.side ? sideName(g, e.side) : '';
   const who = e.playerId ? players[e.playerId]?.name : undefined;
   switch (e.type) {
     case 'goal':
-      return `Goal, ${who ?? side}${e.assistId ? ` (${firstName(players[e.assistId]?.name)})` : ''}`;
+      if (e.detail === 'own_goal') return `Own goal by ${who ?? 'a player'}, ${side} score`;
+      return `${e.detail === 'penalty' ? 'Penalty' : 'Goal'}, ${who ?? side}${e.assistId ? ` (${firstName(players[e.assistId]?.name)})` : ''}`;
     case 'save':
       return `Save, ${who ?? side}`;
     case 'yellow':
       return `Yellow card, ${who ?? side}`;
     case 'red':
-      return `Red card, ${who ?? side}`;
+      return e.detail === 'second_yellow' ? `Second yellow, ${who ?? side} is sent off` : `Red card, ${who ?? side}`;
+    case 'foul': {
+      const on = e.victimId ? ` on ${firstName(players[e.victimId]?.name)}` : '';
+      const r = e.detail && e.detail in restart ? `, ${restart[e.detail as keyof typeof restart]}` : '';
+      return `Foul by ${who ?? side}${on}${r}`;
+    }
+    case 'sub':
+      return `${side} sub: ${firstName(e.inId ? players[e.inId]?.name : '')} on, ${firstName(who)} off`;
     case 'kickoff':
       return e.period > 1 ? 'Second half under way' : 'Kick-off';
     case 'halftime':
@@ -73,32 +86,46 @@ function useTimeUpAlert(g: Game) {
   }, [runningSince, bankedMs, period, mode, status, toast]);
 }
 
+type GoalKind = 'open' | 'penalty' | 'own';
+type Restart = 'free_kick' | 'penalty_kick' | 'advantage';
 type Pick =
-  | { step: 'scorer'; side: Side }
-  | { step: 'assist'; side: Side; scorerId?: string }
+  | { step: 'scorer'; side: Side; kind: GoalKind }
+  | { step: 'assist'; side: Side; scorerId?: string; kind: GoalKind }
   | { step: 'save' }
-  | { step: 'card'; card: 'yellow' | 'red' };
+  | { step: 'card'; card: 'yellow' | 'red' }
+  | { step: 'foul'; restart: Restart }
+  | { step: 'victim'; restart: Restart; foulerId: string }
+  | { step: 'foul-card'; restart: Restart; foulerId: string; victimId?: string }
+  | { step: 'sub-off'; side: Side }
+  | { step: 'sub-on'; side: Side; offId: string };
 
 /** Big name buttons, two to a row, for picking a player quickly with a thumb. */
-function PlayerGrid({ ids, players, side, onPick }: { ids: string[]; players: Record<string, Player>; side?: Side; onPick: (id: string) => void }) {
+function PlayerGrid({ ids, players, kit, onPick }: { ids: string[]; players: Record<string, Player>; kit?: string; onPick: (id: string) => void }) {
+  if (!ids.length) {
+    return (
+      <Txt v="label" tint={color.onBoardDim}>
+        No one to pick here.
+      </Txt>
+    );
+  }
   return (
     <View style={styles.grid}>
       {ids.map((pid) => (
         <Pressable
           key={pid}
           accessibilityRole="button"
-          accessibilityLabel={players[pid].name}
+          accessibilityLabel={players[pid]?.name}
           onPress={() => {
             tap();
             onPick(pid);
           }}
           style={({ pressed }) => [styles.pick, pressed && { backgroundColor: color.boardLine }]}>
-          {side ? <KitSwatch kit={SIDE_KIT[side]} sizePx={12} /> : null}
+          {kit ? <KitSwatch kit={kit} sizePx={12} /> : null}
           <Txt v="headline" tint={color.onBoard} numberOfLines={1} style={{ flex: 1 }}>
-            {firstName(players[pid].name)}
+            {firstName(players[pid]?.name)}
           </Txt>
           <Txt v="caption" tint={color.onBoardDim}>
-            {players[pid].position}
+            {players[pid]?.position}
           </Txt>
         </Pressable>
       ))}
@@ -106,9 +133,32 @@ function PlayerGrid({ ids, players, side, onPick }: { ids: string[]; players: Re
   );
 }
 
+/** A small board button in the toolbar: icon over label. */
+function Tool({ icon, label, onPress, disabled }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={({ pressed }) => [styles.tool, pressed && { backgroundColor: color.boardLine }, disabled && { opacity: 0.4 }]}>
+      <Icon name={icon} size={22} tint={color.onBoard} />
+      <Txt v="caption" tint={color.onBoard}>
+        {label}
+      </Txt>
+    </Pressable>
+  );
+}
+
 function Referee({ g }: { g: Game }) {
   const players = useTurfy((s) => s.players);
   const turf = useTurfy((s) => s.turfs[g.turfId]);
+  const booking = useTurfy((s) => (g.bookingId ? s.bookings[g.bookingId] : undefined));
+  const team = useTurfy((s) => s.teams);
   const toggleClock = useTurfy((s) => s.toggleClock);
   const logEvent = useTurfy((s) => s.logEvent);
   const undoEvent = useTurfy((s) => s.undoEvent);
@@ -116,6 +166,7 @@ function Referee({ g }: { g: Game }) {
   const startNextPeriod = useTurfy((s) => s.startNextPeriod);
   const endGame = useTurfy((s) => s.endGame);
   const toast = useTurfy((s) => s.showToast);
+  const match = useTurfy((s) => (g.matchId ? s.matches[g.matchId] : undefined));
   const insets = useSafeAreaInsets();
   const now = useNow(250, g.status === 'live' && g.runningSince != null);
   const [pick, setPick] = useState<Pick | null>(null);
@@ -132,7 +183,12 @@ function Referee({ g }: { g: Game }) {
   const base = (g.period - 1) * len;
   const target = g.mode.kind === 'race' ? g.mode.target : undefined;
   const reached = target ? (['A', 'B'] as const).find((side) => s[side] >= target) : undefined;
-  const last = [...g.events].reverse().find((e) => e.type === 'goal' || e.type === 'save' || e.type === 'yellow' || e.type === 'red');
+  const last = [...g.events].reverse().find((e) => !['kickoff', 'halftime', 'fulltime'].includes(e.type));
+  const sideOf = (pid: string): Side => (g.sides.A.includes(pid) ? 'A' : 'B');
+  // Who can come on: the booking's arrivals, or the squad, not already playing.
+  const pool = booking ? [...new Set([...booking.checkedInIds, ...booking.rosterIds])] : match ? [...(team[match.homeId]?.memberIds ?? []), ...(team[match.awayId]?.memberIds ?? [])] : [];
+  const bench = pool.filter((p) => !g.sides.A.includes(p) && !g.sides.B.includes(p));
+  const sentOff = (pid: string) => g.events.some((e) => e.type === 'red' && e.playerId === pid);
 
   const whistle = () => {
     tap('success');
@@ -140,17 +196,63 @@ function Referee({ g }: { g: Game }) {
     else endPeriod(g.id);
   };
 
-  const goal = (side: Side, scorerId?: string, assistId?: string) => {
-    logEvent(g.id, { type: 'goal', side, playerId: scorerId, assistId });
+  const goal = (side: Side, kind: GoalKind, scorerId?: string, assistId?: string) => {
+    const detail: EventDetail | undefined = kind === 'penalty' ? 'penalty' : kind === 'own' ? 'own_goal' : undefined;
+    logEvent(g.id, { type: 'goal', side, playerId: scorerId, assistId, detail });
     setPick(null);
     tap('success');
     const next = s[side] + 1;
-    toast(`${scorerId ? firstName(players[scorerId].name) : SIDE_NAME[side]} scores. ${SIDE_NAME.A} ${side === 'A' ? next : s.A}–${side === 'B' ? next : s.B} ${SIDE_NAME.B}`);
+    const who = scorerId ? firstName(players[scorerId]?.name) : sideName(g, side);
+    toast(`${kind === 'own' ? `Own goal by ${who}` : `${who} scores`}. ${sideName(g, 'A')} ${side === 'A' ? next : s.A}–${side === 'B' ? next : s.B} ${sideName(g, 'B')}`);
   };
 
-  const sideOf = (pid: string): Side => (g.sides.A.includes(pid) ? 'A' : 'B');
+  const foul = (restartKind: Restart, foulerId: string, victimId: string | undefined, card: 'none' | 'yellow' | 'red') => {
+    const side = sideOf(foulerId);
+    logEvent(g.id, { type: 'foul', side, playerId: foulerId, victimId, detail: restartKind });
+    if (card !== 'none') {
+      const second = card === 'yellow' && g.events.some((e) => e.type === 'yellow' && e.playerId === foulerId);
+      logEvent(g.id, { type: card, side, playerId: foulerId });
+      if (second) toast(`Second yellow. ${firstName(players[foulerId]?.name)} is sent off`);
+    }
+    setPick(null);
+    tap('success');
+  };
+
   const clockTint = onBreak || !running ? color.onBoardDim : over > 0 ? color.live : color.flood;
   const label = onBreak ? 'Half-time' : !running ? `${periodName(g)}, paused` : periodName(g);
+  const goalKindPicker = (side: Side, kind: GoalKind) => (
+    <Segmented<GoalKind>
+      value={kind}
+      onChange={(k) => setPick({ step: 'scorer', side, kind: k })}
+      options={[
+        { value: 'open', label: 'Open play' },
+        { value: 'penalty', label: 'Penalty' },
+        { value: 'own', label: 'Own goal' },
+      ]}
+    />
+  );
+
+  const title = !pick
+    ? ''
+    : pick.step === 'scorer'
+      ? pick.kind === 'own'
+        ? `Own goal for ${sideName(g, pick.side)}. Who put it in?`
+        : `Who scored for ${sideName(g, pick.side)}?`
+      : pick.step === 'assist'
+        ? 'Who set it up?'
+        : pick.step === 'save'
+          ? 'Who made the save?'
+          : pick.step === 'card'
+            ? 'Who gets the card?'
+            : pick.step === 'foul'
+              ? 'Who committed the foul?'
+              : pick.step === 'victim'
+                ? 'Who was fouled?'
+                : pick.step === 'foul-card'
+                  ? 'Show a card?'
+                  : pick.step === 'sub-off'
+                    ? `${sideName(g, pick.side)}: who comes off?`
+                    : 'Who comes on?';
 
   return (
     <View style={[styles.ref, { paddingTop: insets.top + space.sm, paddingBottom: insets.bottom + space.md }]}>
@@ -159,7 +261,7 @@ function Referee({ g }: { g: Game }) {
         <IconButton icon="close" label="Leave referee mode. The clock keeps running" tint={color.onBoard} onPress={goBack} />
         <View style={{ alignItems: 'center', flex: 1 }}>
           <Txt v="label" tint={color.onBoard} numberOfLines={1}>
-            {turf.name}
+            {match ? `${g.teams?.A.name} v ${g.teams?.B.name}` : (turf?.name ?? "Pickup game")}
           </Txt>
           <Txt v="caption" tint={color.onBoardDim}>
             {modeLabel(g.mode)}
@@ -173,7 +275,7 @@ function Referee({ g }: { g: Game }) {
         <Txt v="label" tint={clockTint}>
           {label}
         </Txt>
-        <Txt v="score" tint={clockTint} style={{ fontSize: 96, lineHeight: 100 }}>
+        <Txt v="score" tint={clockTint} style={{ fontSize: 88, lineHeight: 92 }}>
           {over > 0 ? mmss(base + len) : mmss(base + ms)}
         </Txt>
         <Txt v="label" tint={over > 0 ? color.live : color.onBoardDim}>
@@ -203,10 +305,10 @@ function Referee({ g }: { g: Game }) {
             key={side}
             disabled={onBreak}
             accessibilityRole="button"
-            accessibilityLabel={`${SIDE_NAME[side]}, ${s[side]}. Add a goal`}
+            accessibilityLabel={`${sideName(g, side)}, ${s[side]}. Add a goal`}
             onPress={() => {
               tap();
-              setPick({ step: 'scorer', side });
+              setPick({ step: 'scorer', side, kind: 'open' });
             }}
             style={({ pressed }) => [
               styles.tile,
@@ -215,12 +317,12 @@ function Referee({ g }: { g: Game }) {
               onBreak && { opacity: 0.5 },
             ]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-              <KitSwatch kit={SIDE_KIT[side]} sizePx={14} />
-              <Txt v="headline" tint={color.onBoard}>
-                {SIDE_NAME[side]}
+              <KitSwatch kit={sideKit(g, side)} sizePx={14} />
+              <Txt v="headline" tint={color.onBoard} numberOfLines={1}>
+                {sideName(g, side)}
               </Txt>
             </View>
-            <Txt v="score" tint={color.onBoard} style={{ fontSize: 88, lineHeight: 92 }}>
+            <Txt v="score" tint={color.onBoard} style={{ fontSize: 80, lineHeight: 84 }}>
               {s[side]}
             </Txt>
             <View style={styles.addGoal}>
@@ -236,10 +338,10 @@ function Referee({ g }: { g: Game }) {
       {/* Last thing logged, with undo */}
       <View style={styles.lastRow}>
         <Txt v="label" tint={reached ? color.flood : color.onBoardDim} numberOfLines={1} style={{ flex: 1 }}>
-          {reached ? `${SIDE_NAME[reached]} reach ${target}. Blow for full time.` : last ? `${eventMinute(last, g.mode)}  ${describe(last, players)}` : 'Tap a score to add a goal'}
+          {reached ? `${sideName(g, reached)} reach ${target}. Blow for full time.` : last ? `${eventMinute(last, g.mode)}  ${describe(last, g, players)}` : 'Tap a score to add a goal'}
         </Txt>
         {last ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Undo ${describe(last, players)}`} hitSlop={10} onPress={() => undoEvent(g.id)} style={styles.undo}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Undo ${describe(last, g, players)}`} hitSlop={10} onPress={() => undoEvent(g.id)} style={styles.undo}>
             <Icon name="undo-variant" size={16} tint={color.onBoard} />
             <Txt v="label" tint={color.onBoard}>
               Undo
@@ -248,36 +350,37 @@ function Referee({ g }: { g: Game }) {
         ) : null}
       </View>
 
-      {/* One toolbar for everything else */}
+      {/* Everything else a referee logs, then the whistle */}
       <View style={styles.toolbar}>
-        <Button kind="board" icon="card-outline" label="Card" disabled={onBreak} style={{ flex: 1, paddingHorizontal: space.sm }} onPress={() => setPick({ step: 'card', card: 'yellow' })} />
-        <Button kind="board" icon="hand-back-right-outline" label="Save" disabled={onBreak} style={{ flex: 1, paddingHorizontal: space.sm }} onPress={() => setPick({ step: 'save' })} />
-        <Button
-          kind={reached || over > 0 ? 'light' : 'board'}
-          icon="whistle"
-          label={lastPeriod || reached ? 'Full time' : 'Half-time'}
-          disabled={onBreak}
-          style={{ flex: 1.3, paddingHorizontal: space.sm }}
-          onPress={whistle}
-        />
+        <Tool icon="alert-octagon-outline" label="Foul" disabled={onBreak} onPress={() => setPick({ step: 'foul', restart: 'free_kick' })} />
+        <Tool icon="card-outline" label="Card" disabled={onBreak} onPress={() => setPick({ step: 'card', card: 'yellow' })} />
+        <Tool icon="swap-horizontal" label="Sub" onPress={() => setPick({ step: 'sub-off', side: 'A' })} />
+        <Tool icon="hand-back-right-outline" label="Save" disabled={onBreak} onPress={() => setPick({ step: 'save' })} />
       </View>
+      <Button kind={reached || over > 0 ? 'light' : 'board'} icon="whistle" label={lastPeriod || reached ? 'Blow for full time' : 'Blow for half-time'} disabled={onBreak} onPress={whistle} />
 
-      <Sheet
-        dark
-        open={pick != null}
-        onClose={() => setPick(null)}
-        title={
-          !pick
-            ? ''
-            : pick.step === 'scorer'
-              ? `Who scored for ${SIDE_NAME[pick.side]}?`
-              : pick.step === 'assist'
-                ? 'Who set it up?'
-                : pick.step === 'save'
-                  ? 'Who made the save?'
-                  : 'Who gets the card?'
-        }>
+      <Sheet dark open={pick != null} onClose={() => setPick(null)} title={title}>
         <View style={{ padding: space.lg, paddingTop: space.sm, gap: space.md }}>
+          {pick?.step === 'scorer' ? (
+            <>
+              {goalKindPicker(pick.side, pick.kind)}
+              <PlayerGrid
+                ids={(pick.kind === 'own' ? g.sides[other(pick.side)] : g.sides[pick.side]).filter((p) => !sentOff(p))}
+                players={players}
+                kit={sideKit(g, pick.kind === 'own' ? other(pick.side) : pick.side)}
+                onPick={(pid) =>
+                  pick.kind === 'open' && g.sides[pick.side].length > 1 ? setPick({ step: 'assist', side: pick.side, scorerId: pid, kind: pick.kind }) : goal(pick.side, pick.kind, pid)
+                }
+              />
+              <Button kind="board" label="Not sure who scored" onPress={() => goal(pick.side, pick.kind)} />
+            </>
+          ) : null}
+          {pick?.step === 'assist' ? (
+            <>
+              <PlayerGrid ids={g.sides[pick.side].filter((p) => p !== pick.scorerId && !sentOff(p))} players={players} kit={sideKit(g, pick.side)} onPick={(pid) => goal(pick.side, pick.kind, pick.scorerId, pid)} />
+              <Button kind="board" label="No assist" onPress={() => goal(pick.side, pick.kind, pick.scorerId)} />
+            </>
+          ) : null}
           {pick?.step === 'card' ? (
             <Segmented
               value={pick.card}
@@ -288,34 +391,32 @@ function Referee({ g }: { g: Game }) {
               ]}
             />
           ) : null}
-          {pick?.step === 'scorer' ? (
-            <>
-              <PlayerGrid
-                ids={g.sides[pick.side]}
-                players={players}
-                side={pick.side}
-                onPick={(pid) => (g.sides[pick.side].length > 1 ? setPick({ step: 'assist', side: pick.side, scorerId: pid }) : goal(pick.side, pid))}
-              />
-              <Button kind="board" label="Not sure who scored" onPress={() => goal(pick.side)} />
-            </>
+          {pick?.step === 'foul' ? (
+            <Segmented<Restart>
+              value={pick.restart}
+              onChange={(r) => setPick({ step: 'foul', restart: r })}
+              options={[
+                { value: 'free_kick', label: 'Free kick' },
+                { value: 'penalty_kick', label: 'Penalty' },
+                { value: 'advantage', label: 'Advantage' },
+              ]}
+            />
           ) : null}
-          {pick?.step === 'assist' ? (
-            <>
-              <PlayerGrid ids={g.sides[pick.side].filter((p) => p !== pick.scorerId)} players={players} side={pick.side} onPick={(pid) => goal(pick.side, pick.scorerId, pid)} />
-              <Button kind="board" label="No assist" onPress={() => goal(pick.side, pick.scorerId)} />
-            </>
-          ) : null}
-          {pick?.step === 'save' || pick?.step === 'card'
+          {pick?.step === 'save' || pick?.step === 'card' || pick?.step === 'foul'
             ? (['A', 'B'] as const).map((side) => (
                 <View key={side} style={{ gap: space.sm }}>
                   <Txt v="label" tint={color.onBoardDim}>
-                    {SIDE_NAME[side]}
+                    {sideName(g, side)}
                   </Txt>
                   <PlayerGrid
-                    ids={g.sides[side]}
+                    ids={g.sides[side].filter((p) => !sentOff(p))}
                     players={players}
-                    side={side}
+                    kit={sideKit(g, side)}
                     onPick={(pid) => {
+                      if (pick.step === 'foul') return setPick({ step: 'victim', restart: pick.restart, foulerId: pid });
+                      if (pick.step === 'card' && pick.card === 'yellow' && g.events.some((e) => e.type === 'yellow' && e.playerId === pid)) {
+                        toast(`Second yellow. ${firstName(players[pid]?.name)} is sent off`);
+                      }
                       logEvent(g.id, { type: pick.step === 'save' ? 'save' : pick.card, side: sideOf(pid), playerId: pid });
                       setPick(null);
                     }}
@@ -323,6 +424,60 @@ function Referee({ g }: { g: Game }) {
                 </View>
               ))
             : null}
+          {pick?.step === 'victim' ? (
+            <>
+              <PlayerGrid
+                ids={g.sides[other(sideOf(pick.foulerId))]}
+                players={players}
+                kit={sideKit(g, other(sideOf(pick.foulerId)))}
+                onPick={(pid) => setPick({ step: 'foul-card', restart: pick.restart, foulerId: pick.foulerId, victimId: pid })}
+              />
+              <Button kind="board" label="Skip" onPress={() => setPick({ step: 'foul-card', restart: pick.restart, foulerId: pick.foulerId })} />
+            </>
+          ) : null}
+          {pick?.step === 'foul-card' ? (
+            <View style={{ gap: space.sm }}>
+              <Txt v="label" tint={color.onBoardDim}>
+                Foul by {players[pick.foulerId]?.name}
+                {pick.victimId ? ` on ${firstName(players[pick.victimId]?.name)}` : ''}, {restart[pick.restart]}.
+              </Txt>
+              <Button kind="board" label="No card" onPress={() => foul(pick.restart, pick.foulerId, pick.victimId, 'none')} />
+              <Button kind="board" icon="card" label="Yellow card" onPress={() => foul(pick.restart, pick.foulerId, pick.victimId, 'yellow')} />
+              <Button kind="danger" icon="card" label="Red card" onPress={() => foul(pick.restart, pick.foulerId, pick.victimId, 'red')} />
+            </View>
+          ) : null}
+          {pick?.step === 'sub-off' ? (
+            <>
+              <Segmented<Side>
+                value={pick.side}
+                onChange={(side) => setPick({ step: 'sub-off', side })}
+                options={[
+                  { value: 'A', label: sideName(g, 'A') },
+                  { value: 'B', label: sideName(g, 'B') },
+                ]}
+              />
+              <PlayerGrid ids={g.sides[pick.side].filter((p) => !sentOff(p))} players={players} kit={sideKit(g, pick.side)} onPick={(pid) => setPick({ step: 'sub-on', side: pick.side, offId: pid })} />
+            </>
+          ) : null}
+          {pick?.step === 'sub-on' ? (
+            <>
+              <PlayerGrid
+                ids={bench}
+                players={players}
+                kit={sideKit(g, pick.side)}
+                onPick={(pid) => {
+                  logEvent(g.id, { type: 'sub', side: pick.side, playerId: pick.offId, inId: pid });
+                  setPick(null);
+                  tap('success');
+                }}
+              />
+              {!bench.length ? (
+                <Txt v="caption" tint={color.onBoardDim}>
+                  Everyone who turned up is already playing. Add arrivals on the booking screen.
+                </Txt>
+              ) : null}
+            </>
+          ) : null}
         </View>
       </Sheet>
 
@@ -336,13 +491,13 @@ function Referee({ g }: { g: Game }) {
                 </Txt>
                 <Icon name={eventIcon[e.type]} size={18} tint={eventTint(e.type, true)} />
                 <Txt tint={color.onBoard} style={{ flex: 1 }}>
-                  {describe(e, players)}
+                  {describe(e, g, players)}
                 </Txt>
               </View>
             ))}
           </View>
           <Txt v="caption" tint={color.onBoardDim}>
-            Everyone following this game sees each update as you make it.
+            Everyone following this game sees each update as you make it. Players’ stats update once you submit the result and both captains confirm it.
           </Txt>
           <Button
             kind="danger"
@@ -359,56 +514,143 @@ function Referee({ g }: { g: Game }) {
   );
 }
 
+/** Where the result is in sign-off, in words. */
+function ResultStatus({ g, isRef }: { g: Game; isRef: boolean }) {
+  if (g.result === undefined || g.result === 'confirmed') {
+    return <Pill label="Confirmed. Stats are live" tone="go" icon="check-decagram" />;
+  }
+  if (g.result === 'submitted') return <Pill label="Waiting for both captains to confirm" tone="warn" icon="timer-sand" />;
+  if (g.result === 'disputed') return <Pill label="Disputed. The turf will review it" tone="live" />;
+  return <Pill label={isRef ? 'Check the timeline, then submit' : 'The referee is checking the result'} tone="neutral" icon="clipboard-check-outline" />;
+}
+
 function Summary({ g }: { g: Game }) {
   const players = useTurfy((s) => s.players);
   const turf = useTurfy((s) => s.turfs[g.turfId]);
   const pickBest = useTurfy((s) => s.pickBest);
+  const submit = useTurfy((s) => s.submitResult);
+  const signOff = useTurfy((s) => s.signOffResult);
+  const role = useTurfy((s) => s.session?.role);
   const me = useTurfy(currentUserId);
+  const match = useTurfy((s) => (g.matchId ? s.matches[g.matchId] : undefined));
+  const teams = useTurfy((s) => s.teams);
   const [tab, setTab] = useState<Side>('A');
+  const [disputing, setDisputing] = useState(false);
+  const [signed, setSigned] = useState(false);
   const s = score(g);
   const l = lines(g);
   const r = resultFor(g, 'A');
   const winner = r === 'W' ? 'A' : r === 'L' ? 'B' : undefined;
-  const involved = g.refereeId === me || g.sides.A.includes(ME_ID) || g.sides.B.includes(ME_ID);
+  const isRef = g.refereeId === me;
+  const involved = isRef || g.sides.A.includes(ME_ID) || g.sides.B.includes(ME_ID);
   const all = [...g.sides.A, ...g.sides.B];
+  const live = g.result === undefined || g.result === 'confirmed';
+
+  // Who signs off for a side: in a cup its captain, in a pickup game anyone who played on it.
+  const mySide = match
+    ? teams[match.homeId]?.captainId === ME_ID
+      ? 'A'
+      : teams[match.awayId]?.captainId === ME_ID
+        ? 'B'
+        : undefined
+    : g.sides.A.includes(ME_ID)
+      ? 'A'
+      : g.sides.B.includes(ME_ID)
+        ? 'B'
+        : undefined;
+  const canSignOff = !isRef && !signed && g.result === 'submitted' && !!mySide;
+
+  let footer;
+  if (canSignOff && disputing) {
+    footer = (
+      <>
+        <Button kind="secondary" label="Keep it" style={{ flex: 1 }} onPress={() => setDisputing(false)} />
+        <Button
+          kind="danger"
+          icon="flag-outline"
+          label="Dispute result"
+          style={{ flex: 1.6 }}
+          onPress={() => {
+            setSigned(true);
+            signOff(g.id, 'dispute');
+          }}
+        />
+      </>
+    );
+  } else if (canSignOff) {
+    footer = (
+      <>
+        <Button kind="secondary" label="Dispute" style={{ flex: 1 }} accessibilityHint="Asks you to confirm, then sends the result to the turf to review" onPress={() => setDisputing(true)} />
+        <Button
+          icon="check-decagram"
+          label={`Confirm ${s.A}–${s.B}`}
+          style={{ flex: 1.6 }}
+          accessibilityHint={`Signs off the result for ${sideName(g, mySide!)}`}
+          onPress={() => {
+            tap('success');
+            setSigned(true);
+            signOff(g.id, 'confirm');
+          }}
+        />
+      </>
+    );
+  } else if (isRef && g.result === 'pending') {
+    footer = (
+      <>
+        <Button kind="secondary" label="Later" style={{ flex: 1 }} onPress={goBack} />
+        <Button icon="send-check" label="Submit result" style={{ flex: 1.6 }} onPress={() => { tap('success'); submit(g.id); }} />
+      </>
+    );
+  } else if (isRef) {
+    footer = (
+      <>
+        <Button kind="secondary" label="Done" style={{ flex: 1 }} onPress={() => (role === 'referee' ? router.replace('/referee') : goBack())} />
+        {g.bookingId ? (
+          <Button icon="whistle-outline" label="Play again" style={{ flex: 1.4 }} onPress={() => router.replace({ pathname: '/booking/[id]/setup', params: { id: g.bookingId } })} />
+        ) : null}
+      </>
+    );
+  }
 
   return (
-    <Screen
-      back
-      footer={
-        g.refereeId === me ? (
-          <>
-            <Button kind="secondary" label="Done" style={{ flex: 1 }} onPress={goBack} />
-            <Button icon="whistle-outline" label="Play again" style={{ flex: 1.4 }} onPress={() => router.replace({ pathname: '/booking/[id]/setup', params: { id: g.bookingId } })} />
-          </>
-        ) : undefined
-      }>
-      <View style={styles.board} accessible accessibilityLabel={`Full time. ${SIDE_NAME.A} ${s.A}, ${SIDE_NAME.B} ${s.B}.`}>
+    <Screen back footer={footer}>
+      <View style={styles.board} accessible accessibilityLabel={`Full time. ${sideName(g, 'A')} ${s.A}, ${sideName(g, 'B')} ${s.B}.`}>
         <Txt v="label" tint={color.onBoardDim} style={{ textAlign: 'center' }}>
-          Full time at {turf.name}
+          Full time{turf ? ` at ${turf.name}` : ''}
         </Txt>
         <View style={styles.scoreLine}>
-          <Txt v="headline" tint={color.onBoardDim} style={{ width: 64 }}>
-            {SIDE_NAME.A}
+          <Txt v="headline" tint={color.onBoardDim} style={{ width: 72 }} numberOfLines={1}>
+            {sideName(g, 'A')}
           </Txt>
           <Txt v="score" tint={color.onBoard}>
             {s.A} – {s.B}
           </Txt>
-          <Txt v="headline" tint={color.onBoardDim} style={{ width: 64, textAlign: 'right' }}>
-            {SIDE_NAME.B}
+          <Txt v="headline" tint={color.onBoardDim} style={{ width: 72, textAlign: 'right' }} numberOfLines={1}>
+            {sideName(g, 'B')}
           </Txt>
         </View>
         <Txt v="headline" tint={winner ? color.flood : color.onBoard} style={{ textAlign: 'center' }}>
-          {winner ? `${SIDE_NAME[winner]} win` : 'A draw'}
+          {winner ? `${sideName(g, winner)} win` : 'A draw'}
         </Txt>
       </View>
+
+      <View style={{ alignItems: 'center' }}>
+        <ResultStatus g={g} isRef={isRef} />
+      </View>
+      {canSignOff ? (
+        <Txt v="dim" style={{ textAlign: 'center' }}>
+          {disputing
+            ? 'The turf looks at the referee’s timeline and decides. Stats wait until then.'
+            : `Check the score and the timeline below, then sign off for ${sideName(g, mySide!)}. Stats count once both sides confirm.`}
+        </Txt>
+      ) : null}
 
       <Section title="Best on the pitch">
         {g.bestId ? (
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-            <Avatar name={players[g.bestId].name} sizePx={48} />
+            <Avatar name={players[g.bestId]?.name ?? '?'} sizePx={48} />
             <View style={{ flex: 1 }}>
-              <Txt v="headline">{players[g.bestId].name}</Txt>
+              <Txt v="headline">{players[g.bestId]?.name}</Txt>
               <Txt v="label">Added to their Best on pitch count</Txt>
             </View>
             <Icon name="trophy" tint={color.warn} />
@@ -418,7 +660,7 @@ function Summary({ g }: { g: Game }) {
             <Txt v="dim">Pick one player. It goes on their profile.</Txt>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
               {all.map((pid) => (
-                <Chip key={pid} label={firstName(players[pid].name)} onPress={() => pickBest(g.id, pid)} />
+                <Chip key={pid} label={firstName(players[pid]?.name)} onPress={() => pickBest(g.id, pid)} />
               ))}
             </View>
           </Card>
@@ -433,24 +675,26 @@ function Summary({ g }: { g: Game }) {
           onChange={setTab}
           options={(['A', 'B'] as const).map((side) => ({
             value: side,
-            label: `${SIDE_NAME[side]} ${resultFor(g, side) === 'W' ? 'won' : resultFor(g, side) === 'L' ? 'lost' : 'drew'} ${s[side]}–${s[other(side)]}`,
+            label: `${sideName(g, side)} ${resultFor(g, side) === 'W' ? 'won' : resultFor(g, side) === 'L' ? 'lost' : 'drew'} ${s[side]}–${s[other(side)]}`,
           }))}
         />
         <List>
           {g.sides[tab].map((pid) => {
             const x = l[pid];
             const bits = [
-              x.goals && `${x.goals} goal${x.goals > 1 ? 's' : ''}`,
+              x.goals && `${x.goals} goal${x.goals > 1 ? 's' : ''}${x.penalties ? ` (${x.penalties} pen)` : ''}`,
               x.assists && `${x.assists} assist${x.assists > 1 ? 's' : ''}`,
               x.saves && `${x.saves} save${x.saves > 1 ? 's' : ''}`,
+              x.fouls && `${x.fouls} foul${x.fouls > 1 ? 's' : ''}`,
+              x.ownGoals && 'own goal',
               x.yellow && 'yellow card',
               x.red && 'red card',
             ].filter(Boolean) as string[];
             return (
               <ListRow
                 key={pid}
-                left={<Avatar name={players[pid].name} sizePx={36} />}
-                title={players[pid].name}
+                left={<Avatar name={players[pid]?.name ?? '?'} sizePx={36} />}
+                title={players[pid]?.name ?? 'Guest'}
                 subtitle={bits.length ? bits.join(', ') : 'Played'}
                 right={g.bestId === pid ? <Pill label="Best" tone="warn" icon="trophy" /> : undefined}
                 onPress={() => router.push({ pathname: '/player/[id]', params: { id: pid } })}
@@ -458,7 +702,7 @@ function Summary({ g }: { g: Game }) {
             );
           })}
         </List>
-        <Txt v="caption">These numbers are on each player’s profile now.</Txt>
+        <Txt v="caption">{live ? 'These numbers are on each player’s card now.' : 'These go onto each player’s card once both captains confirm.'}</Txt>
       </Section>
 
       <Section title="Timeline">
@@ -471,7 +715,7 @@ function Summary({ g }: { g: Game }) {
                   {eventMinute(e, g.mode)}
                 </Txt>
               }
-              title={<Txt>{describe(e, players)}</Txt>}
+              title={<Txt>{describe(e, g, players)}</Txt>}
               right={<Icon name={eventIcon[e.type]} size={18} tint={eventTint(e.type)} />}
               chevron={false}
             />
@@ -490,17 +734,17 @@ function Spectate({ g }: { g: Game }) {
   const s = score(g);
   const base = (g.period - 1) * periodMs(g.mode);
   return (
-    <Screen back title={turf.name} subtitle={modeLabel(g.mode)}>
+    <Screen back title={turf?.name ?? "Live game"} subtitle={modeLabel(g.mode)}>
       <View style={styles.board}>
         <View style={styles.scoreLine}>
           <Txt v="headline" tint={color.onBoardDim}>
-            {SIDE_NAME.A}
+            {sideName(g, 'A')}
           </Txt>
           <Txt v="score" tint={color.onBoard}>
             {s.A} – {s.B}
           </Txt>
           <Txt v="headline" tint={color.onBoardDim}>
-            {SIDE_NAME.B}
+            {sideName(g, 'B')}
           </Txt>
         </View>
         <Txt v="numeral" tint={color.flood} style={{ textAlign: 'center' }}>
@@ -516,7 +760,7 @@ function Spectate({ g }: { g: Game }) {
                 {eventMinute(e, g.mode)}
               </Txt>
             }
-            title={<Txt>{describe(e, players)}</Txt>}
+            title={<Txt>{describe(e, g, players)}</Txt>}
             chevron={false}
           />
         ))}
@@ -541,51 +785,64 @@ export default function GameScreen() {
   return <Spectate g={g} />;
 }
 
-const styles = StyleSheet.create({
-  ref: { flex: 1, backgroundColor: color.board, paddingHorizontal: space.lg, gap: space.lg },
-  refTop: { flexDirection: 'row', alignItems: 'center', marginHorizontal: -space.sm },
-  clockBlock: { alignItems: 'center', gap: 2 },
-  playPause: {
-    alignSelf: 'center',
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: color.boardRaised,
-    borderWidth: 1,
-    borderColor: color.boardLine,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tiles: { flexDirection: 'row', gap: space.md, flex: 1, maxHeight: 260 },
-  tile: {
-    flex: 1,
-    borderRadius: radius.card + 4,
-    backgroundColor: color.boardRaised,
-    borderWidth: 2,
-    borderColor: color.boardLine,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.xs,
-    padding: space.md,
-  },
-  addGoal: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.md, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: color.boardLine },
-  lastRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 32 },
-  undo: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.md, paddingVertical: 6, borderRadius: radius.pill, borderWidth: 1, borderColor: color.boardLine },
-  toolbar: { flexDirection: 'row', gap: space.sm },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  pick: {
-    width: '48.5%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    minHeight: 56,
-    paddingHorizontal: space.md,
-    borderRadius: radius.md,
-    backgroundColor: color.boardRaised,
-    borderWidth: 1,
-    borderColor: color.boardLine,
-  },
-  event: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: color.boardLine },
-  board: { backgroundColor: color.board, borderRadius: radius.card + 4, padding: space.lg, gap: space.sm },
-  scoreLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-});
+const styles = themed(() =>
+  StyleSheet.create({
+    ref: { flex: 1, backgroundColor: color.board, paddingHorizontal: space.lg, gap: space.md },
+    refTop: { flexDirection: 'row', alignItems: 'center', marginHorizontal: -space.sm },
+    clockBlock: { alignItems: 'center', gap: 2 },
+    playPause: {
+      alignSelf: 'center',
+      width: 72,
+      height: 72,
+      borderRadius: 36,
+      backgroundColor: color.boardRaised,
+      borderWidth: 1,
+      borderColor: color.boardLine,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    tiles: { flexDirection: 'row', gap: space.md, flex: 1, maxHeight: 240 },
+    tile: {
+      flex: 1,
+      borderRadius: radius.card,
+      backgroundColor: color.boardRaised,
+      borderWidth: 2,
+      borderColor: color.boardLine,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: space.xs,
+      padding: space.md,
+    },
+    addGoal: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.md, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: color.boardLine },
+    lastRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 32 },
+    undo: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.md, paddingVertical: 6, borderRadius: radius.pill, borderWidth: 1, borderColor: color.boardLine },
+    toolbar: { flexDirection: 'row', gap: space.sm },
+    tool: {
+      flex: 1,
+      minHeight: 60,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 2,
+      borderRadius: radius.md,
+      backgroundColor: color.boardRaised,
+      borderWidth: 1,
+      borderColor: color.boardLine,
+    },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+    pick: {
+      width: '48.5%',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+      minHeight: 56,
+      paddingHorizontal: space.md,
+      borderRadius: radius.md,
+      backgroundColor: color.boardRaised,
+      borderWidth: 1,
+      borderColor: color.boardLine,
+    },
+    event: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: color.boardLine },
+    board: { backgroundColor: color.board, borderRadius: radius.card, padding: space.lg, gap: space.sm },
+    scoreLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  }),
+);

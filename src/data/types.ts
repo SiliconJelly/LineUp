@@ -99,6 +99,10 @@ export interface Match {
   awayScore: number;
   events: MatchEvent[];
   round?: string;
+  /** The referee assigned by the organiser. */
+  refereeId?: string;
+  /** The game the referee is running for this fixture. Its events drive the score. */
+  gameId?: string;
 }
 
 /** An open game: a slot someone is filling with players from the app. */
@@ -175,6 +179,14 @@ export interface Chat {
 export interface Booking {
   id: string;
   turfId: string;
+  /** The night it's for, YYYY-MM-DD. A 1am slot belongs to the night before. */
+  date: string;
+  /** What the turf charges for the slot, in taka. */
+  price: number;
+  /** The team that booked it, when it's a team booking. */
+  teamId?: string;
+  /** The referee the turf assigned. */
+  refereeId?: string;
   /** Who booked it and the name the turf sees on its schedule. */
   bookedById: string;
   label: string;
@@ -197,7 +209,13 @@ export type GameMode =
 /** Pickup games split into bibs and shirts. */
 export type Side = 'A' | 'B';
 
-export type GameEventType = 'goal' | 'save' | 'yellow' | 'red' | 'kickoff' | 'halftime' | 'fulltime';
+export type GameEventType = 'goal' | 'save' | 'yellow' | 'red' | 'foul' | 'sub' | 'kickoff' | 'halftime' | 'fulltime';
+
+/**
+ * More about an event: a penalty or an own goal (goal), the restart a foul
+ * gave (foul), or a red that came from a second yellow (red).
+ */
+export type EventDetail = 'penalty' | 'own_goal' | 'free_kick' | 'penalty_kick' | 'advantage' | 'second_yellow';
 
 export interface GameEvent {
   id: string;
@@ -205,6 +223,11 @@ export interface GameEvent {
   side?: Side;
   playerId?: string;
   assistId?: string;
+  detail?: EventDetail;
+  /** Who was fouled. */
+  victimId?: string;
+  /** Who came on, for a substitution (playerId went off). */
+  inId?: string;
   period: number;
   /** Time on the clock within the period, in ms. */
   clockMs: number;
@@ -229,14 +252,40 @@ export interface Game {
   endedAt?: number;
   /** Best player, picked after full time. */
   bestId?: string;
+  /** The cup fixture this game is, if any. */
+  matchId?: string;
+  /** Team names and kits when it's a fixture, instead of Bibs and Shirts. */
+  teams?: Record<Side, { name: string; short: string; kit: string }>;
+  /**
+   * Sign-off: the referee submits the result, both captains confirm it, then
+   * it counts towards everyone's stats. Games from before sign-off have none.
+   */
+  result?: 'pending' | 'submitted' | 'confirmed' | 'disputed';
+  submittedAt?: number;
+  confirmedAt?: number;
 }
 
 /* ---------- Accounts ---------- */
 
-export type Role = 'player' | 'owner';
+export type Role = 'player' | 'owner' | 'referee';
+
+/** A referee on a turf's staff. Assigned to bookings and cup fixtures. */
+export interface Referee {
+  id: string;
+  name: string;
+  phone: string;
+  turfIds: string[];
+  /** What a turf pays them per match, in taka. */
+  fee: number;
+  /** Average rating from players, out of 5, and how many ratings. */
+  rating: number;
+  ratings: number;
+  /** True once they've signed in to Turfy with the number the turf added. */
+  linked?: boolean;
+}
 
 export interface Session {
-  /** Player id for players, `owner-<turfId>` for turf staff. */
+  /** Player id for players, `owner-<turfId>` for turf staff, the referee id for referees. */
   userId: string;
   role: Role;
   phone: string;
@@ -298,9 +347,71 @@ export interface WalletTxn {
   /** Positive is money in, negative is money out, in taka. */
   amount: number;
   title: string;
-  kind: 'topup' | 'booking' | 'membership' | 'entry' | 'qr' | 'prize' | 'split';
+  kind: 'topup' | 'booking' | 'membership' | 'entry' | 'qr' | 'prize' | 'split' | 'shop' | 'refund';
   method: WalletMethod;
   at: number;
   /** EPS transaction id, when the money moved through the gateway. */
   ref?: string;
+}
+
+/* ---------- At the turf: rentals and drinks ---------- */
+
+/** Something a turf rents out at the desk, or sells from its Bangla QR vending machine. Priced in points (1 point is ৳1). */
+export interface ShopItem {
+  id: string;
+  turfId: string;
+  kind: 'rental' | 'drink';
+  name: string;
+  /** One line under the name: sizes, volume, what's included. */
+  detail: string;
+  price: number;
+  /** How many are free right now. Rentals come back, drinks don't. */
+  stock: number;
+  /** Which art to draw for it. */
+  art: 'boot' | 'shirt' | 'ball' | 'gloves' | 'bib' | 'can' | 'bottle' | 'cone';
+  /** Tile colour. */
+  tone: 'violet' | 'ocean' | 'teal' | 'coral' | 'berry' | 'turf' | 'ember' | 'sun';
+  /** Boot and kit sizes the player picks from. */
+  sizes?: string[];
+  /** Vending machine and slot, for drinks. */
+  machine?: string;
+  slot?: string;
+}
+
+export interface ShopLine {
+  itemId: string;
+  qty: number;
+  size?: string;
+}
+
+export interface ShopOrder {
+  id: string;
+  turfId: string;
+  playerId: string;
+  lines: ShopLine[];
+  total: number;
+  /** Rentals: paid, then handed over at the desk, then returned. Drinks: paid, then dispensed. */
+  status: 'paid' | 'collected' | 'returned' | 'dispensed';
+  /** Four digits the desk or the machine checks. */
+  code: string;
+  at: number;
+}
+
+/* ---------- Turf owner verification ---------- */
+
+export type PayoutMethod = 'bKash' | 'Nagad' | 'Rocket' | 'Bank';
+
+/** What an owner sends Turfy to prove the turf is theirs, and where to pay them. */
+export interface Kyc {
+  turfId: string;
+  status: 'submitted' | 'verified' | 'rejected';
+  legalName: string;
+  /** Only the last four digits stay on the phone. */
+  nidLast4: string;
+  /** Local photo uris, until uploaded. */
+  docs: { nidFront?: string; nidBack?: string; selfie?: string; licence?: string };
+  payout: { method: PayoutMethod; account: string; name: string };
+  submittedAt: number;
+  reviewedAt?: number;
+  note?: string;
 }

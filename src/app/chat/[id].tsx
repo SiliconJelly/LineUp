@@ -3,10 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SafetySheet } from '@/components/safety';
 import { Avatar, goBack, IconButton, Txt } from '@/components/ui';
-import { realtime } from '@/realtime/mock';
+import { realtime } from '@/realtime';
 import { ME_ID, useTurfy } from '@/store/useTurfy';
 import { color, font, radius, size, space } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
 
 const quick = ['On my way', 'Running 10 min late', 'Sent my share on bKash', 'Who’s bringing the ball?'];
 
@@ -19,6 +21,9 @@ export default function ChatScreen() {
   const markRead = useTurfy((s) => s.markRead);
   const insets = useSafeAreaInsets();
   const [text, setText] = useState('');
+  const [safety, setSafety] = useState(false);
+  const blockedIds = useTurfy((s) => s.blocked);
+  const blocked = !!chat && chat.kind === 'dm' && blockedIds.includes(chat.withId);
   const scroll = useRef<ScrollViewInstance>(null);
 
   useEffect(() => {
@@ -45,7 +50,11 @@ export default function ChatScreen() {
           <Txt v="headline" numberOfLines={1} accessibilityRole="header">{title}</Txt>
           <Txt v="caption">{chat.kind === 'team' ? `${teams[chat.withId]?.memberIds.length} members` : players[chat.withId]?.area}</Txt>
         </View>
+        {chat.kind === 'dm' ? <IconButton icon="dots-horizontal" label={`Report or block ${title ?? ''}`} onPress={() => setSafety(true)} /> : null}
       </View>
+      {chat.kind === 'dm' ? (
+        <SafetySheet open={safety} onClose={() => setSafety(false)} playerId={chat.withId} name={title ?? 'this player'} kind="message" refId={chat.id} />
+      ) : null}
 
       <ScrollView
         ref={scroll}
@@ -56,7 +65,7 @@ export default function ChatScreen() {
             You’re connected. Suggest a time and a turf to get the first game on.
           </Txt>
         ) : null}
-        {chat.messages.map((m, i) => {
+        {chat.messages.filter((m) => !blockedIds.includes(m.fromId)).map((m, i) => {
           const mine = m.fromId === ME_ID;
           const showName = !mine && chat.kind === 'team' && chat.messages[i - 1]?.fromId !== m.fromId;
           return (
@@ -73,6 +82,14 @@ export default function ChatScreen() {
         })}
       </ScrollView>
 
+      {blocked ? (
+        <View style={[styles.composer, { paddingBottom: insets.bottom + space.md, paddingTop: space.md }]}>
+          <Txt v="dim" style={{ flex: 1, textAlign: 'center' }}>
+            You blocked {title}. You won’t get messages from them.
+          </Txt>
+        </View>
+      ) : (
+      <>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg, paddingBottom: space.sm }} style={{ flexGrow: 0 }}>
         {quick.map((q) => (
           <Txt
@@ -98,11 +115,13 @@ export default function ChatScreen() {
         />
         <IconButton icon="send" label="Send message" tint={text.trim() ? color.accent : color.inkFaint} onPress={() => submit(text)} />
       </View>
+      </>
+      )}
     </KeyboardAvoidingView>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.sm, paddingBottom: space.sm, backgroundColor: color.surface, borderBottomWidth: 1, borderBottomColor: color.line },
   bubble: { maxWidth: '80%', paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: 18 },
   mine: { backgroundColor: color.accent, borderBottomRightRadius: 6 },
@@ -110,4 +129,4 @@ const styles = StyleSheet.create({
   quick: { borderWidth: 1, borderColor: color.line, backgroundColor: color.surface, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.sm, color: color.ink, overflow: 'hidden' },
   composer: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm, backgroundColor: color.surface, borderTopWidth: 1, borderTopColor: color.line },
   input: { flex: 1, minHeight: 44, borderRadius: radius.pill, backgroundColor: color.surfaceAlt, paddingHorizontal: space.lg, color: color.ink, fontFamily: font.body, fontSize: size.body },
-});
+}));

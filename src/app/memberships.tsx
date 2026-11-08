@@ -1,3 +1,5 @@
+import { backendEnabled, rpc } from '@/backend/client';
+import { serverId } from '@/backend/sync';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -14,6 +16,7 @@ import { useHere } from '@/hooks/useHere';
 import { useNow } from '@/hooks/useNow';
 import { ME_ID, useTurfy } from '@/store/useTurfy';
 import { color, radius, space } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
 
 /** Turf memberships near you: join or renew in two taps. */
 export default function Memberships() {
@@ -86,9 +89,16 @@ export default function Memberships() {
           title={`${turfs[buying.turfId].name}, ${buying.name.toLowerCase()}`}
           kind="membership"
           orderId={`member-${buying.id}`}
+          order={async () => ({
+            purpose: 'membership',
+            // Renewing pays for your membership; joining (or switching plan) makes it first.
+            ref: existing && existing.planId === buying.id ? serverId(existing.id) : await rpc<string>('join_turf', { plan: buying.id, name: me.name }),
+          })}
           onPaid={({ method }) => {
-            if (existing && existing.planId === buying.id) renew(existing.id, asPayMethod(method));
-            else register({ turfId: buying.turfId, planId: buying.id, name: me.name, phone: session?.phone ?? '', method: asPayMethod(method), playerId: ME_ID });
+            if (!backendEnabled) {
+              if (existing && existing.planId === buying.id) renew(existing.id, asPayMethod(method));
+              else register({ turfId: buying.turfId, planId: buying.id, name: me.name, phone: session?.phone ?? '', method: asPayMethod(method), playerId: ME_ID });
+            }
             toast(`You’re a member at ${turfs[buying.turfId].name}`);
           }}
         />
@@ -97,7 +107,7 @@ export default function Memberships() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   plan: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingTop: space.md, borderTopWidth: 1, borderColor: color.line },
   planIcon: { width: 40, height: 40, borderRadius: radius.md, backgroundColor: color.accentSoft, alignItems: 'center', justifyContent: 'center' },
-});
+}));

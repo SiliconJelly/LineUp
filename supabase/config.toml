@@ -1,0 +1,60 @@
+# Supabase CLI settings for local development (`npx supabase start`).
+# Hosted projects are configured in the Supabase dashboard; see README, "Backend".
+
+project_id = "turfy"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[realtime]
+enabled = true
+
+[studio]
+enabled = true
+port = 54323
+
+[auth]
+enabled = true
+# The app's deep link scheme (app.json "scheme").
+site_url = "turfy://"
+additional_redirect_urls = ["turfy://**"]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+enable_signup = true
+
+# Players sign in with their mobile number and a 6-digit code. No passwords.
+[auth.sms]
+enable_signup = true
+enable_confirmations = true
+template = "Your Turfy code is {{ .Code }}"
+max_frequency = "60s"
+
+# Local only: these numbers get a fixed code and no SMS is sent.
+[auth.sms.test_otp]
+8801700000001 = "123456"
+8801800000001 = "123456"
+8801913552210 = "123456"
+
+# Local needs an SMS provider switched on for phone sign-in to start; with the
+# test numbers above it never sends. Production uses a Bangladeshi SMS gateway
+# through Supabase's Send SMS hook, or Twilio, set in the dashboard.
+[auth.sms.twilio]
+enabled = true
+account_sid = "local"
+message_service_sid = "local"
+auth_token = "env(SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN)"
+
+[auth.email]
+enable_signup = false

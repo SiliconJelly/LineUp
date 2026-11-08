@@ -2,7 +2,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Animated, Platform, Pressable, Share, StyleSheet, View } from 'react-native';
 
-import { NearbyMap, useReducedMotion } from '@/components/map';
+import { NearbyMap } from '@/components/map';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { placeLine, PlayerRow, SpotsBar, spotsWord, wantsLabel, whenLabel } from '@/components/nearby';
 import { Avatar, Button, Card, firstName, hourLabel, List, ListRow, Pill, Screen, Section, Sheet, taka, tap, Txt } from '@/components/ui';
 import { clockTime, distanceM } from '@/data/game';
@@ -10,9 +11,10 @@ import { filled, lobbyOpen, metres, playerSpot, spotsLeft } from '@/data/nearby'
 import type { Player } from '@/data/types';
 import { useHere } from '@/hooks/useHere';
 import { useNow } from '@/hooks/useNow';
-import { realtime } from '@/realtime/mock';
+import { realtime } from '@/realtime';
 import { ME_ID, useTurfy } from '@/store/useTurfy';
 import { color, space } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
 
 /** Someone in the game. New arrivals fade in, so you can watch it fill. */
 function Member({ player, fresh, host, onPress }: { player: Player; fresh: boolean; host: boolean; onPress: () => void }) {
@@ -279,9 +281,9 @@ export default function LobbyScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
   members: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
   member: { alignItems: 'center', gap: 4, width: 64 },
   more: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
-});
+}));

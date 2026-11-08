@@ -1,9 +1,13 @@
-import type { Booking, Game, GameEvent, GameMode, Player, PlayerStats, Result, Side } from './types';
+import type { Booking, Game, GameEvent, GameMode, Match, MatchEvent, Player, PlayerStats, Result, Side } from './types';
 
 /** Pickup convention: one side wears the bibs. */
 export const SIDE_NAME: Record<Side, string> = { A: 'Bibs', B: 'Shirts' };
 export const SIDE_KIT: Record<Side, string> = { A: '#FF9F43', B: '#EEF2E6' };
 export const other = (s: Side): Side => (s === 'A' ? 'B' : 'A');
+
+/** Bibs and Shirts for pickup games, the team's short name for a cup fixture. */
+export const sideName = (g: Pick<Game, 'teams'>, side: Side) => g.teams?.[side].short ?? SIDE_NAME[side];
+export const sideKit = (g: Pick<Game, 'teams'>, side: Side) => g.teams?.[side].kit ?? SIDE_KIT[side];
 
 /* ---------- Time ---------- */
 
@@ -20,6 +24,21 @@ export function slotStart(hour: number, now = Date.now()) {
   if (hour < 6) d.setDate(d.getDate() + 1);
   d.setHours(hour);
   return d.getTime();
+}
+
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** The turf night a moment belongs to, YYYY-MM-DD. Before 6am counts as the night before. */
+export function nightKey(ts = Date.now()) {
+  const d = new Date(ts);
+  if (d.getHours() < 6) d.setDate(d.getDate() - 1);
+  return ymd(d);
+}
+
+/** A night some days before or after another. */
+export function shiftNight(key: string, days: number) {
+  const [y, m, d] = key.split('-').map(Number);
+  return ymd(new Date(y, m - 1, d + days));
 }
 
 export type CheckinWindow = { state: 'early'; opensAt: number } | { state: 'open'; endsAt: number } | { state: 'over' };
@@ -108,19 +127,27 @@ export interface Line {
   saves: number;
   yellow: number;
   red: number;
+  fouls: number;
+  ownGoals: number;
+  penalties: number;
 }
 
 /** Each player's numbers from one game. */
 export function lines(g: Game): Record<string, Line> {
   const out: Record<string, Line> = {};
   for (const side of ['A', 'B'] as const)
-    for (const id of g.sides[side]) out[id] = { side, goals: 0, assists: 0, saves: 0, yellow: 0, red: 0 };
+    for (const id of g.sides[side]) out[id] = { side, goals: 0, assists: 0, saves: 0, yellow: 0, red: 0, fouls: 0, ownGoals: 0, penalties: 0 };
   for (const e of g.events) {
     const l = e.playerId ? out[e.playerId] : undefined;
-    if (e.type === 'goal') {
+    if (e.type === 'goal' && e.detail === 'own_goal') {
+      // Counts for the other side's score, never as the player's goal.
+      if (l) l.ownGoals++;
+    } else if (e.type === 'goal') {
       if (l) l.goals++;
+      if (l && e.detail === 'penalty') l.penalties++;
       if (e.assistId && out[e.assistId]) out[e.assistId].assists++;
     }
+    if (l && e.type === 'foul') l.fouls++;
     if (l && e.type === 'save') l.saves++;
     if (l && e.type === 'yellow') l.yellow++;
     if (l && e.type === 'red') l.red++;
@@ -128,10 +155,16 @@ export function lines(g: Game): Record<string, Line> {
   return out;
 }
 
-/** Finished games a player was in, oldest first. */
+/**
+ * A finished game counts towards stats once both captains confirm the
+ * referee's result. Games from before sign-off existed count as they are.
+ */
+export const counts = (g: Game) => g.status === 'finished' && (g.result === undefined || g.result === 'confirmed');
+
+/** Finished, confirmed games a player was in, oldest first. */
 export function gamesFor(playerId: string, games: Record<string, Game>) {
   return Object.values(games)
-    .filter((g) => g.status === 'finished' && sideOf(g, playerId))
+    .filter((g) => counts(g) && sideOf(g, playerId))
     .sort((a, b) => a.startedAt - b.startedAt);
 }
 
@@ -165,4 +198,27 @@ export function balance(ids: string[], players: Record<string, Player>): Record<
   const sides: Record<Side, string[]> = { A: [], B: [] };
   sorted.forEach((id, i) => sides[i % 4 === 0 || i % 4 === 3 ? 'A' : 'B'].push(id));
   return sides;
+}
+
+/**
+ * A cup fixture as its referee is running it: the score, the timeline and the
+ * minute come from the game. Side A is the home team, B the away team.
+ */
+export function matchFromGame(m: Match, g: Game, now = Date.now()): Match {
+  const s = score(g);
+  const len = periodMs(g.mode) / 60_000;
+  const teamOf = (side?: Side) => (side === 'B' ? m.awayId : m.homeId);
+  const shown: GameEvent['type'][] = ['goal', 'yellow', 'red', 'save', 'kickoff', 'halftime', 'fulltime'];
+  const events: MatchEvent[] = g.events
+    .filter((e) => shown.includes(e.type))
+    .map((e) => ({
+      id: e.id,
+      minute: (e.period - 1) * len + Math.floor(e.clockMs / 60_000) + 1,
+      type: e.type as MatchEvent['type'],
+      teamId: teamOf(e.side),
+      playerId: e.detail === 'own_goal' ? undefined : e.playerId,
+      assistId: e.assistId,
+    }));
+  const minute = Math.min(m.durationMin, (g.period - 1) * len + Math.floor(clockMs(g, now) / 60_000) + 1);
+  return { ...m, homeScore: s.A, awayScore: s.B, events, minute, status: g.status === 'finished' ? 'finished' : 'live', gameId: g.id };
 }

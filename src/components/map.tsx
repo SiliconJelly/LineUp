@@ -1,27 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect } from 'react-native-svg';
 
 import { AIRPORT, LABELS, LAKES, PARKS, RIVERS, ROADS, type LatLng } from '@/data/dhaka';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { themed } from '@/theme/scheme';
 import { color, font, mapColor, radius, space } from '@/theme/tokens';
 
 import { Icon, tap, type IconName } from './ui';
 
 const native = Platform.OS !== 'web';
-
-export function useReducedMotion() {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    AccessibilityInfo.isReduceMotionEnabled().then((v) => alive && setReduced(v));
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
-    return () => {
-      alive = false;
-      sub.remove();
-    };
-  }, []);
-  return reduced;
-}
 
 /* ---------- Projection ---------- */
 
@@ -42,7 +30,7 @@ function projector(center: LatLng, w: number, h: number, radiusKm: number) {
 
 /* ---------- Pins ---------- */
 
-export type PinTone = 'game' | 'empty' | 'full' | 'mine' | 'team' | 'player';
+export type PinTone = 'live' | 'game' | 'empty' | 'full' | 'mine' | 'team' | 'player';
 
 export type MapPin = {
   id: string;
@@ -60,14 +48,15 @@ export type MapPin = {
   dim?: boolean;
 };
 
-const pinStyle: Record<PinTone, { bg: string; fg: string; border: string }> = {
+const pinStyle = themed<Record<PinTone, { bg: string; fg: string; border: string }>>(() => ({
+  live: { bg: color.live, fg: '#FFFFFF', border: color.live },
   game: { bg: color.go, fg: color.onAccent, border: color.go },
   empty: { bg: color.surface, fg: color.accent, border: color.accent },
   full: { bg: color.surface, fg: color.inkDim, border: color.lineStrong },
   mine: { bg: color.ink, fg: color.surface, border: color.ink },
   team: { bg: color.surface, fg: color.ink, border: color.lineStrong },
   player: { bg: color.surface, fg: color.ink, border: color.surface },
-};
+}));
 
 const PIN_W = 180;
 const PILL_H = 30;
@@ -85,7 +74,7 @@ const pillWidth = (pin: MapPin) => 24 + (pin.icon ? 19 : 0) + (pin.kit ? 15 : 0)
  * taken, otherwise they shrink to a dot until you tap them.
  */
 function placeLabels(pins: MapPin[], selectedId: string | null | undefined, xy: (p: MapPin) => { x: number; y: number }) {
-  const rank: Record<PinTone, number> = { game: 0, mine: 1, empty: 2, team: 3, player: 4, full: 5 };
+  const rank: Record<PinTone, number> = { live: 0, game: 1, mine: 2, empty: 3, team: 4, player: 5, full: 6 };
   const order = [...pins].sort(
     (a, b) => Number(b.id === selectedId) - Number(a.id === selectedId) || Number(!!a.dim) - Number(!!b.dim) || rank[a.tone] - rank[b.tone],
   );
@@ -128,6 +117,13 @@ function Pin({ pin, x, y, place, selected, onPress, reduced }: { pin: MapPin; x:
     ping.setValue(0);
     Animated.timing(ping, { toValue: 1, duration: 1100, useNativeDriver: native }).start();
   }, [pin.label, ping, reduced]);
+  // A match is being played there right now: the pin keeps pulsing.
+  useEffect(() => {
+    if (pin.tone !== 'live' || reduced) return;
+    const loop = Animated.loop(Animated.sequence([Animated.timing(ping, { toValue: 0, duration: 0, useNativeDriver: native }), Animated.timing(ping, { toValue: 1, duration: 1400, useNativeDriver: native })]));
+    loop.start();
+    return () => loop.stop();
+  }, [pin.tone, ping, reduced]);
 
   const st = selected ? { bg: color.ink, fg: color.surface, border: color.ink } : pinStyle[pin.tone];
   const ring = (
@@ -135,7 +131,7 @@ function Pin({ pin, x, y, place, selected, onPress, reduced }: { pin: MapPin; x:
       pointerEvents="none"
       style={[
         styles.ping,
-        { borderColor: pin.tone === 'game' ? color.go : color.ink },
+        { borderColor: pin.tone === 'game' ? color.go : pin.tone === 'live' ? color.live : color.ink },
         { opacity: ping.interpolate({ inputRange: [0, 1], outputRange: [0.6, 0] }), transform: [{ scale: ping.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1.8] }) }] },
       ]}
     />
@@ -406,8 +402,8 @@ export function MapKey({ items }: { items: { tone: PinTone; label: string }[] })
   );
 }
 
-const styles = StyleSheet.create({
-  frame: { borderRadius: radius.card + 4, overflow: 'hidden', borderWidth: 1, borderColor: color.line, backgroundColor: mapColor.land },
+const styles = themed(() => StyleSheet.create({
+  frame: { borderRadius: radius.tile, overflow: 'hidden', borderWidth: 1, borderColor: color.glassLine, backgroundColor: mapColor.land },
   areaLabel: { position: 'absolute', width: 120, textAlign: 'center', fontFamily: font.bodyMedium, fontSize: 12, lineHeight: 16, color: mapColor.label },
   pinBox: { position: 'absolute', alignItems: 'center' },
   pill: {
@@ -465,4 +461,4 @@ const styles = StyleSheet.create({
   keyDot: { width: 10, height: 10, borderRadius: 5 },
   keyHollow: { backgroundColor: color.surface, borderWidth: 2, borderColor: color.accent },
   keyText: { fontFamily: font.body, fontSize: 13, lineHeight: 18, color: color.inkDim },
-});
+}));

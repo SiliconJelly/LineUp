@@ -8,6 +8,7 @@ import { daysLabel, memberStatus, shortDate, statusCopy } from '@/data/business'
 import { useNow } from '@/hooks/useNow';
 import { useTurfy } from '@/store/useTurfy';
 import { color, space } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
 
 export default function MemberDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -120,6 +121,6 @@ export default function MemberDetail() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
-});
+}));

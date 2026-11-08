@@ -4,9 +4,12 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { ShareFrame, shareView } from '@/components/card';
 import { ProfileView } from '@/components/profile';
+import { LegalLinks } from '@/components/legal';
+import { AppearancePicker } from '@/components/settings';
 import { Button, Icon, IconButton, List, ListRow, Screen, Sheet, tap, Txt } from '@/components/ui';
 import { ME_ID, useTurfy } from '@/store/useTurfy';
 import { color, KITS, radius, space } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
 
 export default function Me() {
   const me = useTurfy((s) => s.players[ME_ID]);
@@ -96,11 +99,14 @@ export default function Me() {
             <IconButton icon="plus" label="Higher number" filled onPress={() => updateProfile({ number: Math.min(99, number + 1) })} />
           </View>
 
+          <AppearancePicker />
+
           <List>
             <ListRow title="Phone" right={<Txt v="label">{session?.phone}</Txt>} chevron={false} />
             <ListRow title="Plays as" right={<Txt v="label">{me.position}, {me.area}</Txt>} chevron={false} />
             <ListRow title="Messages" left={<Icon name="message-text-outline" />} onPress={() => { setSettings(false); router.push('/messages'); }} />
           </List>
+          <LegalLinks />
 
           <Button kind="secondary" icon="logout" label="Sign out" onPress={signOut} />
           {confirmDelete ? (
@@ -121,11 +127,11 @@ export default function Me() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   actions: { flexDirection: 'row', gap: space.md, alignSelf: 'stretch' },
   kits: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
   kit: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
   kitOn: { borderColor: color.ink },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   danger: { gap: space.md, padding: space.lg, borderRadius: radius.md, backgroundColor: color.liveSoft },
-});
+}));

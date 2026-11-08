@@ -5,7 +5,7 @@ import { distanceM } from '@/data/game';
 import { areaCoords, spotsLeft } from '@/data/nearby';
 import { ME_ID, useTurfy } from '@/store/useTurfy';
 
-import { realtime } from './mock';
+import { realtime } from '.';
 
 /** Connects the real-time client and folds incoming events into the store. */
 export function RealtimeBridge() {
@@ -70,6 +70,12 @@ export function RealtimeBridge() {
         case 'game.update':
           // Games refereed elsewhere. This device only referees its own in the demo.
           break;
+        case 'game.confirmed': {
+          s.confirmResult(e.gameId);
+          const g = useTurfy.getState().games[e.gameId];
+          if (g?.result === 'confirmed') s.showToast('Both captains confirmed the result. Stats are live');
+          break;
+        }
         case 'payment.received': {
           const m = s.members[e.memberId];
           if (!m) break;

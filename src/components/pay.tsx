@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
+import { backendEnabled, problem } from '@/backend/client';
+import { payWithWallet, refresh } from '@/backend/sync';
 import type { WalletMethod, WalletTxn } from '@/data/types';
-import { checkout } from '@/payments/checkout';
+import { checkout, confirmTest, type Order } from '@/payments/checkout';
 import { useTurfy, walletBalance } from '@/store/useTurfy';
+import { themed } from '@/theme/scheme';
 import { color, font, radius, space } from '@/theme/tokens';
 
 import { Button, Icon, Sheet, taka, tap, Txt, type IconName } from './ui';
@@ -18,9 +21,12 @@ export const methodIcons: Record<WalletMethod, IconName> = {
   Wallet: 'wallet-outline',
 };
 
+/** An order id when the caller didn't give one: what it's for and when. */
+const orderIdFor = (kind: string) => `${kind}-${Date.now()}`;
+
 const TEST_METHODS: WalletMethod[] = ['bKash', 'Nagad', 'Rocket', 'Card', 'Bank', 'Bangla QR'];
 
-type Phase = { k: 'choose' } | { k: 'working' } | { k: 'test' } | { k: 'done'; method: WalletMethod } | { k: 'error'; message: string };
+type Phase = { k: 'choose' } | { k: 'working' } | { k: 'test'; txn?: string } | { k: 'done'; method: WalletMethod } | { k: 'error'; message: string };
 
 /**
  * One way to pay everywhere in Turfy: from your balance, or through EPS
@@ -36,6 +42,7 @@ export function PaySheet({
   orderId,
   onPaid,
   amountOptions,
+  order,
 }: {
   open: boolean;
   onClose: () => void;
@@ -49,6 +56,12 @@ export function PaySheet({
   onPaid: (p: { method: WalletMethod; ref?: string }) => void;
   /** For top-ups: amounts to pick from. */
   amountOptions?: number[];
+  /**
+   * What the server charges for, when the app has a backend: it looks the price
+   * up itself. A function runs first, to make the membership or cup entry
+   * that's being paid for.
+   */
+  order?: Order | (() => Promise<Order>);
 }) {
   const [chosen, setChosen] = useState<number | null>(null);
   const amt = chosen ?? amount;
@@ -71,14 +84,23 @@ export function PaySheet({
 
   /** Money arrived through EPS: top-ups stay in the wallet, purchases pass straight through. */
   const settleEps = (method: WalletMethod, ref: string) => {
-    topUp(amt, method, ref);
-    if (!isTopUp) spend(amt, title, kind, method);
+    if (backendEnabled) {
+      // The server recorded it when EPS confirmed; fetch the new balance and records.
+      void refresh();
+    } else {
+      topUp(amt, method, ref);
+      if (!isTopUp) spend(amt, title, kind, method);
+    }
     tap('success');
     setPhase({ k: 'done', method });
     onPaid({ method, ref });
   };
 
+  /** What the server is being asked to charge for, made first if it doesn't exist yet. */
+  const resolveOrder = async (): Promise<Order | undefined> => (typeof order === 'function' ? order() : order);
+
   const pay = async () => {
+    if (backendEnabled) return payLive();
     if (pick === 'wallet') {
       if (!spend(amt, title, kind)) return setPhase({ k: 'error', message: `Your balance is ${taka(balance)}. Top up or pay with EPS.` });
       tap('success');
@@ -87,11 +109,47 @@ export function PaySheet({
       return;
     }
     setPhase({ k: 'working' });
-    const r = await checkout({ amount: amt, purpose: title, orderId: orderId ?? `${kind}-${Date.now()}`, customer: { name: me?.name ?? '', phone: me?.phone ?? '' } });
+    const r = await checkout({ amount: amt, purpose: title, orderId: orderId ?? orderIdFor(kind), customer: { name: me?.name ?? '', phone: me?.phone ?? '' } });
     if (r.kind === 'test') setPhase({ k: 'test' });
     else if (r.kind === 'paid') settleEps(r.method, r.ref);
     else if (r.kind === 'cancelled') setPhase({ k: 'choose' });
     else setPhase({ k: 'error', message: r.message });
+  };
+
+  /** With a backend: the server prices it, takes it from the balance or settles it with EPS. */
+  const payLive = async () => {
+    setPhase({ k: 'working' });
+    try {
+      const o = await resolveOrder();
+      if (!o) throw new Error('This can’t be paid for in the app yet.');
+      if (pick === 'wallet') {
+        await payWithWallet(o.purpose, o.ref ?? null, o.purpose === 'desk' ? amt : undefined);
+        tap('success');
+        setPhase({ k: 'done', method: 'Wallet' });
+        onPaid({ method: 'Wallet' });
+        return;
+      }
+      const r = await checkout({ amount: amt, purpose: title, orderId: orderId ?? orderIdFor(kind), customer: { name: me?.name ?? '', phone: me?.phone ?? '' }, order: o });
+      if (r.kind === 'test') setPhase({ k: 'test', txn: r.txn });
+      else if (r.kind === 'paid') settleEps(r.method, r.ref);
+      else if (r.kind === 'cancelled') setPhase({ k: 'choose' });
+      else setPhase({ k: 'error', message: r.message });
+    } catch (e) {
+      setPhase({ k: 'error', message: problem(e) });
+    }
+  };
+
+  /** Test mode on a development server: the server marks it paid, as EPS would. */
+  const testPay = (m: WalletMethod) => {
+    setPhase({ k: 'working' });
+    if (backendEnabled && phase.k === 'test' && phase.txn) {
+      const txn = phase.txn;
+      confirmTest(txn)
+        .then(() => settleEps(m, txn))
+        .catch((e) => setPhase({ k: 'error', message: problem(e) }));
+      return;
+    }
+    setTimeout(() => settleEps(m, `TEST-${Date.now().toString().slice(-8)}`), 1100);
   };
 
   const sheetTitle = phase.k === 'done' ? (isTopUp ? 'Money added' : 'Paid') : isTopUp ? `Top up ${taka(amt)}` : `Pay ${taka(amt)}`;
@@ -131,10 +189,7 @@ export function PaySheet({
                   key={m}
                   accessibilityRole="button"
                   accessibilityLabel={`Pay ${taka(amt)} with ${m}, test mode`}
-                  onPress={() => {
-                    setPhase({ k: 'working' });
-                    setTimeout(() => settleEps(m, `TEST-${Date.now().toString().slice(-8)}`), 1100);
-                  }}
+                  onPress={() => testPay(m)}
                   style={({ pressed }) => [styles.method, pressed && { backgroundColor: color.surfaceAlt }]}>
                   <Icon name={methodIcons[m]} tint={color.ink} />
                   <Txt v="label" tint={color.ink}>
@@ -223,7 +278,7 @@ function Option({ icon, title, body, selected, disabled, onPress }: { icon: Icon
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   body: { padding: space.lg, gap: space.md },
   centre: { alignItems: 'center', gap: space.md },
   tick: { width: 56, height: 56, borderRadius: 28, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center' },
@@ -244,4 +299,4 @@ const styles = StyleSheet.create({
   },
   option: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1.5, borderColor: color.line },
   optionIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
-});
+}));

@@ -3,9 +3,10 @@ import { useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { MapButton, MapKey, NearbyMap, type MapPin } from '@/components/map';
-import { AskTeamButton, ConnectButton, GameRow, PitchCard, PlayerRow, spotsWord, TeamRow, turfPins } from '@/components/nearby';
+import { AskTeamButton, ConnectButton, GameRow, PitchCard, PlayerRow, spotsWord, TeamRow, turfPins, TurfStrip } from '@/components/nearby';
+import { Tile } from '@/components/tile';
 import { positionName } from '@/components/profile';
-import { Button, Card, Chip, Empty, hourLabel, Icon, IconButton, List, LiveTag, Screen, Segmented, Txt } from '@/components/ui';
+import { Button, Card, Chip, Empty, hourLabel, Icon, IconButton, List, Screen, Segmented, Txt } from '@/components/ui';
 import { distanceLabel } from '@/data/game';
 import {
   fit,
@@ -24,6 +25,7 @@ import { locateMe, useHere, useWatchLocation, type Here } from '@/hooks/useHere'
 import { useNow } from '@/hooks/useNow';
 import { ME_ID, useTurfy } from '@/store/useTurfy';
 import { color, font, radius, size, space } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
 
 type Tab = 'games' | 'pitches' | 'teams' | 'players';
 const ZOOMS = [1.5, 3, 6, 12];
@@ -183,7 +185,18 @@ export default function Play() {
   const lobbies = useTurfy((s) => s.lobbies);
   const teams = useTurfy((s) => s.teams);
   const players = useTurfy((s) => s.players);
+  const liveGames = useTurfy((s) => s.games);
+  const cupMatches = useTurfy((s) => s.matches);
   const me = players[ME_ID];
+  // Turfs with a match being played right now, from refereed games and live cup fixtures.
+  const live = new Set([
+    ...Object.values(liveGames)
+      .filter((g) => g.status !== 'finished')
+      .map((g) => g.turfId),
+    ...Object.values(cupMatches)
+      .filter((m) => m.status === 'live')
+      .map((m) => m.turfId),
+  ]);
   const [picked, setTab] = useState<Tab | null>(null);
   const tab = picked ?? params.tab ?? 'games';
   const [zoom, setZoom] = useState(1);
@@ -213,7 +226,7 @@ export default function Play() {
     .sort(byDistance);
 
   const pins: MapPin[] = [
-    ...turfPins(turfs, lobbies, now, tab === 'teams' || tab === 'players'),
+    ...turfPins(turfs, lobbies, now, tab === 'teams' || tab === 'players', live),
     ...(tab === 'teams'
       ? teamList.map(({ t }) => ({ id: `team:${t.id}`, at: teamSpot(t), tone: 'team' as const, kit: t.kit, label: `${t.short}, ${spotsWord(t.openSpots)}`, a11y: `${t.name}, ${spotsWord(t.openSpots)} open` }))
       : []),
@@ -347,34 +360,30 @@ export default function Play() {
             <View style={styles.keyRow}>
               <MapKey
                 items={[
-                  { tone: 'game', label: 'Game with spots' },
-                  { tone: 'empty', label: 'Empty pitch' },
+                  { tone: 'live', label: 'Playing now' },
+                  { tone: 'game', label: 'Needs players' },
+                  { tone: 'empty', label: 'Free, with price' },
                   { tone: 'full', label: 'Full' },
                 ]}
               />
-              <LiveTag />
             </View>
+            {tab === 'games' || tab === 'pitches' ? (
+              <TurfStrip
+                turfs={Object.values(turfs)
+                  .map((t) => ({ t, m: away(t.coords) }))
+                  .filter((x) => within(x.m))
+                  .sort(byDistance)
+                  .map((x) => x.t)}
+                from={here.coords}
+                now={now}
+                selected={selected}
+                onSelect={setSelected}
+                live={live}
+              />
+            ) : null}
           </View>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Find me a game"
-            accessibilityHint="Matches you to the closest game that needs a player"
-            onPress={() => router.push('/find')}
-            style={({ pressed }) => [styles.find, pressed && { opacity: 0.9, transform: [{ scale: 0.99 }] }]}>
-            <View style={styles.findIcon}>
-              <Icon name="lightning-bolt" size={22} tint={color.accent} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Txt v="headline" tint={color.onAccent}>
-                Find me a game
-              </Txt>
-              <Txt v="label" tint={color.onAccent} style={{ opacity: 0.8 }}>
-                Playing solo? We’ll put you in the closest game that needs you.
-              </Txt>
-            </View>
-            <Icon name="chevron-right" tint={color.onAccent} />
-          </Pressable>
+          <Tile tone="violet" art="ball" size="sm" title="Find me a game" caption="Playing solo? We’ll put you in the closest game that needs you" hint="Matches you to the closest game that needs a player" onPress={() => router.push('/find')} />
 
           <Segmented
             value={tab}
@@ -487,7 +496,7 @@ function ListBlock({ title, radiusKm, count, hint, children }: { title: string; 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   badge: {
     position: 'absolute',
@@ -559,4 +568,4 @@ const styles = StyleSheet.create({
   findIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center' },
   meet: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   blockHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.sm },
-});
+}));

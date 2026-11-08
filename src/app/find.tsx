@@ -13,6 +13,7 @@ import { useHere, useWatchLocation } from '@/hooks/useHere';
 import { useNow } from '@/hooks/useNow';
 import { ME_ID, useTurfy } from '@/store/useTurfy';
 import { color, space } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
 
 const RADII = [3, 6, 12];
 const AS: { value: Position | 'any'; label: string }[] = [
@@ -240,7 +241,7 @@ export default function Find() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   prefRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
   prefLabel: { width: 56 },
   center: { alignItems: 'center', gap: space.sm, paddingVertical: space.xl },
@@ -248,4 +249,4 @@ const styles = StyleSheet.create({
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
   reason: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   stats: { flexDirection: 'row', borderTopWidth: 1, borderColor: color.line, paddingTop: space.md },
-});
+}));

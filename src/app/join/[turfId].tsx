@@ -9,6 +9,7 @@ import { DAY, shortDate } from '@/data/business';
 import type { PayMethod } from '@/data/types';
 import { useTurfy } from '@/store/useTurfy';
 import { color, radius, space } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
 
 const validPhone = (raw: string) => /^(?:\+?880|0)?1[3-9]\d{8}$/.test(raw.replace(/[\s-]/g, ''));
 
@@ -109,7 +110,7 @@ export default function Join() {
             </View>
           </View>
         </View>
-        <Button label={atDesk ? 'Back to members' : 'Done'} onPress={atDesk ? goBack : () => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        <Button label={atDesk ? 'Back to members' : 'Done'} onPress={goBack} />
       </ScrollView>
     );
   }
@@ -224,7 +225,7 @@ export default function Join() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   page: { paddingHorizontal: space.lg, gap: space.xl, width: '100%', maxWidth: 520, alignSelf: 'center' },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -space.sm, minHeight: 44 },
   plan: {
@@ -241,4 +242,4 @@ const styles = StyleSheet.create({
   barInner: { flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingHorizontal: space.lg, width: '100%', maxWidth: 520, alignSelf: 'center' },
   tick: { width: 56, height: 56, borderRadius: 28, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center' },
   pass: { backgroundColor: color.board, borderRadius: radius.card + 4, padding: space.xl, gap: space.lg },
-});
+}));

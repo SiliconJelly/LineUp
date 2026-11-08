@@ -1,0 +1,166 @@
+import type { RealtimeChannel } from '@supabase/supabase-js';
+
+import { db, problem, rpc } from '@/backend/client';
+import { myUid, toLocal, toRemote } from '@/backend/ids';
+import * as map from '@/backend/map';
+import { phoneId, pushGame, refreshSoon, serverId } from '@/backend/sync';
+import { nightKey } from '@/data/game';
+import { ME_ID } from '@/data/seed';
+import { currentUserId, useTurfy } from '@/store/useTurfy';
+
+import type { Listener, RealtimeClient, RealtimeEvent } from './client';
+
+const gameCols =
+  'id, booking_id, fixture_id, turf_id, run_by, referee_id, format, mode, side_a, side_b, teams, status, period, banked_ms, running_since, best_id, result, started_at, ended_at, submitted_at, confirmed_at';
+
+/**
+ * Live updates from Supabase. Database changes (filtered by row level
+ * security, so you only hear about what you can see) become the same events
+ * the demo sends, and what the app publishes is written to the database.
+ */
+export class SupabaseRealtime implements RealtimeClient {
+  private listeners = new Set<Listener>();
+  private channel: RealtimeChannel | null = null;
+  private poll: ReturnType<typeof setInterval> | null = null;
+  private fetching = new Map<string, ReturnType<typeof setTimeout>>();
+
+  connect() {
+    if (this.channel || !myUid()) return;
+    const sb = db();
+    this.channel = sb
+      .channel('turfy-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'games' }, (p) => this.game((p.new as { id?: string })?.id))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'game_confirmations' }, (p) => this.game((p.new as { game_id?: string })?.game_id))
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p) => this.message(p.new as map.MessageRow))
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'lobbies' }, (p) => this.lobby(p.new as map.LobbyRow))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'lobby_players' }, (p) => this.lobbyPlayer(p.new as map.LobbyPlayerRow))
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'connections' }, (p) => this.connection(p.new as { requester_id: string; addressee_id: string; status: string }))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => refreshSoon())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'booking_players' }, () => refreshSoon())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'lobbies' }, (p) => (p.eventType === 'UPDATE' ? refreshSoon() : undefined))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'fixtures' }, () => refreshSoon())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payments' }, () => refreshSoon())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'team_requests' }, () => refreshSoon())
+      // Stock on the shelf, orders at the desk, and an owner's verification coming back.
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'turf_items' }, () => refreshSoon())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'shop_orders' }, () => refreshSoon())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'owner_kyc' }, () => refreshSoon())
+      .subscribe();
+    // Other people's bookings are private, so free and taken slots come from a public summary.
+    this.poll = setInterval(() => void this.slots(), 60_000);
+  }
+
+  disconnect() {
+    if (this.channel) void db().removeChannel(this.channel);
+    this.channel = null;
+    if (this.poll) clearInterval(this.poll);
+    this.poll = null;
+  }
+
+  subscribe(listener: Listener) {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private emit(e: RealtimeEvent) {
+    for (const l of this.listeners) l(e);
+  }
+
+  publish(e: RealtimeEvent) {
+    const fail = (err: unknown) => useTurfy.getState().showToast(problem(err));
+    switch (e.kind) {
+      case 'game.update':
+        void pushGame(e.game);
+        break;
+      case 'chat.message':
+        void db()
+          .from('messages')
+          .insert({ chat_id: serverId(e.chatId), from_id: myUid(), body: e.text })
+          .then(({ error }) => error && fail(error));
+        break;
+      case 'lobby.invite':
+        rpc('invite_to_lobby', { l: serverId(e.lobbyId), p: toRemote(e.playerId) }).catch(fail);
+        break;
+      case 'booking.checkin': {
+        const here = useTurfy.getState().here;
+        if (e.playerId !== ME_ID) rpc('mark_arrived', { b: serverId(e.bookingId), p: toRemote(e.playerId) }).catch(fail);
+        else if (here) rpc('check_in', { b: serverId(e.bookingId), lat: here.coords.lat, lng: here.coords.lng }).catch(fail);
+        break;
+      }
+      default:
+        // Cup ticks and seeded match events only exist in the demo.
+        break;
+    }
+  }
+
+  /** One game changed: fetch it with its timeline. Bursts of events become one fetch. */
+  private game(id: string | undefined) {
+    if (!id) return;
+    clearTimeout(this.fetching.get(id));
+    this.fetching.set(
+      id,
+      setTimeout(async () => {
+        this.fetching.delete(id);
+        const sb = db();
+        const [g, ev] = await Promise.all([
+          sb.from('games').select(gameCols).eq('id', id).maybeSingle(),
+          sb.from('game_events').select('id, game_id, type, side, player_id, assist_id, victim_id, in_id, detail, period, clock_ms').eq('game_id', id),
+        ]);
+        if (!g.data) return;
+        const s = useTurfy.getState();
+        const uid = myUid();
+        const row = g.data as map.GameRow;
+        const game = map.game(row, (ev.data ?? []) as map.EventRow[], (runBy, refId) => (runBy === uid ? currentUserId(s) : (refId ?? toLocal(runBy) ?? '')));
+        const was = s.games[id]?.result;
+        s.receiveGame({ ...game, bookingId: game.bookingId && phoneId(game.bookingId) });
+        if (row.result === 'confirmed' && was === 'submitted') this.emit({ kind: 'game.confirmed', gameId: id });
+      }, 250),
+    );
+  }
+
+  private message(m: map.MessageRow) {
+    if (!m || m.from_id === myUid()) return;
+    const chatId = phoneId(m.chat_id);
+    if (!useTurfy.getState().chats[chatId]) {
+      refreshSoon(0);
+      return;
+    }
+    this.emit({ kind: 'chat.message', chatId, fromId: toLocal(m.from_id) ?? '', text: m.body });
+  }
+
+  private lobby(l: map.LobbyRow) {
+    if (!l || l.host_id === myUid() || l.night !== nightKey()) return;
+    this.emit({ kind: 'lobby.opened', lobby: map.lobby(l, [{ lobby_id: l.id, profile_id: l.host_id, invited: false, joined_at: new Date().toISOString() }]) });
+  }
+
+  private lobbyPlayer(p: map.LobbyPlayerRow) {
+    if (!p) return;
+    const lobbyId = phoneId(p.lobby_id);
+    if (p.joined_at && p.profile_id !== myUid()) this.emit({ kind: 'lobby.joined', lobbyId, playerId: toLocal(p.profile_id)! });
+    else if (p.invited && p.profile_id === myUid()) refreshSoon(0);
+  }
+
+  private connection(c: { requester_id: string; addressee_id: string; status: string }) {
+    if (c?.status === 'accepted' && c.requester_id === myUid()) this.emit({ kind: 'connection.accepted', playerId: toLocal(c.addressee_id)! });
+    else refreshSoon();
+  }
+
+  private async slots() {
+    try {
+      const rows = await rpc<map.SlotRow[]>('turf_nights', { n: nightKey() });
+      const s = useTurfy.getState();
+      const turfs = { ...s.turfs };
+      for (const t of Object.values(turfs)) {
+        const mine = t.slots.filter((x) => x.status === 'mine').map((x) => x.hour);
+        const row = { id: t.id, name: t.name, area: t.area, address: t.address, rooftop: t.rooftop, formats: t.formats, price_per_hour: t.pricePerHour, rating: t.rating, amenities: t.amenities, slot_hours: t.slots.map((x) => x.hour), lat: t.coords.lat, lng: t.coords.lng };
+        turfs[t.id] = map.turf(row, rows, new Set(mine));
+      }
+      useTurfy.setState({ turfs });
+    } catch {
+      // Next minute.
+    }
+  }
+}
+

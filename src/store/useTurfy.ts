@@ -4,9 +4,10 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { DAY } from '@/data/business';
 import type { LatLng } from '@/data/dhaka';
-import { clockMs, periods } from '@/data/game';
+import { clockMs, matchFromGame, nightKey, periods } from '@/data/game';
 import { formatSize, spotsLeft } from '@/data/nearby';
 import * as seed from '@/data/seed';
+import type { ThemePref } from '@/theme/scheme';
 import type {
   Booking,
   Chat,
@@ -14,6 +15,7 @@ import type {
   Format,
   Game,
   GameEvent,
+  Kyc,
   GameMode,
   Lobby,
   Match,
@@ -24,8 +26,11 @@ import type {
   Plan,
   Player,
   Position,
-  Role,
+  Referee,
   Session,
+  ShopItem,
+  ShopLine,
+  ShopOrder,
   Side,
   Team,
   Tournament,
@@ -36,12 +41,17 @@ import type {
 
 export const ME_ID = seed.ME_ID;
 
+/** A turf an owner lists at sign-up. */
+export type NewTurf = Pick<Turf, 'name' | 'area' | 'address' | 'pricePerHour' | 'formats' | 'rooftop' | 'coords'>;
+/** What an owner hands in for verification. */
+export type KycInput = Omit<Kyc, 'status' | 'submittedAt' | 'turfId'>;
+
 export interface Toast {
   id: number;
   text: string;
 }
 
-interface State {
+export interface State {
   players: Record<string, Player>;
   teams: Record<string, Team>;
   turfs: Record<string, Turf>;
@@ -68,6 +78,22 @@ interface State {
   here: { coords: LatLng; accuracy?: number } | null;
   /** Turfy wallet history. The balance is the sum. */
   walletTxns: WalletTxn[];
+  /** Appearance: follow the phone, or always dark or light. */
+  themePref: ThemePref;
+  /** Moving light and floating objects. The phone's reduced-motion setting turns them off too. */
+  motionPref: 'on' | 'off';
+  /** When this phone agreed to the terms and privacy policy. */
+  agreedAt: number | null;
+  /** Owner verification, by turf. */
+  kyc: Record<string, Kyc>;
+  /** Rentals and drinks at each turf, with stock. */
+  shopItems: Record<string, ShopItem>;
+  /** Rentals and drinks bought with points. */
+  orders: Record<string, ShopOrder>;
+  /** Referees on turf staff. */
+  referees: Record<string, Referee>;
+  /** People you blocked: no messages, invites or suggestions from them. */
+  blocked: string[];
   toast: Toast | null;
 
   // actions
@@ -105,11 +131,56 @@ interface State {
   updateProfile: (p: Partial<Pick<Player, 'kit' | 'number' | 'area' | 'position' | 'availability'>>) => void;
   /** Removes everything this phone saved about you and signs out. */
   deleteAccount: () => void;
+  setThemePref: (pref: ThemePref) => void;
+  setMotionPref: (pref: 'on' | 'off') => void;
+  /** Ticks or unticks the terms and privacy box at sign-up. */
+  agreeTerms: (on?: boolean) => void;
+  blockPlayer: (playerId: string) => void;
+  /** Sends a report to Turfy's review queue. */
+  reportContent: (r: { kind: 'profile' | 'message' | 'team' | 'game'; refId: string; reason: string }) => void;
+
+  // referees and the turf's own settings
+  assignReferee: (bookingId: string, refereeId: string | null) => void;
+  assignFixtureReferee: (matchId: string, refereeId: string | null) => void;
+  addReferee: (r: { name: string; phone: string; fee: number }, turfId: string) => string;
+  /** Takes a referee off this turf. Their other turfs keep them. */
+  removeReferee: (refereeId: string, turfId: string) => void;
+  /** Sends the owner's ID, licence and payout details for review. */
+  submitKyc: (k: Omit<Kyc, 'status' | 'submittedAt'>) => void;
+
+  // at the turf
+  /** Pays for rentals and drinks with points. Returns the order id, or a reason it couldn't. */
+  buyAtTurf: (turfId: string, lines: ShopLine[]) => { id: string } | { error: string };
+  /** The machine dropped the drinks, or the desk handed the rentals over or got them back. */
+  markOrder: (orderId: string, status: ShopOrder['status']) => void;
+  setItemStock: (itemId: string, stock: number) => void;
+  setTurfPrice: (turfId: string, price: number) => void;
+  setPlanPrice: (planId: string, price: number) => void;
+  /** A cup fixture, run by its referee. Sides come from the two squads. */
+  startFixture: (matchId: string, mode: GameMode) => string;
+  /** The referee hands in the result. It counts once both captains confirm. */
+  submitResult: (gameId: string) => void;
+  confirmResult: (gameId: string) => void;
+  /** A captain signs off the referee's result for their side, or disputes it. */
+  signOffResult: (gameId: string, verdict: 'confirm' | 'dispute') => void;
+  /** A game someone else is running, as the server has it now. */
+  receiveGame: (game: Game) => void;
 
   // accounts
   signIn: (phone: string) => void;
   finishOnboarding: (
-    choice: { role: 'player'; name: string; profile: NonNullable<Session['profile']> } | { role: 'owner'; name: string; turfId: string },
+    choice:
+      | { role: 'player'; name: string; profile: NonNullable<Session['profile']> }
+      | {
+          role: 'owner';
+          name: string;
+          turfId?: string;
+          newTurf?: NewTurf;
+          kyc?: KycInput;
+          /** The full ID number goes to the server for review and is never kept on the phone. */
+          nid?: string;
+        }
+      | { role: 'referee'; name: string; refereeId: string },
   ) => void;
   signOut: () => void;
 
@@ -123,7 +194,7 @@ interface State {
   addWalkIn: (bookingId: string, playerId: string) => void;
   startGame: (bookingId: string, setup: { format: Format; mode: GameMode; sides: Record<Side, string[]> }) => string;
   toggleClock: (gameId: string) => void;
-  logEvent: (gameId: string, event: Pick<GameEvent, 'type' | 'side' | 'playerId' | 'assistId'>) => void;
+  logEvent: (gameId: string, event: EventInput) => void;
   undoEvent: (gameId: string) => void;
   endPeriod: (gameId: string) => void;
   startNextPeriod: (gameId: string) => void;
@@ -141,7 +212,6 @@ let paySeq = 0;
 
 /** The id games and check-ins are recorded under. */
 export const currentUserId = (s: Pick<State, 'session'>) => s.session?.userId ?? ME_ID;
-export const roleOf = (s: Pick<State, 'session'>): Role | null => s.session?.role ?? null;
 export const walletBalance = (s: Pick<State, 'walletTxns'>) => s.walletTxns.reduce((n, t) => n + t.amount, 0);
 
 /** Apply what a player told us at sign-up to their profile. */
@@ -153,19 +223,55 @@ const withProfile = (players: Record<string, Player>, session: Session | null) =
 
 export const bookingId = (turfId: string, hour: number) => `b-${turfId}-${hour}`;
 
-/** Changes one game, leaving the rest of the store alone. */
+type EventInput = Pick<GameEvent, 'type' | 'side' | 'playerId' | 'assistId' | 'detail' | 'victimId' | 'inId'>;
+
+/** Changes one game, leaving the rest of the store alone. A cup fixture's score follows its game. */
 const patchGame = (s: State, id: string, fn: (g: Game) => Partial<Game> | null) => {
   const g = s.games[id];
   const next = g ? fn(g) : null;
-  return next ? { games: { ...s.games, [id]: { ...g, ...next } } } : s;
+  if (!next) return s;
+  const game = { ...g, ...next };
+  const m = game.matchId ? s.matches[game.matchId] : undefined;
+  return { games: { ...s.games, [id]: game }, ...(m ? { matches: { ...s.matches, [m.id]: matchFromGame(m, game) } } : null) };
 };
 
-const newEvent = (g: Game, e: Pick<GameEvent, 'type' | 'side' | 'playerId' | 'assistId'>, now = Date.now()): GameEvent => ({
+/** Demo data the app starts from. Only records that differ from it are saved on the phone. */
+const SEED = {
+  bookings: byId([...seed.bookings, ...seed.pastBookings]),
+  members: byId(seed.members),
+  payments: byId(seed.payments),
+};
+const SEED_TURFS = new Set(seed.turfs.map((t) => t.id));
+const changed = <T,>(now: Record<string, T>, base: Record<string, T>) => Object.fromEntries(Object.entries(now).filter(([id, v]) => base[id] !== v));
+
+/** Made on the referee's phone, so it has to be unique across every phone, not just this one. */
+const gameIdAt = (now: number) => `g${now}${Math.random().toString(36).slice(2, 7)}`;
+
+const newEvent = (g: Game, e: EventInput, now = Date.now()): GameEvent => ({
   ...e,
   id: `ge${now}-${evSeq++}`,
   period: g.period,
   clockMs: clockMs(g, now),
 });
+
+const newTurfRecord = (id: string, t: NewTurf): Turf => ({
+  ...t,
+  id,
+  rating: 0,
+  amenities: ['Floodlights'],
+  slots: [18, 19, 20, 21, 22, 23].map((hour) => ({ hour, status: 'open' as const })),
+});
+
+/** Demo: nobody reviews verification, so it's approved a few seconds after it's sent. */
+function approveLater(turfId: string) {
+  setTimeout(() => {
+    const st = useTurfy.getState();
+    const cur = st.kyc[turfId];
+    if (cur?.status !== 'submitted') return;
+    useTurfy.setState({ kyc: { ...st.kyc, [turfId]: { ...cur, status: 'verified', reviewedAt: Date.now() } } });
+    st.showToast('Your turf is verified. Players can book it now');
+  }, 9000);
+}
 
 export const useTurfy = create<State>()(
   persist(
@@ -181,14 +287,22 @@ export const useTurfy = create<State>()(
   connections: { 'p-tasnia': 'connected' },
   registeredTournaments: [],
   session: null,
-  bookings: byId(seed.bookings),
+  bookings: SEED.bookings,
   plans: byId(seed.plans),
-  members: byId(seed.members),
-  payments: byId(seed.payments),
+  members: SEED.members,
+  payments: SEED.payments,
   games: {},
+  referees: byId(seed.referees),
   teamRequests: [],
   here: null,
   walletTxns: seed.walletTxns,
+  blocked: [],
+  themePref: 'system',
+  motionPref: 'on',
+  agreedAt: null,
+  kyc: {},
+  shopItems: byId(seed.shopItems),
+  orders: {},
   toast: null,
 
   bookSlot: (turfId, hour) =>
@@ -204,6 +318,9 @@ export const useTurfy = create<State>()(
           [id]: {
             id,
             turfId,
+            date: nightKey(),
+            price: turf.pricePerHour,
+            teamId: me.teamIds[0],
             hour,
             bookedById: ME_ID,
             label: me.name,
@@ -360,6 +477,8 @@ export const useTurfy = create<State>()(
       const booking: Booking = {
         id,
         turfId: l.turfId,
+        date: nightKey(),
+        price: turf.pricePerHour,
         hour: l.hour,
         bookedById: ME_ID,
         label: `${s.players[ME_ID].name}’s open game`,
@@ -402,6 +521,9 @@ export const useTurfy = create<State>()(
           [id]: {
             id,
             turfId,
+            date: nightKey(),
+            price: t.pricePerHour,
+            teamId: team.id,
             hour,
             bookedById: team.captainId,
             label: team.name,
@@ -447,11 +569,24 @@ export const useTurfy = create<State>()(
       return { session, players: { ...s.players, [ME_ID]: { ...s.players[ME_ID], ...p } } };
     }),
 
+  setThemePref: (themePref) => set({ themePref }),
+  setMotionPref: (motionPref) => set({ motionPref }),
+  agreeTerms: (on = true) => set({ agreedAt: on ? Date.now() : null }),
+
+  blockPlayer: (playerId) =>
+    set((s) => {
+      const { [playerId]: _gone, ...connections } = s.connections;
+      return { blocked: [...new Set([...s.blocked, playerId])], connections, seen: [...new Set([...s.seen, playerId])] };
+    }),
+
+  // Demo: nowhere to send it. With a backend it goes to the reports table.
+  reportContent: () => {},
+
   deleteAccount: () =>
     set({
       session: null,
       players: byId(seed.players),
-      bookings: byId(seed.bookings),
+      bookings: SEED.bookings,
       games: {},
       lobbies: seed.lobbies,
       chats: byId(seed.chats),
@@ -460,9 +595,15 @@ export const useTurfy = create<State>()(
       teamRequests: [],
       registeredTournaments: [],
       walletTxns: [],
-      members: byId(seed.members),
-      payments: byId(seed.payments),
+      blocked: [],
+      members: SEED.members,
+      payments: SEED.payments,
+      referees: byId(seed.referees),
       here: null,
+      agreedAt: null,
+      kyc: {},
+      orders: {},
+      shopItems: byId(seed.shopItems),
     }),
 
   signIn: (phone) => set({ session: { userId: '', role: 'player', phone, name: '' } }),
@@ -471,7 +612,21 @@ export const useTurfy = create<State>()(
     set((s) => {
       const phone = s.session?.phone ?? '';
       if (choice.role === 'owner') {
-        return { session: { userId: `owner-${choice.turfId}`, role: 'owner', phone, name: choice.name, turfId: choice.turfId } };
+        let turfId = choice.turfId ?? '';
+        let turfs = s.turfs;
+        if (!turfId && choice.newTurf) {
+          turfId = `t-${Date.now().toString(36)}`;
+          turfs = { ...s.turfs, [turfId]: newTurfRecord(turfId, choice.newTurf) };
+        }
+        const kyc = choice.kyc ? { ...s.kyc, [turfId]: { ...choice.kyc, turfId, status: 'submitted' as const, submittedAt: Date.now() } } : s.kyc;
+        if (choice.kyc) approveLater(turfId);
+        return { session: { userId: `owner-${turfId}`, role: 'owner', phone, name: choice.name, turfId }, turfs, kyc };
+      }
+      if (choice.role === 'referee') {
+        // The turf already added this number; signing in with it is the whole sign-up.
+        const ref = s.referees[choice.refereeId];
+        if (!ref) return s;
+        return { session: { userId: ref.id, role: 'referee', phone, name: choice.name }, referees: { ...s.referees, [ref.id]: { ...ref, name: choice.name, linked: true } } };
       }
       const session: Session = { userId: ME_ID, role: 'player', phone, name: choice.name, profile: choice.profile };
       return { session, players: withProfile(s.players, session) };
@@ -511,9 +666,9 @@ export const useTurfy = create<State>()(
         id: `pay-${now}-${paySeq++}`,
         turfId: b.turfId,
         payer: b.label,
-        amount: s.turfs[b.turfId].pricePerHour,
+        amount: b.price,
         method,
-        purpose: `Booking, ${b.hour % 12 || 12}${b.hour < 12 ? 'am' : 'pm'} tonight`,
+        purpose: `Booking, ${b.hour % 12 || 12}${b.hour < 12 ? 'am' : 'pm'} ${b.date === nightKey() ? 'tonight' : b.date}`,
         at: now,
       };
       return { bookings: { ...s.bookings, [bookingId]: { ...b, paid: true } }, payments: { ...s.payments, [pay.id]: pay } };
@@ -537,7 +692,7 @@ export const useTurfy = create<State>()(
   startGame: (bookingId, { format, mode, sides }) => {
     const b = get().bookings[bookingId];
     const now = Date.now();
-    const id = `g${now}`;
+    const id = gameIdAt(now);
     const game: Game = {
       id,
       bookingId,
@@ -571,13 +726,29 @@ export const useTurfy = create<State>()(
     ),
 
   logEvent: (gameId, e) =>
-    set((s) => patchGame(s, gameId, (g) => (g.status === 'live' ? { events: [...g.events, newEvent(g, e)] } : null))),
+    set((s) =>
+      patchGame(s, gameId, (g) => {
+        if (g.status !== 'live') return null;
+        const now = Date.now();
+        const events = [...g.events, newEvent(g, e, now)];
+        // A second yellow is a red.
+        if (e.type === 'yellow' && e.playerId && g.events.some((x) => x.type === 'yellow' && x.playerId === e.playerId)) {
+          events.push(newEvent(g, { type: 'red', side: e.side, playerId: e.playerId, detail: 'second_yellow' }, now + 1));
+        }
+        // Whoever comes on joins that side's list, so their minutes count as a game played.
+        const sides = e.type === 'sub' && e.side && e.inId && !g.sides[e.side].includes(e.inId) ? { ...g.sides, [e.side]: [...g.sides[e.side], e.inId] } : g.sides;
+        return { events, sides };
+      }),
+    ),
 
   undoEvent: (gameId) =>
     set((s) =>
       patchGame(s, gameId, (g) => {
-        const i = g.events.findLastIndex((e) => e.type === 'goal' || e.type === 'save' || e.type === 'yellow' || e.type === 'red');
-        return i < 0 ? null : { events: g.events.filter((_, j) => j !== i) };
+        const i = g.events.findLastIndex((e) => !['kickoff', 'halftime', 'fulltime'].includes(e.type));
+        if (i < 0) return null;
+        // A red from a second yellow goes with the yellow that caused it.
+        const pair = g.events[i].detail === 'second_yellow' && g.events[i - 1]?.type === 'yellow' ? i - 1 : -1;
+        return { events: g.events.filter((_, j) => j !== i && j !== pair) };
       }),
     ),
 
@@ -605,25 +776,155 @@ export const useTurfy = create<State>()(
       patchGame(s, gameId, (g) => {
         if (g.status === 'finished') return null;
         const now = Date.now();
-        return { status: 'finished', bankedMs: clockMs(g, now), runningSince: null, endedAt: now, events: [...g.events, newEvent(g, { type: 'fulltime' }, now)] };
+        return { status: 'finished', result: 'pending', bankedMs: clockMs(g, now), runningSince: null, endedAt: now, events: [...g.events, newEvent(g, { type: 'fulltime' }, now)] };
       }),
     ),
 
   pickBest: (gameId, playerId) => set((s) => patchGame(s, gameId, () => ({ bestId: playerId }))),
+
+  submitResult: (gameId) => set((s) => patchGame(s, gameId, (g) => (g.status === 'finished' && g.result === 'pending' ? { result: 'submitted', submittedAt: Date.now() } : null))),
+
+  confirmResult: (gameId) => set((s) => patchGame(s, gameId, (g) => (g.result === 'submitted' ? { result: 'confirmed', confirmedAt: Date.now() } : null))),
+
+  // Demo: your sign-off is the one that was missing. With a backend, the server counts both sides.
+  signOffResult: (gameId, verdict) =>
+    verdict === 'confirm' ? get().confirmResult(gameId) : set((s) => patchGame(s, gameId, (g) => (g.result === 'submitted' ? { result: 'disputed' } : null))),
+
+  receiveGame: (game) =>
+    set((s) => {
+      const have = s.games[game.id];
+      // Never overwrite the console you're running; only the sign-off comes back from the server.
+      const next = have && have.refereeId === currentUserId(s) ? { ...have, result: game.result, confirmedAt: game.confirmedAt, submittedAt: game.submittedAt ?? have.submittedAt } : game;
+      const m = next.matchId ? s.matches[next.matchId] : undefined;
+      const b = next.bookingId ? s.bookings[next.bookingId] : undefined;
+      return {
+        games: { ...s.games, [game.id]: next },
+        ...(m ? { matches: { ...s.matches, [m.id]: matchFromGame(m, next) } } : null),
+        ...(b && !b.gameIds.includes(game.id) ? { bookings: { ...s.bookings, [b.id]: { ...b, gameIds: [...b.gameIds, game.id] } } } : null),
+      };
+    }),
+
+  startFixture: (matchId, mode) => {
+    const s = get();
+    const m = s.matches[matchId];
+    const home = s.teams[m.homeId];
+    const away = s.teams[m.awayId];
+    const now = Date.now();
+    const id = gameIdAt(now);
+    const game: Game = {
+      id,
+      bookingId: '',
+      matchId,
+      turfId: m.turfId,
+      format: s.tournaments[m.tournamentId ?? '']?.format ?? '5-a-side',
+      mode,
+      sides: { A: [...home.memberIds], B: [...away.memberIds] },
+      teams: { A: { name: home.name, short: home.short, kit: home.kit }, B: { name: away.name, short: away.short, kit: away.kit } },
+      refereeId: currentUserId(s),
+      status: 'live',
+      period: 1,
+      bankedMs: 0,
+      runningSince: now,
+      events: [],
+      startedAt: now,
+    };
+    game.events.push(newEvent(game, { type: 'kickoff' }, now));
+    set((st) => ({ games: { ...st.games, [id]: game }, matches: { ...st.matches, [matchId]: matchFromGame(m, game, now) } }));
+    return id;
+  },
+
+  assignReferee: (bookingId, refereeId) =>
+    set((s) => (s.bookings[bookingId] ? { bookings: { ...s.bookings, [bookingId]: { ...s.bookings[bookingId], refereeId: refereeId ?? undefined } } } : s)),
+
+  assignFixtureReferee: (matchId, refereeId) =>
+    set((s) => (s.matches[matchId] ? { matches: { ...s.matches, [matchId]: { ...s.matches[matchId], refereeId: refereeId ?? undefined } } } : s)),
+
+  addReferee: ({ name, phone, fee }, turfId) => {
+    const same = Object.values(get().referees).find((r) => r.phone.replace(/\D/g, '').slice(-10) === phone.replace(/\D/g, '').slice(-10));
+    if (same) {
+      set((s) => ({ referees: { ...s.referees, [same.id]: { ...same, turfIds: [...new Set([...same.turfIds, turfId])] } } }));
+      return same.id;
+    }
+    const id = `ref-${Date.now()}`;
+    set((s) => ({ referees: { ...s.referees, [id]: { id, name, phone, fee, turfIds: [turfId], rating: 0, ratings: 0, linked: false } } }));
+    return id;
+  },
+
+  removeReferee: (refereeId, turfId) =>
+    set((s) => {
+      const r = s.referees[refereeId];
+      if (!r) return s;
+      const bookings = Object.fromEntries(
+        Object.entries(s.bookings).map(([id, b]) => [id, b.turfId === turfId && b.refereeId === refereeId && !b.gameIds.length ? { ...b, refereeId: undefined } : b]),
+      );
+      return { referees: { ...s.referees, [refereeId]: { ...r, turfIds: r.turfIds.filter((t) => t !== turfId) } }, bookings };
+    }),
+
+  submitKyc: (k) => {
+    set((s) => ({ kyc: { ...s.kyc, [k.turfId]: { ...k, status: 'submitted', submittedAt: Date.now() } } }));
+    approveLater(k.turfId);
+  },
+
+  buyAtTurf: (turfId, lines) => {
+    const s = get();
+    const items = lines.map((l) => ({ l, item: s.shopItems[l.itemId] }));
+    for (const { l, item } of items) {
+      if (!item || item.turfId !== turfId) return { error: 'That isn’t sold here.' };
+      if (item.stock < l.qty) return { error: item.stock ? `Only ${item.stock} ${item.name.toLowerCase()} left.` : `${item.name} just ran out.` };
+    }
+    const total = items.reduce((n, { l, item }) => n + item.price * l.qty, 0);
+    if (walletBalance(s) < total) return { error: `You need ${total - walletBalance(s)} more points.` };
+    const now = Date.now();
+    const id = `o${now}`;
+    const code = String(1000 + Math.floor(Math.random() * 9000));
+    const shopItems = { ...s.shopItems };
+    for (const { l, item } of items) shopItems[item.id] = { ...item, stock: item.stock - l.qty };
+    const title = `${s.turfs[turfId]?.name ?? 'Turf'}: ${items.map(({ l, item }) => `${l.qty > 1 ? `${l.qty} × ` : ''}${item.name}`).join(', ')}`;
+    set({
+      shopItems,
+      orders: { ...s.orders, [id]: { id, turfId, playerId: ME_ID, lines, total, status: 'paid', code, at: now } },
+      walletTxns: [{ id: `w${now}-${paySeq++}`, amount: -total, title, kind: 'shop', method: 'Wallet', at: now }, ...s.walletTxns],
+    });
+    return { id };
+  },
+
+  markOrder: (orderId, status) =>
+    set((s) => {
+      const o = s.orders[orderId];
+      if (!o) return s;
+      // Rentals coming back go back on the shelf.
+      const shopItems = { ...s.shopItems };
+      if (status === 'returned')
+        for (const l of o.lines) {
+          const it = shopItems[l.itemId];
+          if (it?.kind === 'rental') shopItems[l.itemId] = { ...it, stock: it.stock + l.qty };
+        }
+      return { orders: { ...s.orders, [orderId]: { ...o, status } }, shopItems };
+    }),
+
+  setItemStock: (itemId, stock) => set((s) => (s.shopItems[itemId] ? { shopItems: { ...s.shopItems, [itemId]: { ...s.shopItems[itemId], stock: Math.max(0, stock) } } } : s)),
+
+  setTurfPrice: (turfId, price) => set((s) => ({ turfs: { ...s.turfs, [turfId]: { ...s.turfs[turfId], pricePerHour: price } } })),
+
+  setPlanPrice: (planId, price) => set((s) => ({ plans: { ...s.plans, [planId]: { ...s.plans[planId], price } } })),
     }),
     {
       name: 'turfy',
-      version: 5,
+      version: 6,
       // Data saved by the first prototype doesn't fit the new model; start fresh.
       migrate: () => ({}),
       storage: createJSONStorage(() => AsyncStorage),
       // Only what people create on the device. Everything else is demo seed data.
       partialize: (s) => ({
         session: s.session,
-        bookings: s.bookings,
+        bookings: changed(s.bookings, SEED.bookings),
         games: s.games,
-        members: s.members,
-        payments: s.payments,
+        members: changed(s.members, SEED.members),
+        payments: changed(s.payments, SEED.payments),
+        referees: s.referees,
+        plans: s.plans,
+        matches: Object.fromEntries(Object.entries(s.matches).filter(([, m]) => m.gameId || m.refereeId)),
+        turfPrices: Object.fromEntries(Object.values(s.turfs).map((t) => [t.id, t.pricePerHour])),
         lobbies: s.lobbies,
         teamRequests: s.teamRequests,
         chats: s.chats,
@@ -631,6 +932,14 @@ export const useTurfy = create<State>()(
         seen: s.seen,
         walletTxns: s.walletTxns,
         registeredTournaments: s.registeredTournaments,
+        themePref: s.themePref,
+        motionPref: s.motionPref,
+        agreedAt: s.agreedAt,
+        kyc: s.kyc,
+        orders: s.orders,
+        stock: Object.fromEntries(Object.values(s.shopItems).map((i) => [i.id, i.stock])),
+        newTurfs: Object.values(s.turfs).filter((t) => !SEED_TURFS.has(t.id)),
+        blocked: s.blocked,
       }),
       merge: (saved, current) => {
         const {
@@ -646,18 +955,54 @@ export const useTurfy = create<State>()(
           seen = [],
           walletTxns,
           registeredTournaments = [],
+          themePref = 'system',
+          motionPref = 'on',
+          agreedAt = null,
+          kyc = {},
+          orders = {},
+          stock = {},
+          newTurfs = [],
+          blocked = [],
+          referees = {},
+          plans = {},
+          matches = {},
+          turfPrices = {},
         } = (saved ?? {}) as Partial<
           Pick<
             State,
-            'session' | 'bookings' | 'games' | 'members' | 'payments' | 'lobbies' | 'teamRequests' | 'chats' | 'connections' | 'seen' | 'walletTxns' | 'registeredTournaments'
-          >
+            | 'session'
+            | 'bookings'
+            | 'games'
+            | 'members'
+            | 'payments'
+            | 'lobbies'
+            | 'teamRequests'
+            | 'chats'
+            | 'connections'
+            | 'seen'
+            | 'walletTxns'
+            | 'registeredTournaments'
+            | 'themePref'
+            | 'motionPref'
+            | 'agreedAt'
+            | 'kyc'
+            | 'orders'
+            | 'blocked'
+            | 'referees'
+            | 'plans'
+            | 'matches'
+          > & { turfPrices: Record<string, number>; stock: Record<string, number>; newTurfs: Turf[] }
         >;
         // Other people's bookings from the live feed are refreshed on launch; keep yours and the turf's edits.
         const kept = Object.fromEntries(Object.entries(bookings).filter(([id, b]) => current.bookings[id] || b.bookedById === ME_ID));
         const all = { ...current.bookings, ...kept };
-        const turfs = { ...current.turfs };
+        const turfs = { ...current.turfs, ...Object.fromEntries(newTurfs.map((t) => [t.id, t])) };
+        const shopItems = { ...current.shopItems };
+        for (const [id, n] of Object.entries(stock)) if (shopItems[id]) shopItems[id] = { ...shopItems[id], stock: n };
+        for (const [id, price] of Object.entries(turfPrices)) if (turfs[id]) turfs[id] = { ...turfs[id], pricePerHour: price };
+        const tonight = nightKey();
         for (const b of Object.values(all)) {
-          if (b.bookedById !== ME_ID) continue;
+          if (b.bookedById !== ME_ID || b.date !== tonight) continue;
           const t = turfs[b.turfId];
           if (t) turfs[b.turfId] = { ...t, slots: t.slots.map((sl) => (sl.hour === b.hour ? { ...sl, status: 'mine' } : sl)) };
         }
@@ -676,6 +1021,16 @@ export const useTurfy = create<State>()(
           seen,
           walletTxns: walletTxns ?? current.walletTxns,
           registeredTournaments,
+          themePref,
+          motionPref,
+          agreedAt,
+          kyc,
+          orders,
+          shopItems,
+          blocked,
+          referees: { ...current.referees, ...referees },
+          plans: { ...current.plans, ...plans },
+          matches: { ...current.matches, ...matches },
           turfs,
         };
       },

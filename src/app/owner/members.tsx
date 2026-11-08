@@ -7,6 +7,7 @@ import { daysLabel, memberStatus, statusCopy, type MemberStatus } from '@/data/b
 import { useNow } from '@/hooks/useNow';
 import { useOwner } from '@/hooks/useOwner';
 import { color, font, radius, size, space } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
 
 type Filter = 'all' | MemberStatus;
 const rank: Record<MemberStatus, number> = { overdue: 0, due: 1, active: 2 };
@@ -76,7 +77,7 @@ export default function Members() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   search: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -89,4 +90,4 @@ const styles = StyleSheet.create({
     borderColor: color.line,
   },
   searchInput: { flex: 1, minHeight: 46, fontFamily: font.body, fontSize: size.body, color: color.ink },
-});
+}));

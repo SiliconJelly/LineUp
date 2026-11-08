@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import type { Tournament } from '@/data/types';
 import { useTurfy } from '@/store/useTurfy';
+import { themed } from '@/theme/scheme';
 import { color, font, radius, space, tier } from '@/theme/tokens';
 
 import { Icon, LiveTag, Pill, taka, tap, Txt } from './ui';
@@ -94,10 +95,10 @@ export function OfficialRules({ t }: { t: Tournament }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   hero: { borderRadius: radius.card, overflow: 'hidden', padding: space.lg, gap: space.lg, minHeight: 300 },
   trophy: { position: 'absolute', right: -10, top: 40 },
   pool: { fontFamily: font.display, fontSize: 64, lineHeight: 68, fontVariant: ['tabular-nums'] },
   bar: { height: 6, borderRadius: 3, backgroundColor: 'rgba(43,30,5,0.2)', overflow: 'hidden' },
   fill: { height: 6, borderRadius: 3, backgroundColor: tier.gold.ink },
-});
+}));

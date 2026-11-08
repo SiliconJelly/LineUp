@@ -9,6 +9,7 @@ import { positionName } from '@/data/rating';
 import { useNow } from '@/hooks/useNow';
 import { ME_ID, useTurfy } from '@/store/useTurfy';
 import { color, font, radius, space } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
 
 /**
  * Your pass: the turf desk scans it to check you in or find your membership.
@@ -57,8 +58,8 @@ export default function Pass() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   pass: { borderRadius: radius.card, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.lg, overflow: 'hidden', alignItems: 'center' },
   who: { flexDirection: 'row', alignItems: 'center', gap: space.md, alignSelf: 'stretch' },
   qr: { padding: space.lg, borderRadius: radius.md, backgroundColor: color.onBoard },
-});
+}));

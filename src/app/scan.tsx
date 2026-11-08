@@ -10,6 +10,7 @@ import { useHere } from '@/hooks/useHere';
 import { parseBanglaQR, turfQr, type ScannedQr } from '@/payments/banglaqr';
 import { useTurfy } from '@/store/useTurfy';
 import { color, radius, space } from '@/theme/tokens';
+import { themed } from '@/theme/scheme';
 
 /** Scan the Bangla QR on a turf's desk and pay from your balance or through EPS. */
 export default function Scan() {
@@ -97,6 +98,8 @@ export default function Scan() {
           title={`${scanned.merchantName}, paid by Bangla QR`}
           kind="qr"
           orderId={scanned.reference}
+          // Turf desk codes carry EPS-<turf id> as the merchant account.
+          order={{ purpose: 'desk', ref: scanned.account?.replace(/^EPS-/, '').toLowerCase() }}
           onPaid={() => {
             setPaid(true);
             toast(`Paid ${taka(value)} to ${scanned.merchantName}`);
@@ -149,7 +152,7 @@ export default function Scan() {
 }
 
 const B = 28;
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   viewfinder: { aspectRatio: 1, borderRadius: radius.card, overflow: 'hidden', backgroundColor: color.board, borderWidth: 1, borderColor: color.line },
   ask: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.md, padding: space.lg },
   corner: { position: 'absolute', width: B, height: B, borderColor: color.accent },
@@ -160,4 +163,4 @@ const styles = StyleSheet.create({
   merchant: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   storeIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.accentSoft, alignItems: 'center', justifyContent: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-});
+}));
