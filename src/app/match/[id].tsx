@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button, Icon, KitSwatch, List, ListRow, Screen, Section, tap, Txt, type IconName } from '@/components/ui';
 import type { MatchEvent } from '@/data/types';
 import { realtime } from '@/realtime';
-import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, radius, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
@@ -21,14 +21,14 @@ const eventIcon: Record<MatchEvent['type'], IconName> = {
 
 export default function MatchCentre() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const m = useTurfy((s) => s.matches[id]);
-  const teams = useTurfy((s) => s.teams);
-  const players = useTurfy((s) => s.players);
-  const turf = useTurfy((s) => (m ? s.turfs[m.turfId] : undefined));
-  const apply = useTurfy((s) => s.applyMatchEvent);
-  const me = useTurfy((s) => s.players[ME_ID]);
-  const role = useTurfy((s) => s.session?.role);
-  const cup = useTurfy((s) => (m?.tournamentId ? s.tournaments[m.tournamentId] : undefined));
+  const m = useLineUp((s) => s.matches[id]);
+  const teams = useLineUp((s) => s.teams);
+  const players = useLineUp((s) => s.players);
+  const turf = useLineUp((s) => (m ? s.turfs[m.turfId] : undefined));
+  const apply = useLineUp((s) => s.applyMatchEvent);
+  const me = useLineUp((s) => s.players[ME_ID]);
+  const role = useLineUp((s) => s.session?.role);
+  const cup = useLineUp((s) => (m?.tournamentId ? s.tournaments[m.tournamentId] : undefined));
   const [keeping, setKeeping] = useState(false);
 
   if (!m || !turf) return null;

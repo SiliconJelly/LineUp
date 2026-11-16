@@ -7,8 +7,9 @@ import { PaySheet } from '@/components/pay';
 import { Button, Card, Chip, Field, goBack, Icon, List, ListRow, Pill, Screen, taka, tap, Txt } from '@/components/ui';
 import { metres } from '@/data/nearby';
 import { useHere } from '@/hooks/useHere';
+import { MACHINE_LINK } from '@/iot/protocol';
 import { parseBanglaQR, turfQr, type ScannedQr } from '@/payments/banglaqr';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { color, radius, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
@@ -16,8 +17,8 @@ import { themed } from '@/theme/scheme';
 export default function Scan() {
   const [permission, requestPermission] = useCameraPermissions();
   const here = useHere();
-  const turfs = useTurfy((s) => s.turfs);
-  const toast = useTurfy((s) => s.showToast);
+  const turfs = useLineUp((s) => s.turfs);
+  const toast = useLineUp((s) => s.showToast);
   const [scanned, setScanned] = useState<ScannedQr | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [amount, setAmount] = useState('');
@@ -26,9 +27,16 @@ export default function Scan() {
 
   const read = (data: string) => {
     if (scanned) return;
+    // A LineUp machine's sticker: open the machine.
+    const vm = data.match(MACHINE_LINK)?.[1];
+    if (vm) {
+      tap('success');
+      router.replace({ pathname: '/vend/[machineId]', params: { machineId: vm } });
+      return;
+    }
     const q = parseBanglaQR(data);
     if (!q) {
-      setProblem('That isn’t a Bangla QR payment code. Try the one on the turf desk.');
+      setProblem('That isn’t a Bangla QR payment code or a LineUp machine. Try the one on the turf desk.');
       return;
     }
     if (!q.taka) {
@@ -120,8 +128,8 @@ export default function Scan() {
             <Icon name="camera-outline" size={36} tint={color.inkDim} />
             <Txt v="dim" style={{ textAlign: 'center', maxWidth: 260 }}>
               {permission && !permission.canAskAgain
-                ? 'Camera access is off for Turfy. Turn it on in Settings to scan.'
-                : 'Turfy needs your camera to read the code. Nothing is recorded.'}
+                ? 'Camera access is off for LineUp. Turn it on in Settings to scan.'
+                : 'LineUp needs your camera to read the code. Nothing is recorded.'}
             </Txt>
             {permission?.canAskAgain !== false ? <Button compact label="Allow camera" onPress={requestPermission} /> : null}
           </View>

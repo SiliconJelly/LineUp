@@ -1,4 +1,4 @@
--- Turfy: tables.
+-- LineUp: tables.
 --
 -- Ids are text so the app's own ids (and its demo seed) map one to one;
 -- new rows get a uuid. People are auth users, so their ids are uuids.
@@ -8,7 +8,7 @@
 create type public.user_role as enum ('player', 'owner', 'referee');
 create type public.position as enum ('GK', 'DEF', 'MID', 'FWD');
 create type public.pitch_format as enum ('5-a-side', '6-a-side', '7-a-side');
-create type public.pay_method as enum ('bKash', 'Nagad', 'Rocket', 'Card', 'Bank', 'Bangla QR', 'Turfy wallet', 'Cash');
+create type public.pay_method as enum ('bKash', 'Nagad', 'Rocket', 'Card', 'Bank', 'Bangla QR', 'LineUp wallet', 'Cash');
 create type public.game_status as enum ('live', 'break', 'finished');
 create type public.game_result as enum ('pending', 'submitted', 'confirmed', 'disputed');
 create type public.game_event_type as enum ('goal', 'save', 'yellow', 'red', 'foul', 'sub', 'kickoff', 'halftime', 'fulltime');
@@ -56,7 +56,7 @@ create table public.blocks (
   check (blocker_id <> blocked_id)
 );
 
--- Reports of a player, message, team or game. Reviewed by Turfy within 24 hours.
+-- Reports of a player, message, team or game. Reviewed by LineUp within 24 hours.
 create table public.reports (
   id text primary key default gen_random_uuid()::text,
   reporter_id uuid references public.profiles (id) on delete set null,
@@ -97,7 +97,7 @@ create table public.turf_staff (
 );
 create index turf_staff_profile on public.turf_staff (profile_id);
 
--- Someone asked to run a turf from a number that isn't on its listing. Reviewed by Turfy.
+-- Someone asked to run a turf from a number that isn't on its listing. Reviewed by LineUp.
 create table public.turf_claims (
   id text primary key default gen_random_uuid()::text,
   turf_id text not null references public.turfs (id) on delete cascade,
@@ -429,7 +429,7 @@ create table public.payments (
 create index payments_turf on public.payments (turf_id, created_at desc);
 create index payments_profile on public.payments (profile_id, created_at desc);
 
--- Money in a player's Turfy balance. Append only; the balance is the sum.
+-- Money in a player's LineUp balance. Append only; the balance is the sum.
 create table public.wallet_ledger (
   id text primary key default gen_random_uuid()::text,
   profile_id uuid not null references public.profiles (id) on delete cascade,

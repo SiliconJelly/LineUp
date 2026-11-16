@@ -4,7 +4,8 @@ import { Pressable, StyleSheet, Switch, useColorScheme, View } from 'react-nativ
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 
-import { useTurfy } from '@/store/useTurfy';
+import { WALLET_ORDER, WALLETS } from '@/payments/wallets';
+import { useLineUp } from '@/store/useLineUp';
 import { rememberPlace, themed, type ThemePref } from '@/theme/scheme';
 import { backdrop, color, gradients, palettes, radius, space, spring } from '@/theme/tokens';
 
@@ -90,15 +91,15 @@ function LookTile({ value, title, caption, selected, onPress, look, split }: { v
 }
 
 /**
- * How Turfy looks: Day, Night or whatever the phone is set to, shown as
+ * How LineUp looks: Day, Night or whatever the phone is set to, shown as
  * little previews; and whether the light moves. The screens remount in the
  * new palette and you stay where you are.
  */
 export function AppearancePicker() {
-  const pref = useTurfy((s) => s.themePref);
-  const setPref = useTurfy((s) => s.setThemePref);
-  const motion = useTurfy((s) => s.motionPref);
-  const setMotion = useTurfy((s) => s.setMotionPref);
+  const pref = useLineUp((s) => s.themePref);
+  const setPref = useLineUp((s) => s.setThemePref);
+  const motion = useLineUp((s) => s.motionPref);
+  const setMotion = useLineUp((s) => s.setMotionPref);
   const system = useColorScheme() === 'light' ? 'light' : 'dark';
   const here = usePathname();
   const pick = (p: ThemePref) => {
@@ -112,8 +113,8 @@ export function AppearancePicker() {
         Look
       </Txt>
       <View style={{ flexDirection: 'row', gap: space.sm }} accessibilityRole="radiogroup">
-        <LookTile value="light" look="light" title="Day" caption="Bright, pastel light" selected={pref === 'light'} onPress={pick} />
-        <LookTile value="dark" look="dark" title="Night" caption="Deep indigo glow" selected={pref === 'dark'} onPress={pick} />
+        <LookTile value="light" look="light" title="Day" caption="Chalk with soft light" selected={pref === 'light'} onPress={pick} />
+        <LookTile value="dark" look="dark" title="Night" caption="Black and volt" selected={pref === 'dark'} onPress={pick} />
         <LookTile value="system" look={system} split title="Auto" caption="Follows your phone" selected={pref === 'system'} onPress={pick} />
       </View>
       <View style={styles.motionRow}>
@@ -143,6 +144,8 @@ export function AppearancePicker() {
 
 const styles = themed(() =>
   StyleSheet.create({
+    wallet: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, minHeight: 44, borderRadius: radius.pill, borderWidth: 1.5, borderColor: color.lineStrong, backgroundColor: color.glass },
+    walletDot: { width: 10, height: 10, borderRadius: 5 },
     look: { gap: space.sm, padding: space.sm, paddingBottom: space.md, borderRadius: radius.card, borderWidth: 2, borderColor: color.glassLine, backgroundColor: color.glass, alignItems: 'center' },
     phone: { width: 78, height: 124, borderRadius: 16, borderWidth: 1, overflow: 'hidden', padding: 8, gap: 5 },
     split: { flexDirection: 'row', width: 78, height: 124, borderRadius: 16, overflow: 'hidden' },
@@ -156,3 +159,42 @@ const styles = themed(() =>
   }),
 );
 
+
+/** Which wallet app opens when you pay a drinks machine. */
+export function WalletPicker() {
+  const app = useLineUp((s) => s.walletApp);
+  const setApp = useLineUp((s) => s.setWalletApp);
+  return (
+    <View style={{ gap: space.md }}>
+      <View style={{ gap: 2 }}>
+        <Txt v="headline" accessibilityRole="header">
+          Pay machines with
+        </Txt>
+        <Txt v="caption">This app opens when you buy from a drinks machine, ready to scan its QR.</Txt>
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }} accessibilityRole="radiogroup">
+        {WALLET_ORDER.map((k) => {
+          const w = WALLETS[k];
+          const on = app === k;
+          return (
+            <Pressable
+              key={k}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={w.name}
+              onPress={() => {
+                tap();
+                setApp(k);
+              }}
+              style={[styles.wallet, on && { backgroundColor: w.tint, borderColor: w.tint }]}>
+              <View style={[styles.walletDot, { backgroundColor: on ? w.ink : w.tint }]} />
+              <Txt v="label" tint={on ? w.ink : color.ink}>
+                {w.name}
+              </Txt>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}

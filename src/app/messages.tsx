@@ -1,16 +1,16 @@
 import { router } from 'expo-router';
 
 import { Avatar, Button, Empty, firstName, List, ListRow, Pill, Screen, Txt } from '@/components/ui';
-import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, font, space } from '@/theme/tokens';
 
 export default function Messages() {
-  const chats = useTurfy((s) => s.chats);
-  const blocked = useTurfy((s) => s.blocked);
-  const players = useTurfy((s) => s.players);
-  const teams = useTurfy((s) => s.teams);
-  const connections = useTurfy((s) => s.connections);
-  const openChatWith = useTurfy((s) => s.openChatWith);
+  const chats = useLineUp((s) => s.chats);
+  const blocked = useLineUp((s) => s.blocked);
+  const players = useLineUp((s) => s.players);
+  const teams = useLineUp((s) => s.teams);
+  const connections = useLineUp((s) => s.connections);
+  const openChatWith = useLineUp((s) => s.openChatWith);
   const pending = Object.entries(connections).filter(([, v]) => v === 'pending');
   const fresh = Object.entries(connections)
     .filter(([, v]) => v === 'connected')

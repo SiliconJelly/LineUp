@@ -14,7 +14,7 @@ import { metres } from '@/data/nearby';
 import type { Plan } from '@/data/types';
 import { useHere } from '@/hooks/useHere';
 import { useNow } from '@/hooks/useNow';
-import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, radius, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
@@ -22,14 +22,14 @@ import { themed } from '@/theme/scheme';
 export default function Memberships() {
   const here = useHere();
   const now = useNow(60_000);
-  const turfs = useTurfy((s) => s.turfs);
-  const plans = useTurfy((s) => s.plans);
-  const members = useTurfy((s) => s.members);
-  const me = useTurfy((s) => s.players[ME_ID]);
-  const session = useTurfy((s) => s.session);
-  const register = useTurfy((s) => s.registerMember);
-  const renew = useTurfy((s) => s.recordPayment);
-  const toast = useTurfy((s) => s.showToast);
+  const turfs = useLineUp((s) => s.turfs);
+  const plans = useLineUp((s) => s.plans);
+  const members = useLineUp((s) => s.members);
+  const me = useLineUp((s) => s.players[ME_ID]);
+  const session = useLineUp((s) => s.session);
+  const register = useLineUp((s) => s.registerMember);
+  const renew = useLineUp((s) => s.recordPayment);
+  const toast = useLineUp((s) => s.showToast);
   const [buying, setBuying] = useState<Plan | null>(null);
 
   const mine = Object.values(members).filter((m) => m.playerId === ME_ID);

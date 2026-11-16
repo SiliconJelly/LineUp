@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { Avatar, Button, Card, Chip, firstName, KitSwatch, Screen, Section, Txt } from '@/components/ui';
 import type { GameMode } from '@/data/types';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { themed } from '@/theme/scheme';
 import { color, space } from '@/theme/tokens';
 
@@ -13,12 +13,12 @@ const HALVES = [10, 15, 20, 25];
 /** Kick-off for a cup fixture: the two squads and the length of each half. */
 export default function FixtureSetup() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const m = useTurfy((s) => s.matches[id]);
-  const teams = useTurfy((s) => s.teams);
-  const players = useTurfy((s) => s.players);
-  const turfs = useTurfy((s) => s.turfs);
-  const session = useTurfy((s) => s.session);
-  const start = useTurfy((s) => s.startFixture);
+  const m = useLineUp((s) => s.matches[id]);
+  const teams = useLineUp((s) => s.teams);
+  const players = useLineUp((s) => s.players);
+  const turfs = useLineUp((s) => s.turfs);
+  const session = useLineUp((s) => s.session);
+  const start = useLineUp((s) => s.startFixture);
   const [half, setHalf] = useState(m ? Math.round(m.durationMin / 2) : 25);
 
   if (!m) {

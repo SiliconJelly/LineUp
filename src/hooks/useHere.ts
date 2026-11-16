@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 
 import type { LatLng } from '@/data/dhaka';
 import { areaCoords, outsideDhaka } from '@/data/nearby';
-import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
 
 export type Here = {
   coords: LatLng;
@@ -17,14 +17,14 @@ export type Here = {
 
 /** Where distances are measured from. */
 export function useHere(): Here {
-  const gps = useTurfy((s) => s.here);
-  const area = useTurfy((s) => s.players[ME_ID].area);
+  const gps = useLineUp((s) => s.here);
+  const area = useLineUp((s) => s.players[ME_ID].area);
   if (gps && !outsideDhaka(gps.coords)) return { coords: gps.coords, source: 'gps', area, accuracy: gps.accuracy };
   return { coords: areaCoords(area), source: 'area', area, away: !!gps };
 }
 
 const save = (pos: Location.LocationObject) =>
-  useTurfy.getState().setHere({ coords: { lat: pos.coords.latitude, lng: pos.coords.longitude }, accuracy: pos.coords.accuracy ?? undefined });
+  useLineUp.getState().setHere({ coords: { lat: pos.coords.latitude, lng: pos.coords.longitude }, accuracy: pos.coords.accuracy ?? undefined });
 
 /**
  * Keeps your position fresh while a map is on screen. Only runs if you've

@@ -8,7 +8,7 @@ import { PaySheet } from '@/components/pay';
 import { MatchRow } from '@/components/pitch';
 import { Button, Card, Divider, Icon, KitSwatch, List, ListRow, Screen, Section, Segmented, taka, Txt } from '@/components/ui';
 import type { Match, Tournament } from '@/data/types';
-import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, font, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
@@ -46,8 +46,8 @@ function liveTable(t: Tournament, matches: Record<string, Match>): Row[] {
 }
 
 function Table({ rows }: { rows: Row[] }) {
-  const teams = useTurfy((s) => s.teams);
-  const myTeam = useTurfy((s) => s.players[ME_ID].teamIds[0]);
+  const teams = useLineUp((s) => s.teams);
+  const myTeam = useLineUp((s) => s.players[ME_ID].teamIds[0]);
   const cols = ['P', 'W', 'D', 'L', 'GD', 'Pts'];
   return (
     <Card>
@@ -109,7 +109,7 @@ function Slot({ name, kit, pending }: { name?: string; kit?: string; pending?: b
 }
 
 function Bracket({ rows }: { rows: Row[] }) {
-  const teams = useTurfy((s) => s.teams);
+  const teams = useLineUp((s) => s.teams);
   const seed = (i: number) => (rows[i] && rows[i].p ? teams[rows[i].teamId] : undefined);
   const semis = [
     [seed(0), seed(3)],
@@ -146,11 +146,11 @@ function Bracket({ rows }: { rows: Row[] }) {
   );
 }
 
-/** Top scorers from every fixture's timeline, including the ones refereed live in Turfy. */
+/** Top scorers from every fixture's timeline, including the ones refereed live in LineUp. */
 function GoldenBoot({ t }: { t: Tournament }) {
-  const matches = useTurfy((s) => s.matches);
-  const players = useTurfy((s) => s.players);
-  const teams = useTurfy((s) => s.teams);
+  const matches = useLineUp((s) => s.matches);
+  const players = useLineUp((s) => s.players);
+  const teams = useLineUp((s) => s.teams);
   const goals = new Map<string, { n: number; teamId: string }>();
   for (const id of t.matchIds) {
     for (const e of matches[id]?.events ?? []) {
@@ -186,12 +186,12 @@ function GoldenBoot({ t }: { t: Tournament }) {
 
 export default function TournamentDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const t = useTurfy((s) => s.tournaments[id]);
-  const matches = useTurfy((s) => s.matches);
-  const registered = useTurfy((s) => s.registeredTournaments.includes(id));
-  const register = useTurfy((s) => s.registerTeam);
-  const toast = useTurfy((s) => s.showToast);
-  const myTeam = useTurfy((s) => s.teams[s.players[ME_ID].teamIds[0]]);
+  const t = useLineUp((s) => s.tournaments[id]);
+  const matches = useLineUp((s) => s.matches);
+  const registered = useLineUp((s) => s.registeredTournaments.includes(id));
+  const register = useLineUp((s) => s.registerTeam);
+  const toast = useLineUp((s) => s.showToast);
+  const myTeam = useLineUp((s) => s.teams[s.players[ME_ID].teamIds[0]]);
   const [view, setView] = useState<'table' | 'fixtures' | 'knockout'>('table');
   const [paying, setPaying] = useState(false);
   const rows = useMemo(() => (t ? liveTable(t, matches) : []), [t, matches]);
@@ -240,7 +240,7 @@ export default function TournamentDetail() {
         }>
         <PrizeHero t={t} />
         <Txt v="dim">
-          Group stage, then knockouts. Fixtures go out two days before kick-off and every score updates live in Turfy. Each player’s goals and assists count towards their card.
+          Group stage, then knockouts. Fixtures go out two days before kick-off and every score updates live in LineUp. Each player’s goals and assists count towards their card.
         </Txt>
         {prizeList}
         <Section title="Official rules">

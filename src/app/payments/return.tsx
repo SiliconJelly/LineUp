@@ -11,7 +11,7 @@ export default function PaymentReturn() {
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.md, backgroundColor: color.bg }}>
       <ActivityIndicator color={color.accent} />
-      <Txt v="dim">Back to Turfy…</Txt>
+      <Txt v="dim">Back to LineUp…</Txt>
     </View>
   );
 }

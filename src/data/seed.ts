@@ -1,5 +1,5 @@
 import { nightKey, shiftNight } from './game';
-import type { Booking, Chat, Lobby, Match, Member, Payment, PayMethod, Plan, Player, Referee, ShopItem, Team, Tournament, Turf, WalletTxn } from './types';
+import type { Booking, Chat, Lobby, Match, Member, Payment, PayMethod, Plan, Player, Referee, ShopItem, Team, Tournament, Turf, VendingMachine, WalletTxn } from './types';
 
 /**
  * Demo data for Dhaka. Turf and team names are invented; neighbourhoods,
@@ -567,21 +567,26 @@ export const walletTxns: WalletTxn[] = [
 /* ---------- At the turf ---------- */
 
 const RENTALS: Omit<ShopItem, 'id' | 'turfId' | 'stock'>[] = [
-  { kind: 'rental', name: 'Turf boots', detail: 'Sizes 6 to 11, cleaned after every game', price: 150, art: 'boot', tone: 'violet', sizes: ['6', '7', '8', '9', '10', '11'] },
+  { kind: 'rental', name: 'Turf boots', detail: 'Sizes 6 to 11, cleaned after every game', price: 150, art: 'boot', tone: 'carbon', sizes: ['6', '7', '8', '9', '10', '11'] },
   { kind: 'rental', name: 'Kit set', detail: 'Shirt and shorts, washed', price: 120, art: 'shirt', tone: 'ocean', sizes: ['S', 'M', 'L', 'XL'] },
   { kind: 'rental', name: 'Match ball', detail: 'Size 5, pumped and ready', price: 100, art: 'ball', tone: 'teal' },
   { kind: 'rental', name: 'Keeper gloves', detail: 'One pair, sizes 8 to 10', price: 80, art: 'gloves', tone: 'coral', sizes: ['8', '9', '10'] },
   { kind: 'rental', name: 'Bibs, set of 7', detail: 'Two colours to pick sides', price: 60, art: 'bib', tone: 'ember' },
 ];
 const DRINKS: Omit<ShopItem, 'id' | 'turfId' | 'stock'>[] = [
-  { kind: 'drink', name: 'Energy drink', detail: '250 ml can, ice cold', price: 90, art: 'can', tone: 'berry', machine: 'Machine 1', slot: 'A1' },
+  { kind: 'drink', name: 'Red Bull', detail: '250 ml can, ice cold', price: 310, art: 'redbull', tone: 'ocean', machine: 'Machine 1', slot: 'A1' },
   { kind: 'drink', name: 'Electrolyte', detail: '500 ml, lemon', price: 70, art: 'bottle', tone: 'sun', machine: 'Machine 1', slot: 'A2' },
   { kind: 'drink', name: 'Mineral water', detail: '500 ml bottle', price: 30, art: 'bottle', tone: 'ocean', machine: 'Machine 1', slot: 'B1' },
   { kind: 'drink', name: 'Cola', detail: '250 ml can', price: 60, art: 'can', tone: 'coral', machine: 'Machine 1', slot: 'B2' },
 ];
 
+/** Each demo turf has one drinks machine, the same ids as supabase/seed.sql. */
+export const machineIdFor = (turfId: string) => `vm-${turfId.slice(2)}`;
+
+export const machines: VendingMachine[] = turfs.map((t) => ({ id: machineIdFor(t.id), turfId: t.id, name: 'Drinks machine', firmware: '1.0.0', lastSeen: now }));
+
 /** What each turf rents and sells tonight. Stock differs so some things run out. */
 export const shopItems: ShopItem[] = turfs.flatMap((t, ti) => [
   ...RENTALS.map((r, i) => ({ ...r, id: `${t.id}-r${i}`, turfId: t.id, stock: (ti + i * 3) % 7 === 0 ? 0 : 2 + ((ti * 5 + i * 3) % 9) })),
-  ...DRINKS.map((d, i) => ({ ...d, id: `${t.id}-d${i}`, turfId: t.id, stock: (ti + i) % 9 === 4 ? 0 : 4 + ((ti * 7 + i * 5) % 18) })),
+  ...DRINKS.map((d, i) => ({ ...d, id: `${t.id}-d${i}`, turfId: t.id, machineId: machineIdFor(t.id), stock: (ti + i) % 9 === 4 ? 0 : 4 + ((ti * 7 + i * 5) % 18) })),
 ]);

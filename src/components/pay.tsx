@@ -5,7 +5,7 @@ import { backendEnabled, problem } from '@/backend/client';
 import { payWithWallet, refresh } from '@/backend/sync';
 import type { WalletMethod, WalletTxn } from '@/data/types';
 import { checkout, confirmTest, type Order } from '@/payments/checkout';
-import { useTurfy, walletBalance } from '@/store/useTurfy';
+import { useLineUp, walletBalance } from '@/store/useLineUp';
 import { themed } from '@/theme/scheme';
 import { color, font, radius, space } from '@/theme/tokens';
 
@@ -29,7 +29,7 @@ const TEST_METHODS: WalletMethod[] = ['bKash', 'Nagad', 'Rocket', 'Card', 'Bank'
 type Phase = { k: 'choose' } | { k: 'working' } | { k: 'test'; txn?: string } | { k: 'done'; method: WalletMethod } | { k: 'error'; message: string };
 
 /**
- * One way to pay everywhere in Turfy: from your balance, or through EPS
+ * One way to pay everywhere in LineUp: from your balance, or through EPS
  * (bKash, Nagad, Rocket, cards, banks and Bangla QR). Top-ups only use EPS.
  * Records the money movement in the wallet, then calls `onPaid`.
  */
@@ -65,10 +65,10 @@ export function PaySheet({
 }) {
   const [chosen, setChosen] = useState<number | null>(null);
   const amt = chosen ?? amount;
-  const balance = useTurfy(walletBalance);
-  const me = useTurfy((s) => s.session);
-  const topUp = useTurfy((s) => s.topUp);
-  const spend = useTurfy((s) => s.spend);
+  const balance = useLineUp(walletBalance);
+  const me = useLineUp((s) => s.session);
+  const topUp = useLineUp((s) => s.topUp);
+  const spend = useLineUp((s) => s.spend);
   const isTopUp = kind === 'topup';
   const canWallet = !isTopUp && balance >= amt;
   const [source, setSource] = useState<'wallet' | 'eps' | null>(null);
@@ -166,7 +166,7 @@ export function PaySheet({
               {taka(amt)}
             </Txt>
             <Txt v="dim" style={{ textAlign: 'center' }}>
-              {isTopUp ? `Added with ${phase.method}. Your balance is ${taka(balance)}.` : `${title}. Paid with ${phase.method === 'Wallet' ? 'your Turfy balance' : phase.method}.`}
+              {isTopUp ? `Added with ${phase.method}. Your balance is ${taka(balance)}.` : `${title}. Paid with ${phase.method === 'Wallet' ? 'your LineUp balance' : phase.method}.`}
             </Txt>
             <Button label="Done" style={{ alignSelf: 'stretch' }} onPress={close} />
           </View>
@@ -226,7 +226,7 @@ export function PaySheet({
               {!isTopUp ? (
                 <Option
                   icon="wallet-outline"
-                  title="Turfy balance"
+                  title="LineUp balance"
                   body={canWallet ? `${taka(balance)} available` : `${taka(balance)} available. Top up ${taka(amt - balance)} more to use it`}
                   selected={pick === 'wallet'}
                   disabled={!canWallet}

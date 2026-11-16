@@ -13,7 +13,7 @@ export const tab = (title: string, icon: IconName, activeIcon: IconName) => ({
   tabBarIcon: ({ focused }: { focused: boolean }) => <Icon name={focused ? activeIcon : icon} size={24} tint={focused ? color.accent : color.inkFaint} />,
 });
 
-/** The centre tab: the ball on a glowing violet disc. Play is the heart of the app. */
+/** The centre tab: the ball on a glowing volt disc. Play is the heart of the app. */
 export const ballTab = (title: string) => ({
   title,
   tabBarIcon: ({ focused }: { focused: boolean }) => (
@@ -30,12 +30,12 @@ export const ballTab = (title: string) => ({
         borderColor: focused ? color.ink : color.surface,
       }}>
       <LinearGradient colors={grad.action} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
-      <BallMark size={28} ball={color.onBoard} panel={color.board} />
+      <BallMark size={28} ball={color.onAction} panel="#C6F432" />
     </View>
   ),
 });
 
-/** The shared tab bar: an opaque surface with rounded shoulders, violet when active. */
+/** The shared tab bar: an opaque surface with rounded shoulders, volt when active. */
 export function useTabBarStyle() {
   const insets = useSafeAreaInsets();
   return {

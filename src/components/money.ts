@@ -9,9 +9,9 @@ export const methodIcon: Record<PayMethod, IconName> = {
   Card: 'credit-card-outline',
   Bank: 'bank-outline',
   'Bangla QR': 'qrcode',
-  'Turfy wallet': 'wallet-outline',
+  'LineUp wallet': 'wallet-outline',
   Cash: 'cash',
 };
 
 /** How a wallet payment shows up on the turf's books. */
-export const asPayMethod = (m: import('@/data/types').WalletMethod): PayMethod => (m === 'Wallet' ? 'Turfy wallet' : m);
+export const asPayMethod = (m: import('@/data/types').WalletMethod): PayMethod => (m === 'Wallet' ? 'LineUp wallet' : m);

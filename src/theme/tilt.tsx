@@ -2,7 +2,7 @@ import { createContext, use, type ReactNode } from 'react';
 import { makeMutable, useSharedValue, type SharedValue } from 'react-native-reanimated';
 
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 
 import { TiltFeed } from './tiltFeed';
 
@@ -23,7 +23,7 @@ export const useTilt = () => use(TiltContext);
 /** True when moving light and floating objects should play. */
 export function useMotionOn() {
   const reduced = useReducedMotion();
-  const pref = useTurfy((s) => s.motionPref);
+  const pref = useLineUp((s) => s.motionPref);
   return pref === 'on' && !reduced;
 }
 

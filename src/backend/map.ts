@@ -1,33 +1,5 @@
 import { nightKey } from '@/data/game';
-import type {
-  Booking,
-  Chat,
-  EventDetail,
-  Format,
-  Game,
-  Kyc,
-  ShopItem,
-  ShopOrder,
-  GameEvent,
-  GameEventType,
-  GameMode,
-  Lobby,
-  Match,
-  Member,
-  PayMethod,
-  Payment,
-  Plan,
-  Player,
-  PlayerStats,
-  Position,
-  Referee,
-  Side,
-  Team,
-  Tournament,
-  Turf,
-  WalletMethod,
-  WalletTxn,
-} from '@/data/types';
+import type { Booking, Chat, EventDetail, Format, Game, GameEvent, GameEventType, GameMode, Kyc, Lobby, Match, Member, Payment, PayMethod, Plan, Player, PlayerStats, Position, Referee, ShopItem, ShopOrder, Side, Team, Tournament, Turf, VendingMachine, WalletMethod, WalletTxn } from '@/data/types';
 
 import { localEventId, localIds, toLocal } from './ids';
 
@@ -46,6 +18,7 @@ export type ProfileRow = {
   looking_for: Player['lookingFor'];
   kit: string | null;
   number: number | null;
+  photo_url?: string | null;
 };
 export type StatsRow = {
   profile_id: string;
@@ -259,6 +232,7 @@ export function player(p: ProfileRow, teamIds: string[], stats?: PlayerStats): P
     endorsements: [],
     kit: p.kit ?? undefined,
     number: p.number ?? undefined,
+    photo: p.photo_url ?? undefined,
   };
 }
 
@@ -520,6 +494,7 @@ export type ItemRow = {
   sizes: string[];
   machine: string | null;
   slot: string | null;
+  machine_id: string | null;
 };
 export function shopItem(r: ItemRow): ShopItem {
   return {
@@ -535,22 +510,47 @@ export function shopItem(r: ItemRow): ShopItem {
     sizes: r.sizes?.length ? r.sizes : undefined,
     machine: r.machine ?? undefined,
     slot: r.slot ?? undefined,
+    machineId: r.machine_id ?? undefined,
   };
 }
 
-export type OrderRow = { id: string; turf_id: string; profile_id: string | null; lines: { item_id: string; qty: number; size?: string }[]; total: number; status: ShopOrder['status'] | 'refunded'; code: string; created_at: string };
+export type OrderRow = {
+  id: string;
+  turf_id: string;
+  profile_id: string | null;
+  lines: { item_id: string; qty: number; size?: string }[];
+  total: number;
+  status: ShopOrder['status'];
+  code: string;
+  created_at: string;
+  machine_id: string | null;
+  paid_with: 'points' | 'wallet';
+  /** The payment behind a wallet vend. An object at runtime; typed loosely as PostgREST infers embeds as lists. */
+  payments: OrderPay | OrderPay[] | null;
+};
+type OrderPay = { method: PayMethod; merchant_txn_id: string | null };
 export function shopOrder(r: OrderRow): ShopOrder {
+  const pay = Array.isArray(r.payments) ? r.payments[0] : r.payments;
   return {
     id: r.id,
     turfId: r.turf_id,
     playerId: toLocal(r.profile_id) ?? '',
     lines: r.lines.map((l) => ({ itemId: l.item_id, qty: l.qty, size: l.size })),
     total: r.total,
-    // A refunded order is done with, like one that came back.
-    status: r.status === 'refunded' ? 'returned' : r.status,
+    // A refunded desk order is done with, like one that came back.
+    status: r.status === 'refunded' && !r.machine_id ? 'returned' : r.status,
     code: r.code,
     at: ms(r.created_at)!,
+    machineId: r.machine_id ?? undefined,
+    paidWith: r.paid_with,
+    method: r.paid_with === 'points' ? 'LineUp wallet' : (pay?.method ?? undefined),
+    txn: pay?.merchant_txn_id ?? undefined,
   };
+}
+
+export type MachineRow = { id: string; turf_id: string; name: string; firmware: string | null; fault: string | null; last_seen_at: string | null };
+export function machine(r: MachineRow): VendingMachine {
+  return { id: r.id, turfId: r.turf_id, name: r.name, firmware: r.firmware ?? undefined, fault: r.fault ?? undefined, lastSeen: ms(r.last_seen_at) };
 }
 
 export type KycRow = {

@@ -7,19 +7,19 @@ import { Button, Card, Chip, goBack, hourLabel, Icon, IconButton, Screen, Sectio
 import { freeSlots, lobbyOpen, metres, slotJoinable, spotsLeft } from '@/data/nearby';
 import { useHere } from '@/hooks/useHere';
 import { useNow } from '@/hooks/useNow';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { color, radius, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
 export default function TurfDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const turf = useTurfy((s) => s.turfs[id]);
-  const lobbies = useTurfy((s) => s.lobbies);
-  const session = useTurfy((s) => s.session);
-  const book = useTurfy((s) => s.bookSlot);
+  const turf = useLineUp((s) => s.turfs[id]);
+  const lobbies = useLineUp((s) => s.lobbies);
+  const session = useLineUp((s) => s.session);
+  const book = useLineUp((s) => s.bookSlot);
   const here = useHere();
   const now = useNow(30_000);
-  const toast = useTurfy((s) => s.showToast);
+  const toast = useLineUp((s) => s.showToast);
   const [hour, setHour] = useState<number | null>(null);
   const [split, setSplit] = useState(10);
 

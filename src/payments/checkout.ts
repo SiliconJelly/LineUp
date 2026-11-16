@@ -15,7 +15,7 @@ export type Order = { purpose: 'booking' | 'membership' | 'entry' | 'desk' | 'to
 
 export type CheckoutRequest = {
   amount: number;
-  /** Shown on EPS's checkout and the receipt, e.g. "Turfy top up". */
+  /** Shown on EPS's checkout and the receipt, e.g. "LineUp top up". */
   purpose: string;
   /** Your order: a booking, membership, entry or top-up id. */
   orderId: string;

@@ -12,7 +12,7 @@ import type { Player } from '@/data/types';
 import { useHere } from '@/hooks/useHere';
 import { useNow } from '@/hooks/useNow';
 import { realtime } from '@/realtime';
-import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
@@ -39,16 +39,16 @@ function Member({ player, fresh, host, onPress }: { player: Player; fresh: boole
 
 export default function LobbyScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const lobby = useTurfy((s) => s.lobbies.find((l) => l.id === id));
-  const turf = useTurfy((s) => (lobby ? s.turfs[lobby.turfId] : undefined));
-  const players = useTurfy((s) => s.players);
-  const join = useTurfy((s) => s.joinLobby);
-  const leave = useTurfy((s) => s.leaveLobby);
-  const cancel = useTurfy((s) => s.cancelLobby);
-  const confirm = useTurfy((s) => s.confirmLobby);
-  const invite = useTurfy((s) => s.inviteToLobby);
-  const openChatWith = useTurfy((s) => s.openChatWith);
-  const toast = useTurfy((s) => s.showToast);
+  const lobby = useLineUp((s) => s.lobbies.find((l) => l.id === id));
+  const turf = useLineUp((s) => (lobby ? s.turfs[lobby.turfId] : undefined));
+  const players = useLineUp((s) => s.players);
+  const join = useLineUp((s) => s.joinLobby);
+  const leave = useLineUp((s) => s.leaveLobby);
+  const cancel = useLineUp((s) => s.cancelLobby);
+  const confirm = useLineUp((s) => s.confirmLobby);
+  const invite = useLineUp((s) => s.inviteToLobby);
+  const openChatWith = useLineUp((s) => s.openChatWith);
+  const toast = useLineUp((s) => s.showToast);
   const here = useHere();
   const now = useNow(15_000);
   const [firstSeen] = useState(() => new Set(lobby?.joinedIds ?? []));
@@ -96,7 +96,7 @@ export default function LobbyScreen() {
   const share = async () => {
     try {
       await Share.share({
-        message: `Join my ${lobby.format} at ${turf.name}, ${hourLabel(lobby.hour)} tonight. ${spotsWord(left)} left, ${taka(lobby.splitPerHead)} each. turfy.app/game/${lobby.id}`,
+        message: `Join my ${lobby.format} at ${turf.name}, ${hourLabel(lobby.hour)} tonight. ${spotsWord(left)} left, ${taka(lobby.splitPerHead)} each. lineup.app/game/${lobby.id}`,
       });
     } catch {
       toast('Couldn’t open sharing on this device');
@@ -200,7 +200,7 @@ export default function LobbyScreen() {
             ) : null,
           )}
           {regulars > 0 ? (
-            <View style={styles.member} accessible accessibilityLabel={`${regulars} regulars not on Turfy`}>
+            <View style={styles.member} accessible accessibilityLabel={`${regulars} regulars not on LineUp`}>
               <View style={styles.more}>
                 <Txt v="label" tint={color.ink}>
                   +{regulars}

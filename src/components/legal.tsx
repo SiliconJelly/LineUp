@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { LEGAL, type LegalSection } from '@/data/legal';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { color, space } from '@/theme/tokens';
 
 import { Button, Card, Checkbox, goBack, Icon, List, ListRow, Screen, tap, Txt } from './ui';
@@ -15,8 +15,8 @@ const agreedOn = (at: number) => new Date(at).toLocaleDateString('en-GB', { day:
  * agreeing is one motion that takes you straight back to your number.
  */
 function ConsentFooter({ doc }: { doc: 'terms' | 'privacy' }) {
-  const agreedAt = useTurfy((s) => s.agreedAt);
-  const agree = useTurfy((s) => s.agreeTerms);
+  const agreedAt = useLineUp((s) => s.agreedAt);
+  const agree = useLineUp((s) => s.agreeTerms);
   const [ticked, setTicked] = useState(!!agreedAt);
   if (agreedAt)
     return (
@@ -63,7 +63,7 @@ function ConsentFooter({ doc }: { doc: 'terms' | 'privacy' }) {
 /** A policy page: plain sections, readable line lengths, nothing else on screen. */
 export function LegalPage({ title, sections, doc }: { title: string; sections: LegalSection[]; doc: 'terms' | 'privacy' }) {
   const { consent } = useLocalSearchParams<{ consent?: string }>();
-  const signedIn = useTurfy((s) => !!s.session);
+  const signedIn = useLineUp((s) => !!s.session);
   const asking = consent === '1' && !signedIn;
   return (
     <Screen back title={title} subtitle={`Updated ${LEGAL.updated}`} glow={0.6} footer={asking ? <ConsentFooter doc={doc} /> : undefined}>

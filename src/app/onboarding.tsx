@@ -16,7 +16,7 @@ import { Button, Card, Checkbox, Chip, Field, Icon, IconButton, StepBar, taka, t
 import { areaCoords } from '@/data/nearby';
 import type { Format, PayoutMethod, Position } from '@/data/types';
 import { locateMe } from '@/hooks/useHere';
-import { ME_ID, useTurfy, type KycInput, type NewTurf } from '@/store/useTurfy';
+import { ME_ID, useLineUp, type KycInput, type NewTurf } from '@/store/useLineUp';
 import { themed } from '@/theme/scheme';
 import { color, font, KITS, radius, space, spring } from '@/theme/tokens';
 
@@ -72,7 +72,7 @@ function DocSlot({ label, uri, onPick, optional }: { label: string; uri?: string
       }
       if (!res.canceled && res.assets?.[0]) onPick(res.assets[0].uri);
     } catch {
-      useTurfy.getState().showToast('Couldn’t open the camera. Try choosing a photo instead');
+      useLineUp.getState().showToast('Couldn’t open the camera. Try choosing a photo instead');
     }
   };
   return (
@@ -111,13 +111,13 @@ function Stepper({ value, onChange, label }: { value: number; onChange: (v: numb
  */
 export default function Onboarding() {
   const insets = useSafeAreaInsets();
-  const finish = useTurfy((s) => s.finishOnboarding);
-  const signOut = useTurfy((s) => s.signOut);
-  const turfs = useTurfy((s) => s.turfs);
-  const referees = useTurfy((s) => s.referees);
-  const phone = useTurfy((s) => s.session?.phone ?? '');
-  const base = useTurfy((s) => s.players[ME_ID]);
-  const games = useTurfy((s) => s.games);
+  const finish = useLineUp((s) => s.finishOnboarding);
+  const signOut = useLineUp((s) => s.signOut);
+  const turfs = useLineUp((s) => s.turfs);
+  const referees = useLineUp((s) => s.referees);
+  const phone = useLineUp((s) => s.session?.phone ?? '');
+  const base = useLineUp((s) => s.players[ME_ID]);
+  const games = useLineUp((s) => s.games);
 
   // Did a turf already add this number as a referee?
   const local = Object.values(referees).find((r) => phoneKey(r.phone) === phoneKey(phone));
@@ -259,12 +259,12 @@ export default function Onboarding() {
     case 'role':
       content = (
         <Stage
-          title="How will you use Turfy?"
+          title="How will you use LineUp?"
           body="Pick one. You can sign out and switch any time."
           footer={<Button kind="ghost" label="Use a different number" onPress={signOut} />}>
           <View style={{ gap: space.md }} accessibilityRole="radiogroup">
             <Tile
-              tone="violet"
+              tone="volt"
               art="ball"
               size="lg"
               role="radio"
@@ -305,7 +305,7 @@ export default function Onboarding() {
         <Stage
           art={
             <Float depth={1} rotate={role === 'owner' ? -8 : 10} style={{ alignSelf: 'flex-start' }}>
-              <Art kind={role === 'owner' ? 'shield' : 'shirt'} size={84} tone={role === 'owner' ? 'teal' : 'violet'} />
+              <Art kind={role === 'owner' ? 'shield' : 'shirt'} size={84} tone={role === 'owner' ? 'teal' : 'volt'} />
             </Float>
           }
           title={role === 'owner' ? 'Your full name' : 'What should teammates call you?'}
@@ -416,7 +416,7 @@ export default function Onboarding() {
       content = (
         <Stage
           title="Which turf is yours?"
-          body="Pick it from the list, or add it if it isn’t on Turfy yet."
+          body="Pick it from the list, or add it if it isn’t on LineUp yet."
           footer={
             <Button
               label="Continue"
@@ -516,11 +516,11 @@ export default function Onboarding() {
             onPress={async () => {
               tap();
               const r = await locateMe();
-              const here = useTurfy.getState().here;
+              const here = useLineUp.getState().here;
               if (r === 'ok' && here) {
                 setNt((cur) => ({ ...cur, coords: here.coords }));
                 setExact(true);
-              } else useTurfy.getState().showToast(r === 'denied' ? 'Location is off. We’ll pin the middle of your area' : 'Couldn’t find you here. We’ll pin the middle of your area');
+              } else useLineUp.getState().showToast(r === 'denied' ? 'Location is off. We’ll pin the middle of your area' : 'Couldn’t find you here. We’ll pin the middle of your area');
             }}
             style={styles.locate}>
             <Art kind="pin" size={44} tone="teal" />
@@ -546,11 +546,11 @@ export default function Onboarding() {
         <Stage
           art={
             <Float depth={1.1} rotate={-6} style={{ alignSelf: 'flex-start' }}>
-              <Art kind="shield" size={88} tone="violet" />
+              <Art kind="shield" size={88} tone="volt" />
             </Float>
           }
           title="Show us it’s you"
-          body="Turfy checks every owner before players can book. Only our verification team sees these."
+          body="LineUp checks every owner before players can book. Only our verification team sees these."
           footer={
             <Button
               label="Continue"
@@ -654,13 +654,13 @@ export default function Onboarding() {
               glow={color.go}
               items={[
                 { kind: 'store', x: 0.5, y: 0.5, size: 110, depth: 1, tone: 'teal' },
-                { kind: 'shield', x: 0.18, y: 0.35, size: 54, depth: 1.6, tone: 'violet', rotate: -12 },
+                { kind: 'shield', x: 0.18, y: 0.35, size: 54, depth: 1.6, tone: 'volt', rotate: -12 },
                 { kind: 'coin', x: 0.82, y: 0.3, size: 50, depth: 1.8, rotate: 10 },
               ]}
             />
           }
           title="Ready to send"
-          body="Check it over. Turfy usually verifies within a day, and texts you when it’s done."
+          body="Check it over. LineUp usually verifies within a day, and texts you when it’s done."
           footer={
             <Button
               label="Submit for verification"
@@ -677,7 +677,7 @@ export default function Onboarding() {
           }>
           <Card padded={false}>
             {[
-              { icon: 'store-outline' as const, title: turfName, sub: `${turfArea}${chosenTurf ? ', listed on Turfy' : ', new listing'}` },
+              { icon: 'store-outline' as const, title: turfName, sub: `${turfArea}${chosenTurf ? ', listed on LineUp' : ', new listing'}` },
               { icon: 'card-account-details-outline' as const, title: name.trim(), sub: `NID ending ${nid.slice(-4)}, ${docs.licence ? '4' : '3'} photos` },
               { icon: 'bank-transfer-in' as const, title: `${payout}, ${account.replace(/\D/g, '').replace(/.(?=.{4})/g, '•')}`, sub: 'Weekly payouts' },
             ].map((r, i) => (
@@ -697,7 +697,7 @@ export default function Onboarding() {
           <View style={{ gap: space.md }}>
             {[
               { done: true, text: 'You send your details' },
-              { done: false, text: 'Turfy checks your ID and turf, usually within a day' },
+              { done: false, text: 'LineUp checks your ID and turf, usually within a day' },
               { done: false, text: 'Your turf goes live and players can book' },
             ].map((s, i) => (
               <View key={s.text} style={styles.perk}>

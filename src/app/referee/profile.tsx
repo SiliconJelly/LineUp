@@ -6,16 +6,16 @@ import { AppearancePicker } from '@/components/settings';
 import { Avatar, Button, Card, Chip, List, ListRow, Screen, Section, Stat, taka, Txt } from '@/components/ui';
 import { useNow } from '@/hooks/useNow';
 import { useReferee } from '@/hooks/useReferee';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { color, radius, space } from '@/theme/tokens';
 
 export default function RefereeProfile() {
   const now = useNow(60_000);
   const r = useReferee(now);
-  const turfs = useTurfy((s) => s.turfs);
-  const session = useTurfy((s) => s.session);
-  const signOut = useTurfy((s) => s.signOut);
-  const deleteAccount = useTurfy((s) => s.deleteAccount);
+  const turfs = useLineUp((s) => s.turfs);
+  const session = useLineUp((s) => s.session);
+  const signOut = useLineUp((s) => s.signOut);
+  const deleteAccount = useLineUp((s) => s.deleteAccount);
   const [confirm, setConfirm] = useState(false);
 
   return (

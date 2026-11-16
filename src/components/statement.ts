@@ -23,7 +23,7 @@ h1{font-size:20px;margin:0}h2{font-size:14px;margin:24px 0 8px}
 .muted{color:#4D5A51}table{width:100%;border-collapse:collapse}td,th{padding:6px 4px;border-bottom:1px solid #E1E4DC;text-align:left}
 .n{text-align:right;font-variant-numeric:tabular-nums}.total td{font-weight:700;border-top:2px solid #0E1A13}
 </style></head><body>
-<h1>${esc(turfName)}</h1><div class="muted">Statement for ${esc(p.label)} (${p.from} to ${p.to}). Made with Turfy.</div>
+<h1>${esc(turfName)}</h1><div class="muted">Statement for ${esc(p.label)} (${p.from} to ${p.to}). Made with LineUp.</div>
 <h2>Summary</h2><table>
 <tr><td>Bookings paid</td><td class="n">${tk(s.bookingIncome)}</td></tr>
 <tr><td>Memberships</td><td class="n">${tk(s.memberIncome)}</td></tr>

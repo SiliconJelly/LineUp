@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { color, space } from '@/theme/tokens';
 
 import { Avatar, Icon, List, ListRow, Pill, Sheet, taka, tap, Txt } from './ui';
@@ -14,10 +14,10 @@ type Slot = { bookingId: string; date: string; hour: number };
  * match at the same hour shows as busy and can't be picked.
  */
 export function RefereeRow({ turfId, refereeId, canAssign, onAssign, slot }: { turfId: string; refereeId?: string; canAssign: boolean; onAssign: (id: string | null) => void; slot?: Slot }) {
-  const referees = useTurfy((s) => s.referees);
-  const bookings = useTurfy((s) => s.bookings);
-  const turfs = useTurfy((s) => s.turfs);
-  const toast = useTurfy((s) => s.showToast);
+  const referees = useLineUp((s) => s.referees);
+  const bookings = useLineUp((s) => s.bookings);
+  const turfs = useLineUp((s) => s.turfs);
+  const toast = useLineUp((s) => s.showToast);
   const [open, setOpen] = useState(false);
   const ref = refereeId ? referees[refereeId] : undefined;
   const staff = Object.values(referees).filter((r) => r.turfIds.includes(turfId));

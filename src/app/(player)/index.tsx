@@ -1,17 +1,16 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
+import { backendEnabled } from '@/backend/client';
 import { useKit } from '@/components/actions';
 import { Art } from '@/components/art';
 import { PlayerCard } from '@/components/card';
 import { prizePool } from '@/components/cups';
 import { Floodlight } from '@/components/glow';
-import { GameRow, GameTile } from '@/components/nearby';
+import { Matchday, RefuelCard } from '@/components/matchday';
+import { GameRow } from '@/components/nearby';
 import { Tile } from '@/components/tile';
-import { TopUpSheet } from '@/components/topup';
-import { MatchRow } from '@/components/pitch';
 import { Avatar, Button, Card, firstName, FormStrip, greeting, hourLabel, Icon, IconButton, List, Screen, Section, taka, Txt } from '@/components/ui';
 import { useAtTurf } from '@/hooks/useAtTurf';
 import { checkinWindow, clockMs, mmss, nightKey, periodMs, score, SIDE_NAME } from '@/data/game';
@@ -20,7 +19,7 @@ import { playerCard, positionName } from '@/data/rating';
 import type { Booking, Game } from '@/data/types';
 import { useHere } from '@/hooks/useHere';
 import { useNow } from '@/hooks/useNow';
-import { ME_ID, useTurfy, walletBalance } from '@/store/useTurfy';
+import { ME_ID, useLineUp, walletBalance } from '@/store/useLineUp';
 import { color, font, radius, space, tier } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
@@ -45,13 +44,13 @@ function Steps({ done }: { done: number }) {
 
 /** Your next game, as a scoreboard. */
 function NextUp({ booking, live, now }: { booking?: Booking; live?: Game; now: number }) {
-  const turf = useTurfy((s) => (booking ? s.turfs[booking.turfId] : undefined));
+  const turf = useLineUp((s) => (booking ? s.turfs[booking.turfId] : undefined));
 
   if (!booking || !turf) {
     return (
       <Card style={{ gap: space.md }}>
         <Txt v="headline">No game booked tonight</Txt>
-        <Txt v="dim">Join a game that’s short of players, or start one at an empty pitch and we’ll fill it.</Txt>
+        <Txt v="dim">Join a game that’s short of players, or start one at a free turf and we’ll fill it.</Txt>
         <Button icon="lightning-bolt" label="Find me a game" onPress={() => router.push('/find')} />
       </Card>
     );
@@ -101,7 +100,7 @@ function NextUp({ booking, live, now }: { booking?: Booking; live?: Game; now: n
       : win.state === 'early'
         ? `${booking.rosterIds.length} coming. Check-in opens 15 minutes before.`
         : win.state === 'open'
-          ? 'Check-in is open. Tap when you reach the pitch.'
+          ? 'Check-in is open. Tap when you reach the turf.'
           : 'This slot has ended.';
 
   return (
@@ -126,6 +125,16 @@ function NextUp({ booking, live, now }: { booking?: Booking; live?: Game; now: n
         </Txt>
       </View>
       <Steps done={step} />
+      {!backendEnabled && win.state === 'early' ? (
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={8}
+          onPress={() => useLineUp.setState((st) => ({ bookings: { ...st.bookings, [booking.id]: { ...booking, hour: new Date().getHours() } } }))}>
+          <Txt v="caption" tint={color.onBoardDim} style={{ textDecorationLine: 'underline' }}>
+            Demo: jump to kick-off
+          </Txt>
+        </Pressable>
+      ) : null}
       <Button
         kind="light"
         icon={here ? 'whistle-outline' : 'map-marker-check-outline'}
@@ -137,7 +146,7 @@ function NextUp({ booking, live, now }: { booking?: Booking; live?: Game; now: n
 }
 
 function InboxButton() {
-  const unread = useTurfy((s) => Object.values(s.chats).reduce((n, c) => n + c.unread, 0));
+  const unread = useLineUp((s) => Object.values(s.chats).reduce((n, c) => n + c.unread, 0));
   return (
     <View>
       <IconButton icon="message-text-outline" label={unread ? `Messages, ${unread} unread` : 'Messages'} filled onPress={() => router.push('/messages')} />
@@ -153,36 +162,36 @@ function InboxButton() {
 }
 
 export default function Home() {
-  const me = useTurfy((s) => s.players[ME_ID]);
-  const bookings = useTurfy((s) => s.bookings);
-  const games = useTurfy((s) => s.games);
-  const lobbies = useTurfy((s) => s.lobbies);
-  const matches = useTurfy((s) => s.matches);
-  const turfs = useTurfy((s) => s.turfs);
-  const tournaments = useTurfy((s) => s.tournaments);
-  const balance = useTurfy(walletBalance);
+  const me = useLineUp((s) => s.players[ME_ID]);
+  const bookings = useLineUp((s) => s.bookings);
+  const games = useLineUp((s) => s.games);
+  const lobbies = useLineUp((s) => s.lobbies);
+  const turfs = useLineUp((s) => s.turfs);
+  const tournaments = useLineUp((s) => s.tournaments);
+  const balance = useLineUp(walletBalance);
   const kit = useKit();
   const live = Object.values(games).find((g) => g.status !== 'finished' && g.refereeId === ME_ID);
   const now = useNow(live ? 1000 : 30_000);
   const here = useHere();
-  const [topUp, setTopUp] = useState(false);
   const at = useAtTurf(now);
   const atTurf = at ? turfs[at.turfId] : undefined;
+  const machines = useLineUp((s) => s.machines);
 
   const tonight = nightKey(now);
   const mine = Object.values(bookings)
     .filter((b) => b.bookedById === ME_ID && b.date === tonight)
     .sort((a, b) => night(a.hour) - night(b.hour));
   const next = live ? bookings[live.bookingId] : (mine.find((b) => checkinWindow(b, now).state !== 'over') ?? mine[0]);
+  // It's time: your slot's check-in is open, or your game is on.
+  const matchday = next && (checkinWindow(next, now).state === 'open' || Object.values(games).some((g) => g.bookingId === next.id && g.status !== 'finished')) ? next : undefined;
+  const turfNow = matchday?.turfId ?? at?.turfId;
+  const machineHere = turfNow ? Object.values(machines).find((m) => m.turfId === turfNow) : undefined;
   const card = playerCard(me, games);
   const yours = lobbies.filter((l) => l.joinedIds.includes(ME_ID) && !slotOver(l.hour, now) && !(l.hostId === ME_ID && l.status === 'booked'));
   const near = lobbies
     .filter((l) => lobbyOpen(l, now) && !l.joinedIds.includes(ME_ID))
     .sort((a, b) => metres(here.coords, turfs[a.turfId].coords) - metres(here.coords, turfs[b.turfId].coords))
     .slice(0, 6);
-  const liveMatches = Object.values(matches)
-    .filter((m) => m.status === 'live')
-    .slice(0, 3);
   const cup = Object.values(tournaments)
     .filter((t) => t.status === 'registering')
     .sort((a, b) => prizePool(b) - prizePool(a))[0];
@@ -202,6 +211,15 @@ export default function Home() {
         <IconButton icon="qrcode-scan" label="Scan to pay" filled onPress={() => router.push('/scan')} />
         <InboxButton />
       </View>
+
+      {/* It's time: your slot, the clock, your numbers and a cold drink come first. */}
+      {matchday ? (
+        <>
+          <Matchday booking={matchday} />
+          <RefuelCard turfId={matchday.turfId} />
+          <Tile tone="carbon" art="boot" size="sm" title="Rent gear" caption="Boots, kits, balls from the desk" onPress={() => router.push({ pathname: '/shop/[turfId]', params: { turfId: matchday.turfId } })} />
+        </>
+      ) : null}
 
       {/* You, lit up: your card, your form, your money */}
       <View style={styles.hero}>
@@ -227,7 +245,7 @@ export default function Home() {
         </View>
       </View>
 
-      {atTurf ? (
+      {!matchday && atTurf ? (
         <View style={styles.atTurf}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
             <View style={styles.hereDot} />
@@ -235,17 +253,15 @@ export default function Home() {
               You’re at {atTurf.name}
             </Txt>
           </View>
-          <View style={{ flexDirection: 'row', gap: space.md }}>
-            <Tile tone="ocean" art="boot" size="sm" title="Rent gear" caption="Boots, kits, balls" onPress={() => router.push({ pathname: '/shop/[turfId]', params: { turfId: atTurf.id, tab: 'rental' } })} style={{ flex: 1 }} />
-            <Tile tone="berry" art="can" size="sm" title="Drinks" caption="From the machine" onPress={() => router.push({ pathname: '/shop/[turfId]', params: { turfId: atTurf.id, tab: 'drink' } })} style={{ flex: 1 }} />
-          </View>
+          <RefuelCard turfId={atTurf.id} />
+          <Tile tone="carbon" art="boot" size="sm" title="Rent gear" caption="Boots, kits, balls from the desk" onPress={() => router.push({ pathname: '/shop/[turfId]', params: { turfId: atTurf.id } })} />
         </View>
       ) : null}
 
       <View style={{ gap: space.md }}>
         <Tile
-          tone="violet"
-          art="ball"
+          tone="volt"
+          art="ballOrbit"
           size="lg"
           title="Find me a game"
           caption={near.length ? `${near.length} near you need players tonight` : 'We’ll match you to the closest game'}
@@ -254,13 +270,21 @@ export default function Home() {
           onPress={() => router.push('/find')}
         />
         <View style={{ flexDirection: 'row', gap: space.md }}>
-          <Tile tone="teal" art="pin" size="sm" title="Book a pitch" caption="Live on the map" onPress={() => router.push({ pathname: '/play', params: { tab: 'pitches' } })} style={{ flex: 1 }} />
-          <Tile tone="coral" art="qr" size="sm" title="Scan and pay" caption="Turf desk QR" onPress={() => router.push('/scan')} style={{ flex: 1 }} />
+          <Tile tone="carbon" art="pin" size="sm" title="Book a turf" caption="Find a slot at your local area" onPress={() => router.push({ pathname: '/play', params: { tab: 'pitches' } })} style={{ flex: 1 }} />
+          <Tile
+            tone="ocean"
+            art="redbull"
+            size="sm"
+            title="Scan to buy"
+            caption={machineHere ? 'Make hydration break count' : 'Machine, desk or pass'}
+            hint={machineHere ? 'Opens the drinks machine at this turf' : 'Opens the scanner'}
+            onPress={() => (machineHere ? router.push({ pathname: '/vend/[machineId]', params: { machineId: machineHere.id } }) : router.push('/scan'))}
+            style={{ flex: 1 }}
+          />
         </View>
-        <Tile tone="sun" art="coin" size="sm" title="Buy points" caption="Pay any bank or wallet app with Bangla QR" onPress={() => setTopUp(true)} />
       </View>
 
-      <NextUp booking={next} live={live} now={now} />
+      {matchday ? null : <NextUp booking={next} live={live} now={now} />}
 
       {yours.length ? (
         <Section title="Your open games">
@@ -269,16 +293,6 @@ export default function Home() {
               <GameRow key={l.id} lobby={l} from={here.coords} now={now} />
             ))}
           </List>
-        </Section>
-      ) : null}
-
-      {near.length ? (
-        <Section title="Games near you" action={{ label: 'See map', onPress: () => router.push('/play') }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.lg }} contentContainerStyle={{ gap: space.md, paddingHorizontal: space.lg }}>
-            {near.map((l) => (
-              <GameTile key={l.id} lobby={l} from={here.coords} now={now} />
-            ))}
-          </ScrollView>
         </Section>
       ) : null}
 
@@ -302,17 +316,6 @@ export default function Home() {
         </Pressable>
       ) : null}
 
-      {liveMatches.length ? (
-        <Section title="Live now" action={{ label: 'Cups', onPress: () => router.push('/cups') }}>
-          <List inset={0}>
-            {liveMatches.map((m) => (
-              <MatchRow key={m.id} match={m} />
-            ))}
-          </List>
-        </Section>
-      ) : null}
-
-      <TopUpSheet open={topUp} onClose={() => setTopUp(false)} />
     </Screen>
   );
 }

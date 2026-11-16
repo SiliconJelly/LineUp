@@ -29,4 +29,4 @@ export function daysLabel(t: number, now = Date.now()) {
 export const shortDate = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 /** The public registration and payment page for a turf. */
-export const joinUrl = (turfId: string) => `turfy.app/join/${turfId}`;
+export const joinUrl = (turfId: string) => `lineup.app/join/${turfId}`;

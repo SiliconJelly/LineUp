@@ -1,16 +1,16 @@
 {
   "expo": {
-    "name": "Turfy",
-    "slug": "turfy",
+    "name": "LineUp",
+    "slug": "lineup",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "turfy",
+    "scheme": "lineup",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#0A0D1C",
-    "description": "Find a game near you, book a pitch, build your player card, pay with points at the turf and play for prize money in Dhaka.",
+    "backgroundColor": "#0B0D0C",
+    "description": "Find a game near you, book a pitch, build your player card, and buy drinks from the turf's machine with bKash or points.",
     "ios": {
-      "bundleIdentifier": "com.siliconjelly.turfy",
+      "bundleIdentifier": "com.siliconjelly.lineup",
       "supportsTablet": false,
       "config": {
         "usesNonExemptEncryption": false
@@ -102,14 +102,22 @@
             "NSPrivacyCollectedDataTypePurposes": [
               "NSPrivacyCollectedDataTypePurposeAppFunctionality"
             ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePreciseLocation",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
           }
         ]
       }
     },
     "android": {
-      "package": "com.siliconjelly.turfy",
+      "package": "com.siliconjelly.lineup",
       "adaptiveIcon": {
-        "backgroundColor": "#0A0D1C",
+        "backgroundColor": "#0B0D0C",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -133,11 +141,11 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#F5F3FF",
+          "backgroundColor": "#F4F6EF",
           "image": "./assets/images/splash-icon-light.png",
           "imageWidth": 96,
           "dark": {
-            "backgroundColor": "#0A0D1C",
+            "backgroundColor": "#0B0D0C",
             "image": "./assets/images/splash-icon.png"
           }
         }
@@ -145,13 +153,13 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Turfy uses your location to show turfs and games near you, and to check you in when you reach the pitch."
+          "locationWhenInUsePermission": "LineUp uses your location to show turfs and games near you, and to check you in when you reach the pitch."
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Turfy uses the camera to scan a turf's Bangla QR code and, for turf owners, to photograph verification documents.",
+          "cameraPermission": "Scan a turf's QR code or a drinks machine's sticker, take a photo for your player card, or, for turf owners, photograph verification documents.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
@@ -161,11 +169,39 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Turf owners add photos of their ID and trade licence so Turfy can verify the turf is theirs.",
-          "cameraPermission": "Turfy uses the camera to scan a turf's Bangla QR code and, for turf owners, to photograph verification documents.",
+          "photosPermission": "Add a photo to your player card. Turf owners also add photos of their ID so LineUp can verify the turf is theirs.",
+          "cameraPermission": "Take a photo for your player card, scan a turf's QR code to pay, or, for turf owners, photograph verification documents.",
           "microphonePermission": false
         }
-      ]
+      ],
+      [
+        "react-native-ble-plx",
+        {
+          "isBackgroundEnabled": false,
+          "modes": [],
+          "neverForLocation": true,
+          "bluetoothAlwaysPermission": "LineUp uses Bluetooth to find the drinks machine you're standing at and to pass it your paid order, even when the machine is offline."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#C6F432"
+        }
+      ],
+      [
+        "./plugins/with-wallet-apps",
+        {
+          "packages": [
+            "com.bKash.customerapp",
+            "com.konasl.nagad",
+            "com.dbbl.mbs.apps.main"
+          ],
+          "schemes": []
+        }
+      ],
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,

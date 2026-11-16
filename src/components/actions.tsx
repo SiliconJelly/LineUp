@@ -3,16 +3,16 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { daysLabel, memberStatus, shortDate, statusCopy } from '@/data/business';
 import type { Member, Plan, Turf } from '@/data/types';
-import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { themed } from '@/theme/scheme';
 import { color, DEFAULT_KIT, font, KITS, radius, space } from '@/theme/tokens';
 
-import { BallMark } from './brand';
+import { LineUpMark } from './brand';
 import { Icon, Pill, tap, Txt } from './ui';
 
 /** Your kit colour, used to light screens that are about you. */
 export function useKit() {
-  return useTurfy((s) => s.players[ME_ID]?.kit) ?? DEFAULT_KIT;
+  return useLineUp((s) => s.players[ME_ID]?.kit) ?? DEFAULT_KIT;
 }
 
 /** A turf membership, shaped like a bank card. Colour comes from the turf so each looks its own. */
@@ -41,7 +41,7 @@ export function MembershipCard({ member, turf, plan, now, onPress, width = 280 }
               {plan.name}
             </Txt>
           </View>
-          <BallMark size={26} ball={color.onBoard} panel={color.board} />
+          <LineUpMark size={22} tint={color.onBoard} />
         </View>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <View>

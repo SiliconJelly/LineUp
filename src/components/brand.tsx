@@ -14,15 +14,76 @@ import Svg, {
   Defs,
   G,
   Line,
+  LinearGradient,
   Polygon,
+  Stop,
 } from "react-native-svg";
 
-import { color, motion } from "@/theme/tokens";
-import { themed } from '@/theme/scheme';
+import { themed } from "@/theme/scheme";
+import { color, font, motion } from "@/theme/tokens";
+
+import { Txt } from "./ui";
 
 const native = Platform.OS !== "web";
 
-/* ---------- The mark ---------- */
+/* ---------- The LineUp mark ---------- */
+
+/**
+ * The L: a slanted stem and foot, like a player leaning into a run, with the
+ * ball rolling off the end. Geometry shared with scripts/make-icons.py so the
+ * app icon and the in-app mark match. Units: the box is 108 by 90.
+ */
+export const MARK = {
+  box: [4, 2, 108, 90] as const,
+  stem: [[37.5, 6], [61.5, 6], [32, 88], [8, 88]] as const,
+  foot: [[15.9, 66], [85.9, 66], [78, 88], [8, 88]] as const,
+  ring: { cx: 99, cy: 79, r: 7.5, stroke: 3.6 },
+  hex: 3.4,
+};
+
+const pts = (list: readonly (readonly [number, number])[]) => list.map(([x, y]) => `${x},${y}`).join(" ");
+const hexagon = (cx: number, cy: number, r: number) =>
+  Array.from({ length: 6 }, (_, i) => `${(cx + r * Math.cos(rad(30 + i * 60))).toFixed(2)},${(cy + r * Math.sin(rad(30 + i * 60))).toFixed(2)}`).join(" ");
+
+/**
+ * LineUp's mark. Volt on black by default; pass `tint` for one-colour use
+ * (the white app icon, cards, receipts). `size` is the height.
+ */
+export function LineUpMark({ size = 40, tint }: { size?: number; tint?: string }) {
+  const [x0, y0, w, h] = MARK.box;
+  const fill = tint ?? "url(#volt)";
+  const { cx, cy, r, stroke } = MARK.ring;
+  return (
+    <View aria-hidden style={{ width: (size * w) / h, height: size }}>
+      <Svg width="100%" height="100%" viewBox={`${x0} ${y0} ${w} ${h}`}>
+        {tint ? null : (
+          <Defs>
+            <LinearGradient id="volt" x1="0" y1="0" x2="0.4" y2="1">
+              <Stop offset="0" stopColor="#E2FF6B" />
+              <Stop offset="1" stopColor="#A8E01F" />
+            </LinearGradient>
+          </Defs>
+        )}
+        <Polygon points={pts(MARK.stem)} fill={fill} />
+        <Polygon points={pts(MARK.foot)} fill={fill} />
+        <Circle cx={cx} cy={cy} r={r} fill="none" stroke={tint ?? "#C6F432"} strokeWidth={stroke} />
+        <Polygon points={hexagon(cx, cy, MARK.hex)} fill={tint ?? "#C6F432"} />
+      </Svg>
+    </View>
+  );
+}
+
+/** The mark and the name side by side, for the top of sign-in and receipts. */
+export function Wordmark({ size = 28, tint }: { size?: number; tint?: string }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: size * 0.35 }} accessible accessibilityRole="header" accessibilityLabel="LineUp">
+      <LineUpMark size={size} tint={tint} />
+      <Txt style={{ fontFamily: font.bodySemi, fontSize: size * 0.9, lineHeight: size * 1.05, color: tint ?? color.ink, letterSpacing: -0.4 }}>LineUp</Txt>
+    </View>
+  );
+}
+
+/* ---------- The ball ---------- */
 
 const rad = (d: number) => (d * Math.PI) / 180;
 const pentagon = (cx: number, cy: number, r: number, startDeg: number) =>
@@ -37,8 +98,8 @@ const OUTER_D = 0.86;
 const OUTER_R = 0.3;
 
 /**
- * Turfy's mark: a match ball drawn from a centre panel and five edge panels.
- * Chalk on night by default, or any two colours.
+ * A match ball drawn from a centre panel and five edge panels: the Play tab
+ * and anywhere the app means "a game". Chalk on night by default.
  */
 export function BallMark({
   size = 96,
@@ -98,11 +159,10 @@ export function BallMark({
 let played = false;
 
 /**
- * The opening moment. The native splash shows the ball on night green; this
- * picks up from the same frame, gives the ball a kick (a small wind-up, then
- * a spin as it flies at you) and pulls the night apart to both sides to reveal
- * the app. About 0.9 seconds, once per launch. With reduced motion it simply
- * fades.
+ * The opening moment. The native splash shows the L on black; this picks up
+ * from the same frame, winds the mark back a touch, then flies it at you while
+ * the black pulls apart to both sides to reveal the app. About 0.9 seconds,
+ * once per launch. With reduced motion it simply fades.
  */
 export function LaunchCurtain() {
   const { width } = useWindowDimensions();
@@ -144,7 +204,7 @@ export function LaunchCurtain() {
   });
   const spin = t.interpolate({
     inputRange: [0, 0.22, 1],
-    outputRange: ["0deg", "-24deg", "300deg"],
+    outputRange: ["0deg", "-6deg", "0deg"],
   });
   const ballOpacity = t.interpolate({
     inputRange: [0, 0.5, 0.78],
@@ -178,7 +238,7 @@ export function LaunchCurtain() {
             transform: [{ scale }, { rotate: spin }],
           }}
         >
-          <BallMark size={96} />
+          <LineUpMark size={72} />
         </Animated.View>
       </View>
     </Animated.View>

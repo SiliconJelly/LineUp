@@ -10,13 +10,13 @@ import { checkinWindow, CHECKIN_RADIUS_M, clockTime, distanceLabel, distanceM, s
 import type { Turf } from '@/data/types';
 import { useNow } from '@/hooks/useNow';
 import { realtime } from '@/realtime';
-import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, radius, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
 type Problem = { kind: 'denied' } | { kind: 'far'; metres: number } | { kind: 'error' };
 
-/** One location fix, checked against the pitch. */
+/** One location fix, checked against the turf. */
 async function atTurf(turf: Turf): Promise<true | Problem> {
   const perm = await Location.requestForegroundPermissionsAsync();
   if (perm.status !== 'granted') return { kind: 'denied' };
@@ -33,15 +33,15 @@ async function atTurf(turf: Turf): Promise<true | Problem> {
 
 export default function BookingScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const booking = useTurfy((s) => s.bookings[id]);
-  const turf = useTurfy((s) => (booking ? s.turfs[booking.turfId] : undefined));
-  const session = useTurfy((s) => s.session);
-  const players = useTurfy((s) => s.players);
-  const games = useTurfy((s) => s.games);
-  const checkIn = useTurfy((s) => s.checkIn);
-  const addWalkIn = useTurfy((s) => s.addWalkIn);
-  const markPaid = useTurfy((s) => s.markBookingPaid);
-  const assignReferee = useTurfy((s) => s.assignReferee);
+  const booking = useLineUp((s) => s.bookings[id]);
+  const turf = useLineUp((s) => (booking ? s.turfs[booking.turfId] : undefined));
+  const session = useLineUp((s) => s.session);
+  const players = useLineUp((s) => s.players);
+  const games = useLineUp((s) => s.games);
+  const checkIn = useLineUp((s) => s.checkIn);
+  const addWalkIn = useLineUp((s) => s.addWalkIn);
+  const markPaid = useLineUp((s) => s.markBookingPaid);
+  const assignReferee = useLineUp((s) => s.assignReferee);
   const now = useNow(30_000);
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -107,7 +107,7 @@ export default function BookingScreen() {
           </>
         )
       }>
-      {/* Step one: be at the pitch */}
+      {/* Step one: be at the turf */}
       {isRef ? (
         <Card style={{ gap: space.sm }}>
           <View style={styles.status}>
@@ -178,7 +178,7 @@ export default function BookingScreen() {
             </View>
           ) : (
             <>
-              <Txt v="dim">Turfy checks your location once to confirm you’re at {turf.name}.</Txt>
+              <Txt v="dim">LineUp checks your location once to confirm you’re at {turf.name}.</Txt>
               <Button icon="map-marker-check-outline" label={checking ? 'Checking location…' : 'I’m here, check me in'} disabled={checking} onPress={tryCheckIn} />
             </>
           )}
@@ -189,9 +189,9 @@ export default function BookingScreen() {
               <View style={{ flex: 1, gap: space.sm }}>
                 <Txt>
                   {problem.kind === 'far'
-                    ? `You’re ${distanceLabel(problem.metres)} from ${turf.name}. Try again when you’re at the pitch.`
+                    ? `You’re ${distanceLabel(problem.metres)} from ${turf.name}. Try again when you’re at the turf.`
                     : problem.kind === 'denied'
-                      ? 'Location is off for Turfy. Turn it on, or ask whoever is refereeing to mark you as here.'
+                      ? 'Location is off for LineUp. Turn it on, or ask whoever is refereeing to mark you as here.'
                       : 'Your location couldn’t be found. Step out from under cover and try again.'}
                 </Txt>
                 {problem.kind === 'denied' && Platform.OS !== 'web' ? (

@@ -169,7 +169,7 @@ export function gamesFor(playerId: string, games: Record<string, Game>) {
 }
 
 /**
- * Career numbers: what the player brought into Turfy plus every refereed game
+ * Career numbers: what the player brought into LineUp plus every refereed game
  * since. Derived, never stored, so undoing an event or fixing a game is safe.
  */
 export function career(p: Player, games: Record<string, Game>): { stats: PlayerStats; form: Result[] } {

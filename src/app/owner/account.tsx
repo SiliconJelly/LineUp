@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Share, StyleSheet, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 
+import { backendEnabled } from '@/backend/client';
 import { Art } from '@/components/art';
 import { KycBanner } from '@/components/earnings';
 import { LegalLinks } from '@/components/legal';
@@ -14,7 +15,7 @@ import type { Referee, ShopOrder } from '@/data/types';
 import { useNow } from '@/hooks/useNow';
 import { useOwner } from '@/hooks/useOwner';
 import { turfQr } from '@/payments/banglaqr';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { themed } from '@/theme/scheme';
 import { color, font, radius, space } from '@/theme/tokens';
 
@@ -32,20 +33,27 @@ function Price({ value, label, onChange }: { value: number; label: string; onCha
 }
 
 export default function TurfSettings() {
-  const session = useTurfy((s) => s.session);
-  const signOut = useTurfy((s) => s.signOut);
-  const deleteAccount = useTurfy((s) => s.deleteAccount);
-  const toast = useTurfy((s) => s.showToast);
-  const referees = useTurfy((s) => s.referees);
-  const setTurfPrice = useTurfy((s) => s.setTurfPrice);
-  const setPlanPrice = useTurfy((s) => s.setPlanPrice);
-  const addReferee = useTurfy((s) => s.addReferee);
-  const removeReferee = useTurfy((s) => s.removeReferee);
-  const kyc = useTurfy((s) => s.kyc[s.session?.turfId ?? '']);
-  const shopItems = useTurfy((s) => s.shopItems);
-  const orders = useTurfy((s) => s.orders);
-  const setItemStock = useTurfy((s) => s.setItemStock);
-  const markOrder = useTurfy((s) => s.markOrder);
+  const session = useLineUp((s) => s.session);
+  const signOut = useLineUp((s) => s.signOut);
+  const deleteAccount = useLineUp((s) => s.deleteAccount);
+  const toast = useLineUp((s) => s.showToast);
+  const referees = useLineUp((s) => s.referees);
+  const setTurfPrice = useLineUp((s) => s.setTurfPrice);
+  const setPlanPrice = useLineUp((s) => s.setPlanPrice);
+  const addReferee = useLineUp((s) => s.addReferee);
+  const removeReferee = useLineUp((s) => s.removeReferee);
+  const kyc = useLineUp((s) => s.kyc[s.session?.turfId ?? '']);
+  const shopItems = useLineUp((s) => s.shopItems);
+  const orders = useLineUp((s) => s.orders);
+  const setItemStock = useLineUp((s) => s.setItemStock);
+  const markOrder = useLineUp((s) => s.markOrder);
+  const machines = useLineUp((s) => s.machines);
+  const claimMachine = useLineUp((s) => s.claimMachine);
+  const [pairing, setPairing] = useState(false);
+  const [vmId, setVmId] = useState('');
+  const [vmCode, setVmCode] = useState('');
+  const [vmName, setVmName] = useState('');
+  const [vmError, setVmError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Referee | null>(null);
   const { turf, plans, turfId, members } = useOwner();
   const now = useNow(60_000);
@@ -60,14 +68,28 @@ export default function TurfSettings() {
   const staff = Object.values(referees).filter((r) => r.turfIds.includes(turfId));
   const overdue = members.filter((m) => memberStatus(m, now) === 'overdue').length;
 
-  const items = Object.values(shopItems).filter((i) => i.turfId === turfId);
+  const items = Object.values(shopItems).filter((i) => i.turfId === turfId && i.kind === 'rental');
   const open = Object.values(orders)
-    .filter((o) => o.turfId === turfId && (o.status === 'paid' || o.status === 'collected'))
+    .filter((o) => o.turfId === turfId && !o.machineId && (o.status === 'paid' || o.status === 'collected'))
     .sort((a, b) => b.at - a.at);
+  const mine = Object.values(machines).filter((m) => m.turfId === turfId);
+  const sold = Object.values(orders).filter((o) => o.turfId === turfId && o.machineId && o.status === 'dispensed' && now - o.at < 12 * 3600_000);
+
+  const pair = () => {
+    const err = claimMachine(vmId, vmCode.trim(), turfId, vmName);
+    if (err) return setVmError(err.error);
+    tap('success');
+    toast('Paired. Set how many of each drink you loaded');
+    setPairing(false);
+    setVmId('');
+    setVmCode('');
+    setVmName('');
+    setVmError(null);
+  };
 
   const invite = (r: Pick<Referee, 'name' | 'phone'>) =>
     Share.share({
-      message: `${r.name.split(' ')[0]}, you're a referee at ${turf?.name} on Turfy. Get the app and sign in with ${r.phone}: your matches will be waiting. https://turfy.app`,
+      message: `${r.name.split(' ')[0]}, you're a referee at ${turf?.name} on LineUp. Get the app and sign in with ${r.phone}: your matches will be waiting. https://lineup.app`,
     }).catch(() => {});
 
   const saveReferee = () => {
@@ -153,7 +175,56 @@ export default function TurfSettings() {
         )}
       </Section>
 
-      <Section title="Rentals and drinks">
+      <Section title="Drinks machines" action={{ label: 'Pair', onPress: () => setPairing(true) }}>
+        <Txt v="label">
+          Players pay at the machine with bKash, any Bangla QR app or points. {sold.length ? `Tonight: ${sold.length} sold, ${taka(sold.reduce((n, o) => n + o.total, 0))}.` : ''}
+        </Txt>
+        {mine.length ? (
+          mine.map((m) => {
+            const seen = m.lastSeen ? Math.round((now - m.lastSeen) / 60_000) : null;
+            const online = seen !== null && seen < 2;
+            const drinks = Object.values(shopItems)
+              .filter((i) => i.machineId === m.id)
+              .sort((a, b) => (a.slot ?? '').localeCompare(b.slot ?? ''));
+            return (
+              <List key={m.id}>
+                <ListRow
+                  left={<Art kind="can" size={40} tone="ocean" />}
+                  title={m.name}
+                  subtitle={m.fault ? m.fault : online ? `Online. ${m.id}, firmware ${m.firmware ?? '?'}` : seen === null ? `${m.id}. Not seen yet` : `Last seen ${seen < 120 ? `${seen} minutes` : `${Math.round(seen / 60)} hours`} ago`}
+                  right={<Pill label={m.fault ? 'Needs a look' : online ? 'Online' : 'Offline'} tone={m.fault ? 'warn' : online ? 'go' : 'neutral'} />}
+                  chevron={false}
+                />
+                {drinks.map((it) => (
+                  <ListRow
+                    key={it.id}
+                    left={<Art kind={it.art} size={40} tone={it.tone} />}
+                    title={`${it.slot}  ${it.name}`}
+                    subtitle={`${taka(it.price)} or ${it.price} points`}
+                    right={
+                      <View style={styles.stepper}>
+                        <IconButton icon="minus" label={`One less ${it.name}`} filled onPress={() => setItemStock(it.id, it.stock - 1)} />
+                        <Txt style={[styles.price, { minWidth: 32 }, !it.stock && { color: color.live }]} accessibilityLiveRegion="polite">
+                          {it.stock}
+                        </Txt>
+                        <IconButton icon="plus" label={`One more ${it.name}`} filled onPress={() => setItemStock(it.id, it.stock + 1)} />
+                      </View>
+                    }
+                    chevron={false}
+                  />
+                ))}
+              </List>
+            );
+          })
+        ) : (
+          <Card style={{ gap: space.md, alignItems: 'flex-start' }}>
+            <Txt v="dim">Pair a LineUp machine with the six-digit code on its screen. Players at the turf find it over Bluetooth and pay with bKash.</Txt>
+            <Button compact icon="link-variant" label="Pair a machine" onPress={() => setPairing(true)} />
+          </Card>
+        )}
+      </Section>
+
+      <Section title="Rentals at the desk">
         <Txt v="label">Players pay with points from the app. Change stock as things come back or run out.</Txt>
         {open.length ? (
           <List>
@@ -189,7 +260,7 @@ export default function TurfSettings() {
               key={it.id}
               left={<Art kind={it.art} size={40} tone={it.tone} />}
               title={it.name}
-              subtitle={`${it.price} points${it.kind === 'drink' ? `, ${it.machine} slot ${it.slot}` : ''}`}
+              subtitle={`${it.price} points`}
               right={
                 <View style={styles.stepper}>
                   <IconButton icon="minus" label={`One less ${it.name}`} filled onPress={() => setItemStock(it.id, it.stock - 1)} />
@@ -225,7 +296,7 @@ export default function TurfSettings() {
             <QRCode value={turfQr(turf)} size={168} color={color.board} backgroundColor={color.onBoard} />
           </View>
           <Txt v="label" style={{ textAlign: 'center' }}>
-            Print this for your desk. Players scan it in Turfy and pay from their balance or through EPS.
+            Print this for your desk. Players scan it in LineUp and pay from their balance or through EPS.
           </Txt>
         </Card>
         <List>
@@ -280,6 +351,21 @@ export default function TurfSettings() {
               setPicked(null);
             }}
           />
+        </View>
+      </Sheet>
+
+      <Sheet open={pairing} title="Pair a machine" onClose={() => setPairing(false)}>
+        <View style={{ padding: space.lg, gap: space.lg }}>
+          <Txt v="dim">A new machine shows its id and a six-digit code on its screen until it’s paired.{backendEnabled ? '' : ' In the demo: vm-new-01 and 246810.'}</Txt>
+          <Field label="Machine id" value={vmId} onChangeText={(t) => { setVmId(t); setVmError(null); }} placeholder="vm-new-01" autoCapitalize="none" autoCorrect={false} />
+          <Field label="Code on its screen" value={vmCode} onChangeText={(t) => { setVmCode(t.replace(/\D/g, '').slice(0, 6)); setVmError(null); }} placeholder="6 digits" keyboardType="number-pad" inputMode="numeric" />
+          <Field label="Name" value={vmName} onChangeText={setVmName} placeholder="Drinks machine" helper="What players see, like “By the gate”." />
+          {vmError ? (
+            <Txt v="label" tint={color.live} accessibilityRole="alert">
+              {vmError}
+            </Txt>
+          ) : null}
+          <Button icon="link-variant" label="Pair machine" disabled={!vmId.trim() || vmCode.length !== 6} onPress={pair} />
         </View>
       </Sheet>
 

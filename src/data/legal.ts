@@ -1,13 +1,13 @@
 /**
- * Who runs Turfy and how to reach them, as the privacy policy and terms say.
+ * Who runs LineUp and how to reach them, as the privacy policy and terms say.
  * Set these to your real company details and support inbox before submitting
  * to the App Store and Google Play: both stores check that the contact works.
  */
 export const LEGAL = {
   operator: 'SiliconJelly',
   city: 'Dhaka, Bangladesh',
-  email: 'support@turfy.app',
-  updated: '7 November 2026',
+  email: 'support@lineup.app',
+  updated: '16 November 2026',
 };
 
 export type LegalSection = { heading: string; body: string[] };
@@ -16,28 +16,29 @@ export const privacy: LegalSection[] = [
   {
     heading: 'Who we are',
     body: [
-      `Turfy is run by ${LEGAL.operator} in ${LEGAL.city}. This policy says what we collect when you use Turfy, why, who can see it and how to delete it. Questions go to ${LEGAL.email}.`,
+      `LineUp is run by ${LEGAL.operator} in ${LEGAL.city}. This policy says what we collect when you use LineUp, why, who can see it and how to delete it. Questions go to ${LEGAL.email}.`,
     ],
   },
   {
     heading: 'What we collect',
     body: [
       'Your mobile number, to sign you in with a text code, and your name.',
-      'What you add to your player card: area, position, the evenings you play, kit colour, shirt number and a short bio.',
+      'What you add to your player card: area, position, the evenings you play, kit colour, shirt number, a short bio and, if you add one, a photo. Anyone who can see your card sees the photo; remove it from Me any time.',
       'Your games: bookings, check-ins, and what the referee records in games you play, such as goals, assists, cards, fouls and substitutions, plus the result the captains confirm.',
       'Payments and points: what you paid for, how much, the method and the payment reference. Card, bank and mobile wallet details stay with your bank or wallet and the payment provider, and never reach us.',
-      'Rentals and drinks you buy at a turf with points: what, when, and the pickup code.',
-      'If you run a turf: your name as on your national ID, the last four digits of the ID, photos of the ID and your trade licence, and the bKash, Nagad, Rocket or bank account we pay you into. These are used only to verify you and pay you, and only Turfy’s verification team sees them.',
+      'Rentals and drinks you buy at a turf: what, when, which machine, the pickup code, and whether you paid with points or a wallet app.',
+      'If you run a turf: your name as on your national ID, the last four digits of the ID, photos of the ID and your trade licence, and the bKash, Nagad, Rocket or bank account we pay you into. These are used only to verify you and pay you, and only LineUp’s verification team sees them.',
       'If you referee: the turf that added you gives us your name and number, so your matches are waiting when you sign in.',
-      'Messages you send in Turfy chats, and any reports or blocks you make.',
-      'Location, only if you allow it. Your phone uses it to show turfs and games near you, and sends it once when you check in so the turf knows you’re at the pitch. We don’t store it or follow you in the background.',
-      'The camera, only to scan a turf’s QR code. Pictures never leave your phone.',
+      'Messages you send in LineUp chats, and any reports or blocks you make.',
+      'Location, only if you allow it. Your phone uses it to show turfs and games near you, and sends it once when you check in so the turf knows you’re there. We don’t store it or follow you in the background.',
+      'The camera, only to scan a QR code or take your card photo. Scans never leave your phone; a card photo is uploaded only when you choose it.',
+      'Bluetooth, only on the drinks machine screen, to find the machine you’re standing at and pass it your paid order. We don’t scan for anything else or keep a record of where you’ve been.',
     ],
   },
   {
     heading: 'How we use it',
     body: [
-      'To run Turfy: bookings, open games, the referee’s scoreboard, your stats, cups, memberships, payments and chat.',
+      'To run LineUp: bookings, open games, the referee’s scoreboard, your stats, cups, memberships, payments and chat.',
       'To keep games fair and people safe, including reviewing reports.',
       'To give turfs the statements they need for their own accounts.',
       'We don’t show ads, sell your data or track you across other apps and websites.',
@@ -50,7 +51,7 @@ export const privacy: LegalSection[] = [
       'Players in your games: the line-ups and the referee’s timeline.',
       'A turf’s staff: bookings at their turf, memberships and payments made to them, and the name and number on a membership you buy there.',
       'Referees: the line-ups of matches they run.',
-      'Never public: your phone number, your payments, your Turfy balance and your messages, which only people in that chat can read.',
+      'Never public: your phone number, your payments, your LineUp balance and your messages, which only people in that chat can read.',
     ],
   },
   {
@@ -75,7 +76,7 @@ export const privacy: LegalSection[] = [
   },
   {
     heading: 'Children',
-    body: ['Turfy isn’t for children under 13. If you think a child under 13 has an account, tell us and we’ll delete it.'],
+    body: ['LineUp isn’t for children under 13. If you think a child under 13 has an account, tell us and we’ll delete it.'],
   },
   {
     heading: 'Changes',
@@ -85,7 +86,7 @@ export const privacy: LegalSection[] = [
 
 export const terms: LegalSection[] = [
   {
-    heading: 'Using Turfy',
+    heading: 'Using LineUp',
     body: [
       `These terms are between you and ${LEGAL.operator}. By signing in you agree to them.`,
       'You need to be at least 13. Use your own mobile number and your real name, and keep one account.',
@@ -95,14 +96,14 @@ export const terms: LegalSection[] = [
     heading: 'Bookings and payments',
     body: [
       'Turfs set their own prices. What you pay for a slot, membership or cup entry goes to the turf.',
-      'Online payments are processed by EPS. You can cancel a booking before kick-off; anything you paid online comes back to your Turfy balance. Cash paid at the desk is between you and the turf.',
-      'Each turf’s own rules apply on its pitch.',
+      'Online payments are processed by EPS. You can cancel a booking before kick-off; anything you paid online comes back to your LineUp balance. Cash paid at the desk is between you and the turf.',
+      'Each turf’s own rules apply there.',
     ],
   },
   {
-    heading: 'Turfy points',
+    heading: 'LineUp points',
     body: [
-      'Points are how you pay inside Turfy. One point is worth ৳1. You buy them by scanning a Bangla QR code with any bank or mobile wallet app.',
+      'Points are how you pay inside LineUp. One point is worth ৳1. You buy them by scanning a Bangla QR code with any bank or mobile wallet app.',
       'Points pay for bookings, cup entries, desk payments, and rentals and drinks at a turf. They aren’t a bank account, don’t earn interest and can’t be sent to other people.',
       `If you want to close your account with points left, email ${LEGAL.email} first and we’ll refund them to the account you paid from.`,
     ],
@@ -111,7 +112,8 @@ export const terms: LegalSection[] = [
     heading: 'Rentals and drinks at a turf',
     body: [
       'Rentals (boots, kits, balls, gloves, bibs) are the turf’s. Collect them at the desk with your pickup code and hand them back at the end of your slot. If something isn’t returned or comes back damaged, the turf may charge you for it.',
-      'Drinks come from the turf’s vending machine when you tap Dispense next to it. If the machine doesn’t drop your drink, tell the desk and the turf refunds your points.',
+      'Drinks come from the turf’s LineUp machine. Pay with points, or with bKash, Nagad, Rocket or any bank app by scanning the QR on the machine’s screen. The QR is for one drink and lasts three minutes.',
+      'If the machine can’t drop your drink after you’ve paid, you get the full amount back as points straight away. If you pay after the QR has run out or been cancelled, the money is kept as points too, so it’s never lost.',
     ],
   },
   {
@@ -124,7 +126,7 @@ export const terms: LegalSection[] = [
   {
     heading: 'Cups and prize money',
     body: [
-      'Cups are organised by turfs, who set the rules and pay the prizes. Prizes are won on the pitch: there’s no betting or chance involved.',
+      'Cups are organised by turfs, who set the rules and pay the prizes. Prizes are won on the turf: there’s no betting or chance involved.',
       'Apple and Google aren’t sponsors of any cup and aren’t involved in them.',
     ],
   },
@@ -138,9 +140,9 @@ export const terms: LegalSection[] = [
   {
     heading: 'Our responsibility',
     body: [
-      'Football has risks. You play at your own risk, and turfs are responsible for their pitches and facilities.',
+      'Football has risks. You play at your own risk, and turfs are responsible for their grounds and facilities.',
       'Turf owners confirm who they are and that they run the turf before players can book it. Referees are added by the turfs they work for.',
-      'Turfy connects players, turfs and referees. We work to keep it running and accurate, but we can’t promise it’s never down or never wrong.',
+      'LineUp connects players, turfs and referees. We work to keep it running and accurate, but we can’t promise it’s never down or never wrong.',
     ],
   },
   {

@@ -11,5 +11,5 @@ export const paymentsConfig = {
    */
   apiBase: process.env.EXPO_PUBLIC_API_BASE ?? '',
   /** Bangla QR network id EPS assigns. Placeholder until merchant onboarding. */
-  banglaQrNetwork: process.env.EXPO_PUBLIC_BANGLA_QR_NETWORK ?? 'BD.TURFY.TEST',
+  banglaQrNetwork: process.env.EXPO_PUBLIC_BANGLA_QR_NETWORK ?? 'BD.LINEUP.TEST',
 };

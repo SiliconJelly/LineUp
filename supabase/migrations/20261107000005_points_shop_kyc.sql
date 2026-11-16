@@ -1,8 +1,8 @@
--- Turfy, part 5: consent, owner verification, referee invites, and rentals
+-- LineUp, part 5: consent, owner verification, referee invites, and rentals
 -- and drinks at the turf paid for with points.
 --
 -- Owners now prove who they are before players can book their turf: a new
--- listing stays hidden until Turfy reviews the owner's ID and payout account.
+-- listing stays hidden until LineUp reviews the owner's ID and payout account.
 -- Referees no longer sign up: a turf adds their number and signing in with it
 -- is enough. At the turf, players rent gear from the desk and buy drinks from
 -- the turf's Bangla QR vending machine, all with points (1 point is ৳1).
@@ -27,7 +27,7 @@ $$;
 
 /* ---------- Turf verification ---------- */
 
--- Turfs Turfy lists itself (and the demo seed) are verified as they're added.
+-- Turfs LineUp lists itself (and the demo seed) are verified as they're added.
 -- A turf an owner lists with register_turf() waits for review.
 alter table public.turfs add column verified_at timestamptz default now();
 grant select (verified_at) on public.turfs to anon, authenticated;
@@ -61,7 +61,7 @@ language sql stable security definer set search_path = '' as $$
   where x.verified_at is not null;
 $$;
 
--- Lists a new turf. It's yours straight away, and goes live once Turfy verifies you.
+-- Lists a new turf. It's yours straight away, and goes live once LineUp verifies you.
 create or replace function public.register_turf(
   name text, area text, address text, price integer, hours smallint[], lat double precision, lng double precision,
   formats public.pitch_format[] default '{5-a-side}', rooftop boolean default false
@@ -141,7 +141,7 @@ begin
   return k;
 end $$;
 
--- Turfy's verification team approves or rejects. Server only.
+-- LineUp's verification team approves or rejects. Server only.
 create function public.review_kyc(k text, approve boolean, note text default null) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -284,7 +284,7 @@ declare
 begin
   select * into x from public.turfs where id = t and verified_at is not null;
   if not found then
-    raise exception 'That turf isn''t on Turfy' using errcode = 'P0002';
+    raise exception 'That turf isn''t on LineUp' using errcode = 'P0002';
   end if;
   if not exists (
     select 1 from public.booking_players p join public.bookings b on b.id = p.booking_id
@@ -388,4 +388,4 @@ grant execute on function
   public.my_referee_invite(), public.remove_referee(text, text),
   public.buy_at_turf(text, jsonb, double precision, double precision), public.mark_order(text, text)
 to authenticated;
--- Not granted: review_kyc is for Turfy's verification team, through the server.
+-- Not granted: review_kyc is for LineUp's verification team, through the server.

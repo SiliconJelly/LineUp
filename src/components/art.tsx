@@ -1,10 +1,14 @@
+import { Image } from 'expo-image';
 import { useId } from 'react';
-import Svg, { Circle, ClipPath, Defs, Ellipse, G, Line, LinearGradient, Path, Polygon, Rect, RadialGradient, Stop, Text as SvgText } from 'react-native-svg';
+import { View } from 'react-native';
+import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient, Path, Polygon, Rect, RadialGradient, Stop, Text as SvgText } from 'react-native-svg';
 
 import { vivid, type Vivid } from '@/theme/tokens';
 
+import { Ball3D } from './ball3d';
+
 /**
- * Turfy's objects, drawn rather than photographed so they stay crisp, light
+ * LineUp's objects, drawn rather than photographed so they stay crisp, light
  * and themeable: a ball, a points coin, a cone, boots, kit, drinks and the
  * rest. Each is lit from the top left with a soft shadow below, so they read
  * as 3D when they float over the backdrop. Decorative: hidden from screen
@@ -12,6 +16,10 @@ import { vivid, type Vivid } from '@/theme/tokens';
  */
 export type ArtKind =
   | 'ball'
+  /** The ball with a volt ring orbiting it: Find me a game. */
+  | 'ballOrbit'
+  /** A real product photo: the Red Bull can sold in turf machines. */
+  | 'redbull'
   | 'coin'
   | 'cone'
   | 'can'
@@ -75,43 +83,6 @@ function Body({ kind, id, tone }: { kind: ArtKind; id: string; tone: (typeof viv
   );
 
   switch (kind) {
-    case 'ball': {
-      const outer = [0, 1, 2, 3, 4].map((i) => {
-        const a = ((-90 + 36 + i * 72) * Math.PI) / 180;
-        return { x: 50 + 37 * Math.cos(a), y: 50 + 37 * Math.sin(a), rot: -90 + 36 + i * 72 };
-      });
-      return (
-        <>
-          <Defs>
-            <RadialGradient id={`${id}b`} cx="36%" cy="30%" r="75%">
-              <Stop offset="0" stopColor="#FFFFFF" />
-              <Stop offset="0.55" stopColor="#E7E9F4" />
-              <Stop offset="1" stopColor="#8A91B6" />
-            </RadialGradient>
-            <RadialGradient id={`${id}d`} cx="38%" cy="32%" r="70%">
-              <Stop offset="0.6" stopColor="#0A0D1C" stopOpacity={0} />
-              <Stop offset="1" stopColor="#0A0D1C" stopOpacity={0.45} />
-            </RadialGradient>
-            <ClipPath id={`${id}c`}>
-              <Circle cx={50} cy={48} r={42} />
-            </ClipPath>
-          </Defs>
-          <Shadow id={id} />
-          <Circle cx={50} cy={48} r={42} fill={`url(#${id}b)`} />
-          <G clipPath={`url(#${id}c)`}>
-            {outer.map((o, i) => (
-              <Line key={`l${i}`} x1={50} y1={48} x2={o.x} y2={o.y - 2} stroke="#1E2140" strokeOpacity={0.35} strokeWidth={1.6} />
-            ))}
-            <Polygon points={pentagon(50, 48, 12)} fill="#1E2140" />
-            {outer.map((o, i) => (
-              <Polygon key={i} points={pentagon(o.x, o.y - 2, 12, o.rot)} fill="#1E2140" />
-            ))}
-            <Circle cx={50} cy={48} r={42} fill={`url(#${id}d)`} />
-          </G>
-          <Ellipse cx={34} cy={27} rx={11} ry={6} fill="#FFFFFF" opacity={0.7} transform="rotate(-28 34 27)" />
-        </>
-      );
-    }
     case 'coin':
       return (
         <>
@@ -217,9 +188,9 @@ function Body({ kind, id, tone }: { kind: ArtKind; id: string; tone: (typeof viv
           {toneGrad}
           <Shadow id={id} y={90} rx={38} />
           <Path d="M10 66 Q8 50 22 46 L40 42 Q44 22 58 20 L66 22 Q68 44 82 52 Q94 58 92 70 L90 74 L14 74 Q10 72 10 66 Z" fill={fill} />
-          <Path d="M10 70 L92 70 L90 78 L14 78 Q10 76 10 70 Z" fill="#15132B" />
+          <Path d="M10 70 L92 70 L90 78 L14 78 Q10 76 10 70 Z" fill="#0B0D0C" />
           {[20, 34, 52, 66, 80].map((x) => (
-            <Rect key={x} x={x} y={77} width={6} height={6} rx={1.5} fill="#15132B" />
+            <Rect key={x} x={x} y={77} width={6} height={6} rx={1.5} fill="#0B0D0C" />
           ))}
           <Path d="M46 34 L58 40 M44 41 L57 47 M43 48 L55 53" stroke="#FFFFFF" strokeWidth={2.6} strokeLinecap="round" />
           <Path d="M22 52 Q50 46 86 58" stroke="#FFFFFF" strokeOpacity={0.55} strokeWidth={3} fill="none" strokeLinecap="round" />
@@ -382,9 +353,22 @@ function Body({ kind, id, tone }: { kind: ArtKind; id: string; tone: (typeof viv
   }
 }
 
-export function Art({ kind, size = 64, tone = 'violet' }: { kind: ArtKind; size?: number; tone?: Vivid }) {
+const REDBULL = require('../../assets/images/products/redbull.webp');
+
+export function Art({ kind, size = 64, tone = 'volt' }: { kind: ArtKind; size?: number; tone?: Vivid }) {
   const id = `a${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
-  const glossy = kind !== 'ball' && kind !== 'coin' && kind !== 'whistle';
+  if (kind === 'ball' || kind === 'ballOrbit') {
+    // On a volt or sun tile a volt ring vanishes: it goes black there.
+    const light = tone === 'volt' || tone === 'sun';
+    return <Ball3D size={size} orbit={kind === 'ballOrbit'} ring={light ? '#0B0D0C' : '#C6F432'} glint={light ? '#46560F' : '#F2FFB8'} />;
+  }
+  if (kind === 'redbull')
+    return (
+      <View aria-hidden pointerEvents="none" style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+        <Image source={REDBULL} style={{ width: size * 0.64, height: size }} contentFit="contain" />
+      </View>
+    );
+  const glossy = kind !== 'coin' && kind !== 'whistle';
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100" aria-hidden pointerEvents="none">
       {glossy ? <Sheen id={id} shape="rect" /> : null}

@@ -7,7 +7,7 @@ import { Floodlight } from '@/components/glow';
 import { Avatar, Screen, Txt } from '@/components/ui';
 import { positionName } from '@/data/rating';
 import { useNow } from '@/hooks/useNow';
-import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, font, radius, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
@@ -17,17 +17,17 @@ import { themed } from '@/theme/scheme';
  */
 export default function Pass() {
   const { member: memberId } = useLocalSearchParams<{ member?: string }>();
-  const me = useTurfy((s) => s.players[ME_ID]);
-  const session = useTurfy((s) => s.session);
-  const member = useTurfy((s) => (memberId ? s.members[memberId] : undefined));
-  const turf = useTurfy((s) => (member ? s.turfs[member.turfId] : undefined));
-  const plan = useTurfy((s) => (member ? s.plans[member.planId] : undefined));
+  const me = useLineUp((s) => s.players[ME_ID]);
+  const session = useLineUp((s) => s.session);
+  const member = useLineUp((s) => (memberId ? s.members[memberId] : undefined));
+  const turf = useLineUp((s) => (member ? s.turfs[member.turfId] : undefined));
+  const plan = useLineUp((s) => (member ? s.plans[member.planId] : undefined));
   const kit = useKit();
   const now = useNow(60_000);
-  const payload = member ? `turfy:member:${member.id}` : `turfy:player:${ME_ID}:${(session?.phone ?? '').replace(/\D/g, '').slice(-4)}`;
+  const payload = member ? `lineup:member:${member.id}` : `lineup:player:${ME_ID}:${(session?.phone ?? '').replace(/\D/g, '').slice(-4)}`;
 
   return (
-    <Screen back title={member && turf ? `${turf.name} pass` : 'My Turfy pass'} subtitle={member ? 'Show this at the desk to use your membership.' : 'Show this at the turf desk to check in.'}>
+    <Screen back title={member && turf ? `${turf.name} pass` : 'My LineUp pass'} subtitle={member ? 'Show this at the desk to use your membership.' : 'Show this at the turf desk to check in.'}>
       {member && turf && plan ? (
         <View style={{ alignItems: 'center' }}>
           <MembershipCard member={member} turf={turf} plan={plan} now={now} width={300} />

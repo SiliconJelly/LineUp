@@ -24,7 +24,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Result } from '@/data/types';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { avatarTint, color, font, grad, radius, size, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
@@ -44,7 +44,7 @@ export function Icon({ name, size: s = 22, tint = color.ink }: { name: IconName;
  * without history (a reload, a shared link) needs the right one to go back to.
  */
 export function homeHref() {
-  const s = useTurfy.getState().session;
+  const s = useLineUp.getState().session;
   if (!s) return '/welcome' as const;
   if (!s.userId) return '/onboarding' as const;
   if (s.role === 'owner') return '/owner' as const;
@@ -314,6 +314,8 @@ export function Button({
 }) {
   const p = buttonPalette[kind];
   const gradient = kind === 'primary' && !disabled;
+  // The volt gradient always takes black text; a disabled primary sits on flat accent.
+  const fg = gradient ? color.onAction : p.fg;
   return (
     <Pressable
       accessibilityRole="button"
@@ -333,8 +335,8 @@ export function Button({
         style,
       ]}>
       {gradient ? <LinearGradient colors={grad.action} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: compact ? radius.md : 18 }]} /> : null}
-      {icon ? <Icon name={icon} size={compact ? 18 : 20} tint={p.fg} /> : null}
-      <Text style={[styles.buttonText, compact && { fontSize: size.label }, { color: p.fg }]} numberOfLines={1}>
+      {icon ? <Icon name={icon} size={compact ? 18 : 20} tint={fg} /> : null}
+      <Text style={[styles.buttonText, compact && { fontSize: size.label }, { color: fg }]} numberOfLines={1}>
         {label}
       </Text>
     </Pressable>
@@ -666,7 +668,7 @@ export function Sheet({ open, title, onClose, children, dark }: { open: boolean;
 }
 
 export function ToastHost() {
-  const toast = useTurfy((s) => s.toast);
+  const toast = useLineUp((s) => s.toast);
   const insets = useSafeAreaInsets();
   const [y] = useState(() => new Animated.Value(-120));
   useEffect(() => {
@@ -713,7 +715,7 @@ export function Empty({ icon, art, title, body, action }: { icon: IconName; art?
 /* ---------- Formatting ---------- */
 
 export const taka = (n: number) => '৳' + n.toLocaleString('en-IN');
-/** Turfy points. One point is worth ৳1. */
+/** LineUp points. One point is worth ৳1. */
 export const pts = (n: number) => `${n.toLocaleString('en-IN')} ${Math.abs(n) === 1 ? 'point' : 'points'}`;
 export const hourLabel = (h: number) => {
   const hh = h % 12 === 0 ? 12 : h % 12;
@@ -758,7 +760,7 @@ const styles = themed(() => StyleSheet.create({
     gap: space.sm,
   },
   buttonCompact: { minHeight: 44, paddingHorizontal: space.lg, borderRadius: radius.md },
-  buttonLift: { shadowColor: '#5B3DF5', shadowOpacity: 0.35, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
+  buttonLift: { shadowColor: '#8CC414', shadowOpacity: 0.35, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
   checkRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 },
   checkBox: { width: 26, height: 26, borderRadius: 8, borderWidth: 2, borderColor: color.lineStrong, alignItems: 'center', justifyContent: 'center', backgroundColor: color.surface },
   stepBar: { flexDirection: 'row', gap: 6 },

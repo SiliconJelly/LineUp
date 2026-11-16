@@ -19,7 +19,7 @@ export async function POST(request: Request) {
 
   let amount = Math.round(body.amount);
   let merchantTransactionId = newTransactionId();
-  let productName = String(body.purpose ?? 'Turfy').slice(0, 60);
+  let productName = String(body.purpose ?? 'LineUp').slice(0, 60);
 
   if (serverBackend()) {
     const user = asUser(request);
@@ -46,14 +46,14 @@ export async function POST(request: Request) {
   }
 
   const origin = c.publicUrl || new URL(request.url).origin;
-  const back = encodeURIComponent(body.returnTo ?? 'turfy://payments/return');
+  const back = encodeURIComponent(body.returnTo ?? 'lineup://payments/return');
   try {
     const { redirectUrl } = await initialize(c, {
       merchantTransactionId,
       orderId: String(body.order?.ref ?? body.orderId ?? merchantTransactionId).slice(0, 40),
       amount,
       productName,
-      customer: { name: body.customer?.name || 'Turfy player', phone: body.customer?.phone || '' },
+      customer: { name: body.customer?.name || 'LineUp player', phone: body.customer?.phone || '' },
       returnUrl: (status) => `${origin}/api/payments/eps/return?status=${status}&merchantTransactionId=${merchantTransactionId}&to=${back}`,
     });
     return Response.json({ mode: 'eps', redirectUrl, merchantTransactionId, amount });

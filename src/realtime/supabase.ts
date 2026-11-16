@@ -6,7 +6,7 @@ import * as map from '@/backend/map';
 import { phoneId, pushGame, refreshSoon, serverId } from '@/backend/sync';
 import { nightKey } from '@/data/game';
 import { ME_ID } from '@/data/seed';
-import { currentUserId, useTurfy } from '@/store/useTurfy';
+import { currentUserId, useLineUp } from '@/store/useLineUp';
 
 import type { Listener, RealtimeClient, RealtimeEvent } from './client';
 
@@ -28,7 +28,7 @@ export class SupabaseRealtime implements RealtimeClient {
     if (this.channel || !myUid()) return;
     const sb = db();
     this.channel = sb
-      .channel('turfy-live')
+      .channel('lineup-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'games' }, (p) => this.game((p.new as { id?: string })?.id))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'game_confirmations' }, (p) => this.game((p.new as { game_id?: string })?.game_id))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p) => this.message(p.new as map.MessageRow))
@@ -44,6 +44,8 @@ export class SupabaseRealtime implements RealtimeClient {
       // Stock on the shelf, orders at the desk, and an owner's verification coming back.
       .on('postgres_changes', { event: '*', schema: 'public', table: 'turf_items' }, () => refreshSoon())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'shop_orders' }, () => refreshSoon())
+      // A machine coming online, going quiet or reporting a fault.
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'vending_machines' }, () => refreshSoon())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'owner_kyc' }, () => refreshSoon())
       .subscribe();
     // Other people's bookings are private, so free and taken slots come from a public summary.
@@ -69,7 +71,7 @@ export class SupabaseRealtime implements RealtimeClient {
   }
 
   publish(e: RealtimeEvent) {
-    const fail = (err: unknown) => useTurfy.getState().showToast(problem(err));
+    const fail = (err: unknown) => useLineUp.getState().showToast(problem(err));
     switch (e.kind) {
       case 'game.update':
         void pushGame(e.game);
@@ -84,7 +86,7 @@ export class SupabaseRealtime implements RealtimeClient {
         rpc('invite_to_lobby', { l: serverId(e.lobbyId), p: toRemote(e.playerId) }).catch(fail);
         break;
       case 'booking.checkin': {
-        const here = useTurfy.getState().here;
+        const here = useLineUp.getState().here;
         if (e.playerId !== ME_ID) rpc('mark_arrived', { b: serverId(e.bookingId), p: toRemote(e.playerId) }).catch(fail);
         else if (here) rpc('check_in', { b: serverId(e.bookingId), lat: here.coords.lat, lng: here.coords.lng }).catch(fail);
         break;
@@ -109,7 +111,7 @@ export class SupabaseRealtime implements RealtimeClient {
           sb.from('game_events').select('id, game_id, type, side, player_id, assist_id, victim_id, in_id, detail, period, clock_ms').eq('game_id', id),
         ]);
         if (!g.data) return;
-        const s = useTurfy.getState();
+        const s = useLineUp.getState();
         const uid = myUid();
         const row = g.data as map.GameRow;
         const game = map.game(row, (ev.data ?? []) as map.EventRow[], (runBy, refId) => (runBy === uid ? currentUserId(s) : (refId ?? toLocal(runBy) ?? '')));
@@ -123,7 +125,7 @@ export class SupabaseRealtime implements RealtimeClient {
   private message(m: map.MessageRow) {
     if (!m || m.from_id === myUid()) return;
     const chatId = phoneId(m.chat_id);
-    if (!useTurfy.getState().chats[chatId]) {
+    if (!useLineUp.getState().chats[chatId]) {
       refreshSoon(0);
       return;
     }
@@ -150,14 +152,14 @@ export class SupabaseRealtime implements RealtimeClient {
   private async slots() {
     try {
       const rows = await rpc<map.SlotRow[]>('turf_nights', { n: nightKey() });
-      const s = useTurfy.getState();
+      const s = useLineUp.getState();
       const turfs = { ...s.turfs };
       for (const t of Object.values(turfs)) {
         const mine = t.slots.filter((x) => x.status === 'mine').map((x) => x.hour);
         const row = { id: t.id, name: t.name, area: t.area, address: t.address, rooftop: t.rooftop, formats: t.formats, price_per_hour: t.pricePerHour, rating: t.rating, amenities: t.amenities, slot_hours: t.slots.map((x) => x.hour), lat: t.coords.lat, lng: t.coords.lng };
         turfs[t.id] = map.turf(row, rows, new Set(mine));
       }
-      useTurfy.setState({ turfs });
+      useLineUp.setState({ turfs });
     } catch {
       // Next minute.
     }

@@ -9,7 +9,7 @@ import { fit, freeTonight, metres, playerSpot } from '@/data/nearby';
 import type { Player } from '@/data/types';
 import { useHere } from '@/hooks/useHere';
 import { realtime } from '@/realtime';
-import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, space } from '@/theme/tokens';
 
 function PlayerCard({ player, me, m, onDecide }: { player: Player; me: Player; m: number; onDecide: (yes: boolean) => void }) {
@@ -84,13 +84,13 @@ function PlayerCard({ player, me, m, onDecide }: { player: Player; me: Player; m
 
 export default function Meet() {
   const here = useHere();
-  const players = useTurfy((s) => s.players);
-  const seen = useTurfy((s) => s.seen);
-  const blocked = useTurfy((s) => s.blocked);
-  const connections = useTurfy((s) => s.connections);
-  const connect = useTurfy((s) => s.connect);
-  const pass = useTurfy((s) => s.pass);
-  const toast = useTurfy((s) => s.showToast);
+  const players = useLineUp((s) => s.players);
+  const seen = useLineUp((s) => s.seen);
+  const blocked = useLineUp((s) => s.blocked);
+  const connections = useLineUp((s) => s.connections);
+  const connect = useLineUp((s) => s.connect);
+  const pass = useLineUp((s) => s.pass);
+  const toast = useLineUp((s) => s.showToast);
   const me = players[ME_ID];
   const [want, setWant] = useState<'all' | 'team' | 'players'>('all');
 

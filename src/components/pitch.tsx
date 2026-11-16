@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, Line, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import type { Match, Player } from '@/data/types';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { themed } from '@/theme/scheme';
 import { color, font, radius, space } from '@/theme/tokens';
 
@@ -49,8 +49,8 @@ export function HeatPitch({ player, width = 300 }: { player: Player; width?: num
 
 /** One match as a compact row: home, score, away, status. */
 export function MatchRow({ match }: { match: Match }) {
-  const teams = useTurfy((s) => s.teams);
-  const turf = useTurfy((s) => s.turfs[match.turfId]);
+  const teams = useLineUp((s) => s.teams);
+  const turf = useLineUp((s) => s.turfs[match.turfId]);
   const home = teams[match.homeId];
   const away = teams[match.awayId];
   const status = match.status === 'live' ? `Live, minute ${match.minute}` : match.status === 'finished' ? 'Full time' : `Kicks off ${match.kickoff}`;

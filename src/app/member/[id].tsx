@@ -6,18 +6,18 @@ import { methodIcon } from '@/components/money';
 import { Avatar, Button, Card, firstName, List, ListRow, Pill, Screen, Section, Sheet, Stat, taka, tap, Txt } from '@/components/ui';
 import { daysLabel, memberStatus, shortDate, statusCopy } from '@/data/business';
 import { useNow } from '@/hooks/useNow';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { color, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
 export default function MemberDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const m = useTurfy((s) => s.members[id]);
-  const plan = useTurfy((s) => (m ? s.plans[m.planId] : undefined));
-  const turf = useTurfy((s) => (m ? s.turfs[m.turfId] : undefined));
-  const allPayments = useTurfy((s) => s.payments);
-  const record = useTurfy((s) => s.recordPayment);
-  const toast = useTurfy((s) => s.showToast);
+  const m = useLineUp((s) => s.members[id]);
+  const plan = useLineUp((s) => (m ? s.plans[m.planId] : undefined));
+  const turf = useLineUp((s) => (m ? s.turfs[m.turfId] : undefined));
+  const allPayments = useLineUp((s) => s.payments);
+  const record = useLineUp((s) => s.recordPayment);
+  const toast = useLineUp((s) => s.showToast);
   const now = useNow(60_000);
   const [paying, setPaying] = useState(false);
 

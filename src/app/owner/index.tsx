@@ -6,10 +6,11 @@ import { KycBanner, Metric, MoneyCard } from '@/components/earnings';
 import { Tile } from '@/components/tile';
 import { Button, Icon, IconButton, List, ListRow, LiveTag, Pill, Screen, Section, taka, tap, Txt, hourLabel } from '@/components/ui';
 import { nightKey, shiftNight } from '@/data/game';
+import type { ShopOrder } from '@/data/types';
 import { dayLabel, summarize, weekOf } from '@/data/statements';
 import { useNow } from '@/hooks/useNow';
 import { useOwner } from '@/hooks/useOwner';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { themed } from '@/theme/scheme';
 import { color, font, radius, space } from '@/theme/tokens';
 
@@ -19,16 +20,19 @@ const night = (h: number) => (h < 6 ? h + 24 : h);
  * The owner's whole week on one screen: what came in, how many matches ran,
  * what's still owed, and tonight. Everything else lives in Statements.
  */
+/** Orders that brought money in: not waiting, cancelled, failed or refunded. */
+const SOLD: ShopOrder['status'][] = ['paid', 'dispensing', 'dispensed', 'collected', 'returned'];
+
 export default function ThisWeek() {
   const { turf, bookings, payments } = useOwner();
-  const referees = useTurfy((s) => s.referees);
-  const games = useTurfy((s) => s.games);
-  const lobbies = useTurfy((s) => s.lobbies);
-  const players = useTurfy((s) => s.players);
-  const markPaid = useTurfy((s) => s.markBookingPaid);
-  const kyc = useTurfy((s) => (turf ? s.kyc[turf.id] : undefined));
-  const orders = useTurfy((s) => s.orders);
-  const toast = useTurfy((s) => s.showToast);
+  const referees = useLineUp((s) => s.referees);
+  const games = useLineUp((s) => s.games);
+  const lobbies = useLineUp((s) => s.lobbies);
+  const players = useLineUp((s) => s.players);
+  const markPaid = useLineUp((s) => s.markBookingPaid);
+  const kyc = useLineUp((s) => (turf ? s.kyc[turf.id] : undefined));
+  const orders = useLineUp((s) => s.orders);
+  const toast = useLineUp((s) => s.showToast);
   const now = useNow(60_000);
   const [offset, setOffset] = useState(0);
   if (!turf) return null;
@@ -41,7 +45,7 @@ export default function ThisWeek() {
   const prev = summarize(bookings, payments, weekOf(tonight, offset - 1), referees, isNow ? shiftNight(tonight, -7) : tonight);
   const change = prev.income ? Math.round(((s.income - prev.income) / prev.income) * 100) : 0;
   const shop = Object.values(orders)
-    .filter((o) => o.turfId === turf.id && nightKey(o.at) >= week.from && nightKey(o.at) <= week.to)
+    .filter((o) => o.turfId === turf.id && SOLD.includes(o.status) && nightKey(o.at) >= week.from && nightKey(o.at) <= week.to)
     .reduce((n, o) => n + o.total, 0);
   const payout = kyc?.payout;
   const schedule = [...turf.slots].sort((a, b) => night(a.hour) - night(b.hour));
@@ -80,7 +84,7 @@ export default function ThisWeek() {
       />
 
       <View style={{ flexDirection: 'row', gap: space.sm }}>
-        <Metric icon="soccer" value={s.matches} label="Matches" tint="#4B2FE0" />
+        <Metric icon="soccer" value={s.matches} label="Matches" tint="#3F6B00" />
         <Metric icon="clock-alert-outline" value={taka(s.owed)} label="Unpaid" tint={s.owed ? '#C2410C' : '#15803D'} />
         <Metric icon="shopping-outline" value={taka(shop)} label="Rentals, drinks" tint="#B8237A" />
       </View>

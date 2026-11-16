@@ -8,7 +8,7 @@ import { formatSize, freeSlots, metres } from '@/data/nearby';
 import type { Format, Lobby } from '@/data/types';
 import { useHere } from '@/hooks/useHere';
 import { useNow } from '@/hooks/useNow';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { color, font, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
@@ -17,9 +17,9 @@ export default function Host() {
   const params = useLocalSearchParams<{ turfId?: string; hour?: string }>();
   const here = useHere();
   const now = useNow(30_000);
-  const turfs = useTurfy((s) => s.turfs);
-  const lobbies = useTurfy((s) => s.lobbies);
-  const hostLobby = useTurfy((s) => s.hostLobby);
+  const turfs = useLineUp((s) => s.turfs);
+  const lobbies = useLineUp((s) => s.lobbies);
+  const hostLobby = useLineUp((s) => s.hostLobby);
 
   const options = Object.values(turfs)
     .map((t) => ({ t, m: metres(here.coords, t.coords), free: freeSlots(t, lobbies, now) }))
@@ -39,7 +39,7 @@ export default function Host() {
   if (!choice) {
     return (
       <Screen back title="Start a game">
-        <Empty icon="soccer-field" title="No empty slots tonight" body="Every pitch is booked or already has an open game. Join one of those instead." action={<Button kind="secondary" label="Find a game" onPress={() => router.replace('/find')} />} />
+        <Empty icon="soccer-field" title="No empty slots tonight" body="Every turf is booked or already has an open game. Join one of those instead." action={<Button kind="secondary" label="Find a game" onPress={() => router.replace('/find')} />} />
       </Screen>
     );
   }

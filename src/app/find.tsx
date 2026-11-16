@@ -11,7 +11,7 @@ import { bestFreeSlot, filled, lobbyOpen, metres, rankGames, spotsLeft } from '@
 import type { Position } from '@/data/types';
 import { useHere, useWatchLocation } from '@/hooks/useHere';
 import { useNow } from '@/hooks/useNow';
-import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
@@ -29,11 +29,11 @@ export default function Find() {
   useWatchLocation();
   const here = useHere();
   const now = useNow(15_000);
-  const turfs = useTurfy((s) => s.turfs);
-  const lobbies = useTurfy((s) => s.lobbies);
-  const players = useTurfy((s) => s.players);
-  const join = useTurfy((s) => s.joinLobby);
-  const openChatWith = useTurfy((s) => s.openChatWith);
+  const turfs = useLineUp((s) => s.turfs);
+  const lobbies = useLineUp((s) => s.lobbies);
+  const players = useLineUp((s) => s.players);
+  const join = useLineUp((s) => s.joinLobby);
+  const openChatWith = useLineUp((s) => s.openChatWith);
   const me = players[ME_ID];
   const [radiusKm, setRadius] = useState(6);
   const [as, setAs] = useState<Position | 'any'>(me.position);
@@ -219,7 +219,7 @@ export default function Find() {
               <Button icon="plus" label={`Start a game at ${hourLabel(free.hour)}`} onPress={() => router.push({ pathname: '/host', params: { turfId: free.turf.id, hour: String(free.hour) } })} />
             </>
           ) : (
-            <Txt v="dim">Every pitch nearby is taken tonight. Look a little further.</Txt>
+            <Txt v="dim">Every turf nearby is taken tonight. Look a little further.</Txt>
           )}
           {radiusKm < 12 ? (
             <Button

@@ -6,7 +6,7 @@ import { Button, Card, Chip, firstName, Icon, KitSwatch, Screen, Section, Segmen
 import { balance, clockTime, modeLabel, playingMin, slotStart, SIDE_KIT, SIDE_NAME } from '@/data/game';
 import type { Format, GameMode, Side } from '@/data/types';
 import { useNow } from '@/hooks/useNow';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { color, radius, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
@@ -27,10 +27,10 @@ function Choice({ label, children }: { label: string; children: React.ReactNode 
 
 export default function GameSetup() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const booking = useTurfy((s) => s.bookings[id]);
-  const turf = useTurfy((s) => (booking ? s.turfs[booking.turfId] : undefined));
-  const players = useTurfy((s) => s.players);
-  const startGame = useTurfy((s) => s.startGame);
+  const booking = useLineUp((s) => s.bookings[id]);
+  const turf = useLineUp((s) => (booking ? s.turfs[booking.turfId] : undefined));
+  const players = useLineUp((s) => s.players);
+  const startGame = useLineUp((s) => s.startGame);
   const now = useNow(30_000);
 
   const [format, setFormat] = useState<Format | null>(null);

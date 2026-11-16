@@ -17,8 +17,9 @@ import { backendEnabled } from '@/backend/client';
 import { useSync } from '@/backend/sync';
 import { LaunchCurtain } from '@/components/brand';
 import { homeHref, ToastHost } from '@/components/ui';
+import { listenForTaps } from '@/iot/notify';
 import { RealtimeBridge } from '@/realtime/RealtimeBridge';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { setScheme, takePlace } from '@/theme/scheme';
 import { TiltProvider } from '@/theme/tilt';
 import { color } from '@/theme/tokens';
@@ -28,13 +29,19 @@ SplashScreen.preventAutoHideAsync();
 /** True once the saved session and data have been read from the phone. */
 function useHydrated() {
   return useSyncExternalStore(
-    (cb) => useTurfy.persist.onFinishHydration(cb),
-    () => useTurfy.persist.hasHydrated(),
+    (cb) => useLineUp.persist.onFinishHydration(cb),
+    () => useLineUp.persist.hasHydrated(),
     () => false,
   );
 }
 
 /** After the screens remount for a new theme, puts you back where you were. */
+/** A tapped "Paid, it's dropping" notification opens the machine screen. */
+function NotificationTaps() {
+  useEffect(() => listenForTaps(), []);
+  return null;
+}
+
 function KeepPlace() {
   const here = usePathname();
   const done = useRef(false);
@@ -115,8 +122,8 @@ export default function RootLayout() {
     BigShouldersDisplay_800ExtraBold,
   });
   const hydrated = useHydrated();
-  const session = useTurfy((s) => s.session);
-  const pref = useTurfy((s) => s.themePref);
+  const session = useLineUp((s) => s.session);
+  const pref = useLineUp((s) => s.themePref);
   const system = useColorScheme();
   const mode = pref === 'system' ? (system === 'light' ? 'light' : 'dark') : pref;
   // Everything below reads the palette for this mode.
@@ -158,6 +165,7 @@ export default function RootLayout() {
         <TiltProvider>
         <StatusBar style={mode === 'light' ? 'dark' : 'light'} />
         <KeepPlace />
+        <NotificationTaps />
         <StageRedirect stage={!signedIn ? 'out' : !onboarded ? 'setup' : (role ?? 'player')} />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }}>
           <Stack.Protected guard={!signedIn}>
@@ -177,6 +185,7 @@ export default function RootLayout() {
             <Stack.Screen name="pass" />
             <Stack.Screen name="memberships" />
             <Stack.Screen name="shop/[turfId]" options={{ animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="vend/[machineId]" options={{ animation: 'slide_from_bottom' }} />
           </Stack.Protected>
           <Stack.Protected guard={onboarded && role === 'owner'}>
             <Stack.Screen name="owner" />
@@ -191,6 +200,8 @@ export default function RootLayout() {
           {/* The registration and payment page is public: owners share its link. */}
           <Stack.Screen name="join/[turfId]" />
           <Stack.Screen name="payments/return" />
+          {/* A machine's QR sticker and NFC tag open this, signed in or not. */}
+          <Stack.Screen name="m/[machineId]" />
           <Stack.Screen name="privacy" />
           <Stack.Screen name="terms" />
           <Stack.Screen name="game/[id]" options={{ animation: 'fade_from_bottom' }} />

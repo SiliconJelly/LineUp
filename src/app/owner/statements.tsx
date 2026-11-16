@@ -8,17 +8,17 @@ import { nightKey } from '@/data/game';
 import { dayLabel, monthOf, summarize, weekOf, type TeamLine } from '@/data/statements';
 import { useNow } from '@/hooks/useNow';
 import { useOwner } from '@/hooks/useOwner';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { themed } from '@/theme/scheme';
 import { color, font, space } from '@/theme/tokens';
 
 /** Who paid what, by week or month, and a statement to download. */
 export default function Statements() {
   const { turf, bookings, payments } = useOwner();
-  const referees = useTurfy((s) => s.referees);
-  const teams = useTurfy((s) => s.teams);
-  const markPaid = useTurfy((s) => s.markBookingPaid);
-  const toast = useTurfy((s) => s.showToast);
+  const referees = useLineUp((s) => s.referees);
+  const teams = useLineUp((s) => s.teams);
+  const markPaid = useLineUp((s) => s.markBookingPaid);
+  const toast = useLineUp((s) => s.showToast);
   const now = useNow(60_000);
   const [span, setSpan] = useState<'week' | 'month'>('week');
   const [offset, setOffset] = useState(0);

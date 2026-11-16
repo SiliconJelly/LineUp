@@ -23,7 +23,7 @@ import {
 } from "@/components/ui";
 import type { WalletTxn } from "@/data/types";
 import { useNow } from "@/hooks/useNow";
-import { ME_ID, useTurfy, walletBalance } from "@/store/useTurfy";
+import { ME_ID, useLineUp, walletBalance } from "@/store/useLineUp";
 import { color, font, space } from "@/theme/tokens";
 import { themed } from '@/theme/scheme';
 
@@ -62,11 +62,11 @@ const time = (at: number) =>
 
 export default function Wallet() {
   const now = useNow(60_000);
-  const balance = useTurfy(walletBalance);
-  const txns = useTurfy((s) => s.walletTxns);
-  const members = useTurfy((s) => s.members);
-  const turfs = useTurfy((s) => s.turfs);
-  const plans = useTurfy((s) => s.plans);
+  const balance = useLineUp(walletBalance);
+  const txns = useLineUp((s) => s.walletTxns);
+  const members = useLineUp((s) => s.members);
+  const turfs = useLineUp((s) => s.turfs);
+  const plans = useLineUp((s) => s.plans);
   const [topUp, setTopUp] = useState(false);
 
   const mine = Object.values(members)
@@ -90,7 +90,7 @@ export default function Wallet() {
         </Txt>
         <IconButton
           icon="qrcode"
-          label="My Turfy pass"
+          label="My LineUp pass"
           filled
           onPress={() => router.push("/pass")}
         />

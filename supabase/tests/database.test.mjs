@@ -299,12 +299,79 @@ await fails('players can’t mark rentals handed over', p3, `select public.mark_
 await as(owner, `select public.mark_order($1, 'collected')`, [order.order_id]);
 await as(owner, `select public.mark_order($1, 'returned')`, [order.order_id]);
 ok('returned rentals go back on the shelf', (await one('anon', `select stock from public.turf_items where id = 'f-kala-r1'`)).stock === 8);
-const drink = await one(p3, `select * from public.buy_at_turf('f-kala', '[{"item_id":"f-kala-d0","qty":1}]'::jsonb, $1, $2)`, [kala.lat, kala.lng]);
+const drink = await one(p3, `select * from public.buy_at_turf('f-kala', '[{"item_id":"f-kala-d1","qty":1}]'::jsonb, $1, $2)`, [kala.lat, kala.lng]);
 await as(p3, `select public.mark_order($1, 'dispensed')`, [drink.order_id]);
 ok('the buyer dispenses their drink', (await one(p3, `select status from public.shop_orders where id = $1`, [drink.order_id])).status === 'dispensed');
 ok('players can’t restock the shelf', (await as(p3, `update public.turf_items set stock = 99 where id = 'f-kala-d0' returning id`)).length === 0);
 const restocked = await as(owner, `update public.turf_items set stock = 30 where id = 'f-kala-d0' returning stock`);
 ok('staff restock their shelf', restocked.length === 1 && restocked[0].stock === 30);
+
+/* Vending machines, paid from a wallet app or with points */
+ok('anyone sees a turf’s machines', (await as('anon', `select id from public.vending_machines where turf_id = 'f-kala'`)).length === 1);
+ok('unpaired machines stay hidden', (await as('anon', `select id from public.vending_machines where id = 'vm-new-01'`)).length === 0);
+await fails('nobody reads a machine’s key', p1, `select secret from public.machine_keys`, /permission denied/);
+await fails('not even the turf', owner, `select secret from public.machine_keys`, /permission denied/);
+await fails('players can’t poll as a machine', p1, `select * from public.machine_next('vm-kala')`, /permission denied/);
+await fails('players can’t report a drop', p1, `select public.machine_report('vm-kala', null, 'ok')`, /permission denied/);
+ok('the drink is in the machine', (await one('anon', `select machine_id from public.turf_items where id = 'f-kala-d0'`)).machine_id === 'vm-kala');
+const can = (await one('anon', `select stock, price from public.turf_items where id = 'f-kala-d0'`));
+const vend = await one(p3, `select * from public.start_vend('vm-kala', 'f-kala-d0', 'bKash')`);
+ok('a bKash vend waits for payment at the server’s price', vend.status === 'awaiting_payment' && vend.amount === can.price && vend.slot === 'A1' && /^\d{15,24}$/.test(vend.merchant_txn_id ?? ''), JSON.stringify(vend));
+ok('the can is held while you pay', (await one('anon', `select stock from public.turf_items where id = 'f-kala-d0'`)).stock === can.stock - 1);
+await fails('one customer at the screen at a time', p1, `select * from public.start_vend('vm-kala', 'f-kala-d1', 'bKash')`, /Someone.s paying/);
+await fails('cards and cash aren’t for machines', p3, `select * from public.start_vend('vm-kala', 'f-kala-d1', 'Cash')`, /Pay with bKash/);
+let next = await one('server', `select * from public.machine_next('vm-kala', '1.0.1')`);
+ok('the machine is told to show that QR', next.cmd === 'show' && next.order_id === vend.order_id && next.txn === vend.merchant_txn_id && next.amount === can.price, JSON.stringify(next));
+ok('polling marks the machine seen', (await one('anon', `select firmware, last_seen_at from public.vending_machines where id = 'vm-kala'`)).firmware === '1.0.1');
+await fails('a wrong amount from the bank is refused', 'server', `select public.settle_payment('${vend.merchant_txn_id}', true, 'BK1', 1, 'bKash')`, /reports/);
+await as('server', `select public.settle_payment($1, true, 'BK123', $2, 'bKash')`, [vend.merchant_txn_id, can.price]);
+ok('paying unlocks the drink', (await one(p3, `select status from public.shop_orders where id = $1`, [vend.order_id])).status === 'paid');
+next = await one('server', `select * from public.machine_next('vm-kala')`);
+ok('the machine is told to drop it', next.cmd === 'vend' && next.order_id === vend.order_id && next.slot === 'A1', JSON.stringify(next));
+await fails('a machine can’t report another machine’s order', 'server', `select public.machine_report('vm-dhan', '${vend.order_id}', 'dispensed')`, /isn.t for this machine/);
+await as('server', `select public.machine_report('vm-kala', $1, 'vending')`, [vend.order_id]);
+ok('dropping, then dropped', (await one('server', `select public.machine_report('vm-kala', $1, 'dispensed') s`, [vend.order_id])).s === 'dispensed');
+ok('reporting twice is harmless', (await one('server', `select public.machine_report('vm-kala', $1, 'dispensed') s`, [vend.order_id])).s === 'dispensed');
+ok('the machine goes idle', (await one('server', `select * from public.machine_next('vm-kala')`)).cmd === 'idle');
+
+const ledger = async (who) => (await one(who, `select coalesce(sum(amount), 0)::int n from public.wallet_ledger where profile_id = $1`, [who])).n;
+await as('server', `insert into public.wallet_ledger (profile_id, amount, kind, title, method) values ($1, 1000, 'topup', 'Top-up', 'Bangla QR')`, [p1]);
+const p1Before = await ledger(p1);
+const byPoints = await one(p1, `select * from public.start_vend('vm-kala', 'f-kala-d1', 'LineUp wallet')`);
+ok('points pay a machine on the spot', byPoints.status === 'paid' && (await ledger(p1)) === p1Before - byPoints.amount, JSON.stringify(byPoints));
+await as('server', `select public.machine_report('vm-kala', $1, 'failed', 'Coil A2 jammed')`, [byPoints.order_id]);
+ok('a jam gives the money back as points', (await ledger(p1)) === p1Before, String(await ledger(p1)));
+
+const left = (await one('anon', `select stock from public.turf_items where id = 'f-kala-d2'`)).stock;
+const changed = await one(p1, `select * from public.start_vend('vm-kala', 'f-kala-d2', 'Nagad')`);
+await as(p1, `select public.cancel_vend($1)`, [changed.order_id]);
+ok('cancelling puts the drink back on sale', (await one('anon', `select stock from public.turf_items where id = 'f-kala-d2'`)).stock === left);
+await fails('only the buyer cancels', p3, `select public.cancel_vend('${changed.order_id}')`, /can.t be cancelled/);
+const p1Mid = await ledger(p1);
+await as('server', `select public.settle_payment($1, true, 'NG9', $2, 'Nagad')`, [changed.merchant_txn_id, changed.amount]);
+ok('paying after cancelling keeps the money as points', (await ledger(p1)) === p1Mid + changed.amount);
+
+const stale = await one(p1, `select * from public.start_vend('vm-kala', 'f-kala-d3', 'bKash')`);
+await db.exec(`update public.shop_orders set created_at = now() - interval '4 minutes' where id = '${stale.order_id}'`);
+ok('an unpaid QR runs out after three minutes', (await one('server', `select * from public.machine_next('vm-kala')`)).cmd === 'idle' && (await one(p1, `select status from public.shop_orders where id = $1`, [stale.order_id])).status === 'cancelled');
+const failing = await one(p1, `select * from public.start_vend('vm-kala', 'f-kala-d3', 'bKash')`);
+await as('server', `select public.settle_payment($1, false)`, [failing.merchant_txn_id]);
+ok('a failed payment releases the drink', (await one(p1, `select status from public.shop_orders where id = $1`, [failing.order_id])).status === 'failed');
+
+await fails('pairing needs the code on the screen', owner, `select public.claim_machine('vm-new-01', '000000', 'f-kala')`, /don.t match/);
+await fails('only the turf pairs a machine', p1, `select public.claim_machine('vm-new-01', '246810', 'f-kala')`, /Only the turf/);
+await as(owner, `select public.claim_machine('vm-new-01', '246810', 'f-kala', 'Second machine')`);
+ok('pairing puts the machine on the turf', (await one('anon', `select turf_id, name from public.vending_machines where id = 'vm-new-01'`)).name === 'Second machine');
+const loaded = await as(owner, `select slot, stock, price from public.turf_items where machine_id = 'vm-new-01' order by slot`);
+ok('a paired machine gets the turf’s drinks, empty', loaded.length === 4 && loaded.every((i) => i.stock === 0) && loaded[0].slot === 'A1', JSON.stringify(loaded));
+await fails('a code works once', owner, `select public.claim_machine('vm-new-01', '246810', 'f-kala')`, /don.t match/);
+await fails('drinks only go in the turf’s own machines', owner, `update public.turf_items set machine_id = 'vm-dhan' where id = 'f-kala-d3'`, /isn.t at this turf/);
+
+/* Card photos */
+await as(p1, `update public.profiles set photo_url = 'https://cdn.example/avatars/me/card.jpg' where id = $1`, [p1]);
+ok('players set their own card photo', (await one('anon', `select photo_url from public.profiles where id = $1`, [p1])).photo_url.endsWith('card.jpg'));
+ok('nobody sets someone else’s', (await as(p3, `update public.profiles set photo_url = 'https://x.example/a.jpg' where id = $1 returning id`, [p1])).length === 0);
+await fails('only https links', p1, `update public.profiles set photo_url = 'javascript:alert(1)' where id = '${p1}'`, /check constraint/);
 
 /* Account deletion */
 await as(p4, `select public.delete_my_account()`);

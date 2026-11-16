@@ -6,7 +6,7 @@
  *
  * The network identifier and each turf's merchant account come from EPS when
  * a turf signs up as a merchant. Until then the values below are placeholders
- * and the codes only work inside Turfy's test mode.
+ * and the codes only work inside LineUp's test mode.
  */
 
 import { paymentsConfig } from './config';

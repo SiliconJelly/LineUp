@@ -1,15 +1,15 @@
 import { useMemo } from 'react';
 
 import { counts, nightKey } from '@/data/game';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 
 /** The signed-in referee: tonight's assignments, finished games and what they've earned this month. */
 export function useReferee(now: number) {
-  const id = useTurfy((s) => s.session?.userId ?? '');
-  const me = useTurfy((s) => s.referees[id]);
-  const bookings = useTurfy((s) => s.bookings);
-  const matches = useTurfy((s) => s.matches);
-  const games = useTurfy((s) => s.games);
+  const id = useLineUp((s) => s.session?.userId ?? '');
+  const me = useLineUp((s) => s.referees[id]);
+  const bookings = useLineUp((s) => s.bookings);
+  const matches = useLineUp((s) => s.matches);
+  const games = useLineUp((s) => s.games);
   return useMemo(() => {
     const tonight = nightKey(now);
     const month = tonight.slice(0, 7);

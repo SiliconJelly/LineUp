@@ -1,4 +1,4 @@
--- Turfy: stats from confirmed results, live updates, and the overdue sign-off job.
+-- LineUp: stats from confirmed results, live updates, and the overdue sign-off job.
 --
 -- Stats are views over the referee's timeline, never stored, so a disputed
 -- result that gets fixed changes everyone's numbers with it. They only count
@@ -124,7 +124,7 @@ select team_id,
   count(*) filter (where gf < ga)::int as l
 from results group by team_id;
 
--- What each player has in their Turfy balance.
+-- What each player has in their LineUp balance.
 create view public.wallet_balances with (security_invoker = true) as
 select profile_id, sum(amount)::int as balance from public.wallet_ledger group by profile_id;
 
@@ -152,6 +152,6 @@ do $$
 begin
   if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
     create extension if not exists pg_cron;
-    perform cron.schedule('turfy-confirm-overdue-results', '*/15 * * * *', 'select public.confirm_overdue_results()');
+    perform cron.schedule('lineup-confirm-overdue-results', '*/15 * * * *', 'select public.confirm_overdue_results()');
   end if;
 end $$;

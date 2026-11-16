@@ -1,4 +1,4 @@
--- Turfy: who can see and change what.
+-- LineUp: who can see and change what.
 --
 -- Every table has row level security. The app talks to the database with the
 -- publishable key, so these policies are the only thing between a player and

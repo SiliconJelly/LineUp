@@ -8,7 +8,7 @@ import { Avatar, Button, Card, Chip, firstName, goBack, Icon, IconButton, KitSwa
 import { clockMs, eventMinute, lines, mmss, modeLabel, other, periodMs, periodName, periods, resultFor, score, sideKit, sideName } from '@/data/game';
 import type { EventDetail, Game, GameEvent, Player, Side } from '@/data/types';
 import { useNow } from '@/hooks/useNow';
-import { currentUserId, ME_ID, useTurfy } from '@/store/useTurfy';
+import { currentUserId, ME_ID, useLineUp } from '@/store/useLineUp';
 import { themed } from '@/theme/scheme';
 import { color, radius, space } from '@/theme/tokens';
 
@@ -72,7 +72,7 @@ function StayAwake() {
 
 /** Buzz when the period's time is up. The referee still decides when to blow. */
 function useTimeUpAlert(g: Game) {
-  const toast = useTurfy((s) => s.showToast);
+  const toast = useLineUp((s) => s.showToast);
   const { runningSince, bankedMs, period, mode, status } = g;
   useEffect(() => {
     if (status !== 'live' || runningSince == null) return;
@@ -155,18 +155,18 @@ function Tool({ icon, label, onPress, disabled }: { icon: IconName; label: strin
 }
 
 function Referee({ g }: { g: Game }) {
-  const players = useTurfy((s) => s.players);
-  const turf = useTurfy((s) => s.turfs[g.turfId]);
-  const booking = useTurfy((s) => (g.bookingId ? s.bookings[g.bookingId] : undefined));
-  const team = useTurfy((s) => s.teams);
-  const toggleClock = useTurfy((s) => s.toggleClock);
-  const logEvent = useTurfy((s) => s.logEvent);
-  const undoEvent = useTurfy((s) => s.undoEvent);
-  const endPeriod = useTurfy((s) => s.endPeriod);
-  const startNextPeriod = useTurfy((s) => s.startNextPeriod);
-  const endGame = useTurfy((s) => s.endGame);
-  const toast = useTurfy((s) => s.showToast);
-  const match = useTurfy((s) => (g.matchId ? s.matches[g.matchId] : undefined));
+  const players = useLineUp((s) => s.players);
+  const turf = useLineUp((s) => s.turfs[g.turfId]);
+  const booking = useLineUp((s) => (g.bookingId ? s.bookings[g.bookingId] : undefined));
+  const team = useLineUp((s) => s.teams);
+  const toggleClock = useLineUp((s) => s.toggleClock);
+  const logEvent = useLineUp((s) => s.logEvent);
+  const undoEvent = useLineUp((s) => s.undoEvent);
+  const endPeriod = useLineUp((s) => s.endPeriod);
+  const startNextPeriod = useLineUp((s) => s.startNextPeriod);
+  const endGame = useLineUp((s) => s.endGame);
+  const toast = useLineUp((s) => s.showToast);
+  const match = useLineUp((s) => (g.matchId ? s.matches[g.matchId] : undefined));
   const insets = useSafeAreaInsets();
   const now = useNow(250, g.status === 'live' && g.runningSince != null);
   const [pick, setPick] = useState<Pick | null>(null);
@@ -525,15 +525,15 @@ function ResultStatus({ g, isRef }: { g: Game; isRef: boolean }) {
 }
 
 function Summary({ g }: { g: Game }) {
-  const players = useTurfy((s) => s.players);
-  const turf = useTurfy((s) => s.turfs[g.turfId]);
-  const pickBest = useTurfy((s) => s.pickBest);
-  const submit = useTurfy((s) => s.submitResult);
-  const signOff = useTurfy((s) => s.signOffResult);
-  const role = useTurfy((s) => s.session?.role);
-  const me = useTurfy(currentUserId);
-  const match = useTurfy((s) => (g.matchId ? s.matches[g.matchId] : undefined));
-  const teams = useTurfy((s) => s.teams);
+  const players = useLineUp((s) => s.players);
+  const turf = useLineUp((s) => s.turfs[g.turfId]);
+  const pickBest = useLineUp((s) => s.pickBest);
+  const submit = useLineUp((s) => s.submitResult);
+  const signOff = useLineUp((s) => s.signOffResult);
+  const role = useLineUp((s) => s.session?.role);
+  const me = useLineUp(currentUserId);
+  const match = useLineUp((s) => (g.matchId ? s.matches[g.matchId] : undefined));
+  const teams = useLineUp((s) => s.teams);
   const [tab, setTab] = useState<Side>('A');
   const [disputing, setDisputing] = useState(false);
   const [signed, setSigned] = useState(false);
@@ -645,13 +645,13 @@ function Summary({ g }: { g: Game }) {
         </Txt>
       ) : null}
 
-      <Section title="Best on the pitch">
+      <Section title="Best on the turf">
         {g.bestId ? (
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
             <Avatar name={players[g.bestId]?.name ?? '?'} sizePx={48} />
             <View style={{ flex: 1 }}>
               <Txt v="headline">{players[g.bestId]?.name}</Txt>
-              <Txt v="label">Added to their Best on pitch count</Txt>
+              <Txt v="label">Added to their Best on the turf count</Txt>
             </View>
             <Icon name="trophy" tint={color.warn} />
           </Card>
@@ -728,8 +728,8 @@ function Summary({ g }: { g: Game }) {
 
 /** Someone following a game another person is refereeing. */
 function Spectate({ g }: { g: Game }) {
-  const players = useTurfy((s) => s.players);
-  const turf = useTurfy((s) => s.turfs[g.turfId]);
+  const players = useLineUp((s) => s.players);
+  const turf = useLineUp((s) => s.turfs[g.turfId]);
   const now = useNow(1000, g.status === 'live' && g.runningSince != null);
   const s = score(g);
   const base = (g.period - 1) * periodMs(g.mode);
@@ -771,8 +771,8 @@ function Spectate({ g }: { g: Game }) {
 
 export default function GameScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const g = useTurfy((s) => s.games[id]);
-  const me = useTurfy(currentUserId);
+  const g = useLineUp((s) => s.games[id]);
+  const me = useLineUp(currentUserId);
   if (!g) {
     return (
       <Screen back title="Game not found">

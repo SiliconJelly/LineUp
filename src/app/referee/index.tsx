@@ -8,7 +8,7 @@ import { dayLabel } from '@/data/statements';
 import type { Booking, Game, Match } from '@/data/types';
 import { useNow } from '@/hooks/useNow';
 import { useReferee } from '@/hooks/useReferee';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { themed } from '@/theme/scheme';
 import { color, font, radius, space } from '@/theme/tokens';
 
@@ -63,11 +63,11 @@ function Assignment({ time, title, subtitle, game, onPress }: { time: string; ti
 export default function MyMatches() {
   const now = useNow(30_000);
   const r = useReferee(now);
-  const turfs = useTurfy((s) => s.turfs);
-  const teams = useTurfy((s) => s.teams);
-  const games = useTurfy((s) => s.games);
-  const name = useTurfy((s) => s.session?.name ?? '');
-  const bookings = useTurfy((s) => s.bookings);
+  const turfs = useLineUp((s) => s.turfs);
+  const teams = useLineUp((s) => s.teams);
+  const games = useLineUp((s) => s.games);
+  const name = useLineUp((s) => s.session?.name ?? '');
+  const bookings = useLineUp((s) => s.bookings);
 
   const latest = (b: Booking) => [...b.gameIds].reverse().map((id) => games[id]).find(Boolean);
   const openBooking = (b: Booking) => {
@@ -111,7 +111,7 @@ export default function MyMatches() {
       />
 
       <View style={{ flexDirection: 'row', gap: space.sm }}>
-        <Metric icon="whistle" value={count} label="Tonight" tint="#4B2FE0" />
+        <Metric icon="whistle" value={count} label="Tonight" tint="#3F6B00" />
         <Metric icon="flag-checkered" value={r.career} label="Refereed" tint="#0F766E" />
         <Metric icon="star" value={r.me?.ratings ? r.me.rating.toFixed(1) : 'New'} label="Rating" tint="#C2410C" />
       </View>

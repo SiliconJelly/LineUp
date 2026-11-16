@@ -22,7 +22,7 @@ export function usePressScale(to = 0.96) {
 }
 
 const heights = { sm: 112, md: 140, lg: 184 } as const;
-const artSizes = { sm: 64, md: 84, lg: 118 } as const;
+const artSizes = { sm: 64, md: 84, lg: 128 } as const;
 
 /**
  * A vivid card: a coloured gradient, a big drawn object breaking out of the

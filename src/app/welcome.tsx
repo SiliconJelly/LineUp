@@ -8,11 +8,11 @@ import { backendEnabled, problem } from '@/backend/client';
 import { sendCode as textCode, verifyCode } from '@/backend/sync';
 import { Art } from '@/components/art';
 import { Backdrop, Float } from '@/components/backdrop';
-import { BallMark } from '@/components/brand';
+import { Wordmark } from '@/components/brand';
 import { HeroCluster } from '@/components/hero';
 import { OtpBoxes, PhoneField, prettyPhone, ResendTimer, validPhone, type OtpState } from '@/components/otp';
 import { Button, Checkbox, IconButton, StepBar, tap, Txt } from '@/components/ui';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { themed } from '@/theme/scheme';
 import { color, font, space, spring } from '@/theme/tokens';
 
@@ -39,7 +39,7 @@ function Intro({ onStart }: { onStart: () => void }) {
         ]}
         chips={[
           { icon: 'soccer', text: '12 games tonight', x: 0.02, y: 0.46, tint: '#0F766E' },
-          { icon: 'plus', text: '500 points', x: 0.6, y: 0.9, tint: '#5B3DF5' },
+          { icon: 'plus', text: '500 points', x: 0.6, y: 0.9, tint: '#3F6B00' },
         ]}
       />
       <View style={{ gap: space.sm }}>
@@ -62,8 +62,8 @@ function Intro({ onStart }: { onStart: () => void }) {
 }
 
 function PhoneStep({ digits, setDigits, onSent }: { digits: string; setDigits: (d: string) => void; onSent: () => void }) {
-  const agreedAt = useTurfy((s) => s.agreedAt);
-  const agree = useTurfy((s) => s.agreeTerms);
+  const agreedAt = useLineUp((s) => s.agreedAt);
+  const agree = useLineUp((s) => s.agreeTerms);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const ok = validPhone(digits);
@@ -100,7 +100,7 @@ function PhoneStep({ digits, setDigits, onSent }: { digits: string; setDigits: (
   return (
     <View style={{ flex: 1, gap: space.xl }}>
       <Float depth={1.2} rotate={-10} style={{ alignSelf: 'flex-start' }}>
-        <Art kind="pin" size={72} tone="violet" />
+        <Art kind="pin" size={72} tone="volt" />
       </Float>
       <View style={{ gap: space.sm }}>
         <Txt v="largeTitle" accessibilityRole="header">
@@ -142,7 +142,7 @@ function PhoneStep({ digits, setDigits, onSent }: { digits: string; setDigits: (
 }
 
 function CodeStep({ digits, onChange }: { digits: string; onChange: () => void }) {
-  const signIn = useTurfy((s) => s.signIn);
+  const signIn = useLineUp((s) => s.signIn);
   const [code, setCode] = useState('');
   const [state, setState] = useState<OtpState>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -177,7 +177,7 @@ function CodeStep({ digits, onChange }: { digits: string; onChange: () => void }
     setState('idle');
     setNonce((n) => n + 1);
     if (backendEnabled) textCode(digits).catch((e) => setError(problem(e)));
-    useTurfy.getState().showToast('New code sent');
+    useLineUp.getState().showToast('New code sent');
   };
 
   return (
@@ -229,7 +229,7 @@ function CodeStep({ digits, onChange }: { digits: string; onChange: () => void }
 }
 
 /**
- * Signing in: a look at what Turfy is, your number, the code. One thing per
+ * Signing in: a look at what LineUp is, your number, the code. One thing per
  * screen, each sliding in from the last, and the code checks itself the
  * moment all six digits are in.
  */
@@ -252,8 +252,7 @@ export default function Welcome() {
         <View style={styles.top}>
           {step === 'intro' ? (
             <View style={styles.brand}>
-              <BallMark size={30} />
-              <Txt style={styles.word}>Turfy</Txt>
+              <Wordmark size={28} />
             </View>
           ) : (
             <>
@@ -285,7 +284,6 @@ const styles = themed(() =>
     wrap: { flex: 1, paddingHorizontal: space.lg, gap: space.lg, width: '100%', maxWidth: 520, alignSelf: 'center' },
     top: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 },
     brand: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-    word: { fontFamily: font.display, fontSize: 28, lineHeight: 32, color: color.ink },
     hero: { fontFamily: font.bodyBold, fontSize: 38, lineHeight: 42, letterSpacing: -1, color: color.ink },
     link: { textDecorationLine: 'underline' },
   }),

@@ -1,7 +1,7 @@
 import { distanceM } from '@/data/game';
 import { areaCoords, freeSlots, formatSize, lobbyOpen, playerSpot, slotJoinable } from '@/data/nearby';
 import type { Format, Lobby } from '@/data/types';
-import { useTurfy, ME_ID } from '@/store/useTurfy';
+import { useLineUp, ME_ID } from '@/store/useLineUp';
 
 import type { Listener, RealtimeClient, RealtimeEvent } from './client';
 
@@ -59,7 +59,7 @@ export class MockRealtime implements RealtimeClient {
 
   /** Once you check in, most of the others turn up over the next few seconds. Two are late. */
   private arriveAfter(bookingId: string) {
-    const b = useTurfy.getState().bookings[bookingId];
+    const b = useLineUp.getState().bookings[bookingId];
     if (!b) return;
     const coming = b.rosterIds.filter((id) => id !== ME_ID && !b.checkedInIds.includes(id)).slice(0, -2);
     coming.forEach((playerId, i) => this.later(1200 + i * 900 + Math.random() * 600, { kind: 'booking.checkin', bookingId, playerId }));
@@ -79,7 +79,7 @@ export class MockRealtime implements RealtimeClient {
   }
 
   private tickMatches() {
-    const { matches, teams } = useTurfy.getState();
+    const { matches, teams } = useLineUp.getState();
     for (const m of Object.values(matches)) {
       // A fixture with a referee in the app is driven by their game, not simulated.
       if (m.status !== 'live' || m.gameId) continue;
@@ -118,7 +118,7 @@ export class MockRealtime implements RealtimeClient {
 
   /** Other people's open games fill slowly. */
   private fillLobbies() {
-    const { lobbies, players } = useTurfy.getState();
+    const { lobbies, players } = useLineUp.getState();
     const open = lobbies.filter((l) => l.hostId !== ME_ID && lobbyOpen(l));
     if (!open.length) return;
     const lobby = pick(open);
@@ -131,7 +131,7 @@ export class MockRealtime implements RealtimeClient {
    * and they join over the next half a minute, nearest first.
    */
   private fillHosted() {
-    const { lobbies, players, turfs } = useTurfy.getState();
+    const { lobbies, players, turfs } = useLineUp.getState();
     for (const lobby of lobbies) {
       if (lobby.hostId !== ME_ID || !lobbyOpen(lobby) || Math.random() < 0.3) continue;
       const turf = turfs[lobby.turfId];
@@ -145,7 +145,7 @@ export class MockRealtime implements RealtimeClient {
 
   /** Teams book empty slots and now and then one falls through. The map shows both as they happen. */
   private churnSlots() {
-    const { turfs, lobbies, teams, bookings } = useTurfy.getState();
+    const { turfs, lobbies, teams, bookings } = useLineUp.getState();
     const list = Object.values(turfs);
     const turf = pick(list);
     if (Math.random() < 0.6) {
@@ -164,7 +164,7 @@ export class MockRealtime implements RealtimeClient {
 
   /** Someone nearby opens a game for an empty slot. */
   private openGames() {
-    const { turfs, lobbies, players } = useTurfy.getState();
+    const { turfs, lobbies, players } = useLineUp.getState();
     if (lobbies.filter((l) => lobbyOpen(l)).length >= 7) return;
     const turf = pick(Object.values(turfs));
     const free = freeSlots(turf, lobbies);
@@ -192,7 +192,7 @@ export class MockRealtime implements RealtimeClient {
 
   /** For turf owners: now and then a member who owes pays from their phone. */
   private memberPays() {
-    const { session, members } = useTurfy.getState();
+    const { session, members } = useLineUp.getState();
     if (session?.role !== 'owner') return;
     const now = Date.now();
     const owing = Object.values(members).filter((m) => m.turfId === session.turfId && m.paidUntil - now < 5 * 24 * 60 * 60 * 1000);
@@ -201,7 +201,7 @@ export class MockRealtime implements RealtimeClient {
   }
 
   private replyTo(chatId: string) {
-    const { chats, teams } = useTurfy.getState();
+    const { chats, teams } = useLineUp.getState();
     const chat = chats[chatId];
     if (!chat) return;
     const fromId = chat.kind === 'dm' ? chat.withId : teams[chat.withId]?.memberIds.find((id) => id !== ME_ID);

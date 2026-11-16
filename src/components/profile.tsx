@@ -6,7 +6,7 @@ import { achievements, positionName } from '@/data/rating';
 import { career, gamesFor, lines as gameLines, resultFor, score, sideOf, SIDE_NAME } from '@/data/game';
 import type { Player } from '@/data/types';
 import { realtime } from '@/realtime';
-import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { themed } from '@/theme/scheme';
 import { color, DEFAULT_KIT, font, radius, space } from '@/theme/tokens';
 
@@ -21,7 +21,7 @@ const DAYS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 
 /** Medals for milestones. Locked ones show how close you are. */
 function Achievements({ player }: { player: Player }) {
-  const games = useTurfy((s) => s.games);
+  const games = useLineUp((s) => s.games);
   const list = achievements(player, games).slice(0, 6);
   return (
     <View style={styles.medals}>
@@ -43,18 +43,18 @@ function Achievements({ player }: { player: Player }) {
 }
 
 export function ProfileView({ player, actions }: { player: Player; actions?: ReactNode }) {
-  const teams = useTurfy((s) => s.teams);
-  const connection = useTurfy((s) => s.connections[player.id]);
-  const connect = useTurfy((s) => s.connect);
-  const openChatWith = useTurfy((s) => s.openChatWith);
-  const toast = useTurfy((s) => s.showToast);
-  const games = useTurfy((s) => s.games);
-  const turfs = useTurfy((s) => s.turfs);
+  const teams = useLineUp((s) => s.teams);
+  const connection = useLineUp((s) => s.connections[player.id]);
+  const connect = useLineUp((s) => s.connect);
+  const openChatWith = useLineUp((s) => s.openChatWith);
+  const toast = useLineUp((s) => s.showToast);
+  const games = useLineUp((s) => s.games);
+  const turfs = useLineUp((s) => s.turfs);
   const { width } = useWindowDimensions();
   const isMe = player.id === ME_ID;
-  const blocked = useTurfy((st) => st.blocked.includes(player.id));
+  const blocked = useLineUp((st) => st.blocked.includes(player.id));
   const [safety, setSafety] = useState(false);
-  // Seeded career plus every game refereed in Turfy since.
+  // Seeded career plus every game refereed in LineUp since.
   const { stats: s, form } = career(player, games);
   const recent = gamesFor(player.id, games).reverse().slice(0, 5);
   const winPct = Math.round((s.wins / Math.max(1, s.matches)) * 100);
@@ -99,7 +99,7 @@ export function ProfileView({ player, actions }: { player: Player; actions?: Rea
             v="label"
             tint={color.inkDim}
             accessibilityRole="button"
-            accessibilityHint={`Report ${firstName(player.name)} to Turfy, or block them`}
+            accessibilityHint={`Report ${firstName(player.name)} to LineUp, or block them`}
             onPress={() => setSafety(true)}
             style={{ alignSelf: 'center', paddingHorizontal: space.lg, paddingVertical: space.md }}>
             Report or block
@@ -116,7 +116,7 @@ export function ProfileView({ player, actions }: { player: Player; actions?: Rea
         </View>
         <View style={styles.tiles}>
           <StatTile icon="shoe-cleat" value={s.assists} label="Assists" />
-          <StatTile icon="trophy-outline" value={s.motm} label="Best on pitch" />
+          <StatTile icon="trophy-outline" value={s.motm} label="Best on the turf" />
         </View>
         <Card style={{ flexDirection: 'row' }}>
           <Stat value={s.rating.toFixed(1)} label="Peer rating" />
@@ -141,7 +141,7 @@ export function ProfileView({ player, actions }: { player: Player; actions?: Rea
                 l.goals && `${l.goals} goal${l.goals > 1 ? 's' : ''}`,
                 l.assists && `${l.assists} assist${l.assists > 1 ? 's' : ''}`,
                 l.saves && `${l.saves} save${l.saves > 1 ? 's' : ''}`,
-                g.bestId === player.id && 'best on pitch',
+                g.bestId === player.id && 'best on the turf',
               ].filter(Boolean) as string[];
               const other = side === 'A' ? 'B' : 'A';
               return (

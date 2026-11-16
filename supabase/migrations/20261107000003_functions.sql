@@ -1,4 +1,4 @@
--- Turfy: the things the app asks the server to do.
+-- LineUp: the things the app asks the server to do.
 --
 -- Each one checks who's asking and what they're allowed to change, takes
 -- prices from the database instead of the app, and fails with a message a
@@ -39,7 +39,7 @@ $$;
 /* ---------- Turfs and staff ---------- */
 
 -- Run a listed turf. Signing in with the number on its listing proves it's
--- yours; otherwise Turfy reviews the claim.
+-- yours; otherwise LineUp reviews the claim.
 create function public.claim_turf(t text) returns text
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -49,7 +49,7 @@ declare
 begin
   select contact_phone into listed from public.turfs where id = t;
   if not found then
-    raise exception 'That turf isn''t on Turfy' using errcode = 'P0002';
+    raise exception 'That turf isn''t on LineUp' using errcode = 'P0002';
   end if;
   if exists (select 1 from public.turf_staff where turf_id = t and profile_id = u) then
     return 'approved';
@@ -186,7 +186,7 @@ declare
 begin
   select * into x from public.turfs where id = t;
   if not found then
-    raise exception 'That turf isn''t on Turfy' using errcode = 'P0002';
+    raise exception 'That turf isn''t on LineUp' using errcode = 'P0002';
   end if;
   if not (h = any (x.slot_hours)) then
     raise exception 'The turf doesn''t sell that hour' using errcode = '22023';
@@ -225,7 +225,7 @@ begin
   return b;
 end $$;
 
--- Cancel before kick-off. Anything paid online goes back to the booker's Turfy balance.
+-- Cancel before kick-off. Anything paid online goes back to the booker's LineUp balance.
 create function public.cancel_booking(b text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -687,7 +687,7 @@ begin
     if asked is null or asked < 50 or asked > 50000 then
       raise exception 'Top up between ৳50 and ৳50,000' using errcode = '22023';
     end if;
-    return query select asked, null::text, 'Turfy balance top-up'::text;
+    return query select asked, null::text, 'LineUp balance top-up'::text;
   elsif purpose = 'desk' then
     if asked is null or asked < 10 or asked > 100000 then
       raise exception 'Pay between ৳10 and ৳1,00,000' using errcode = '22023';
@@ -740,7 +740,7 @@ begin
   end if;
   insert into public.payments (turf_id, profile_id, purpose, ref_id, amount, method, provider, status, merchant_txn_id, payer, description)
   values (q.turf_id, u, purpose, ref, q.amount, method, 'eps', 'pending', txn,
-    coalesce((select name from public.profiles where id = u), 'Turfy player'), q.description)
+    coalesce((select name from public.profiles where id = u), 'LineUp player'), q.description)
   returning id into pid;
   return query select pid, txn, q.amount, q.description;
 end $$;
@@ -775,7 +775,7 @@ begin
   return 'paid';
 end $$;
 
--- Pay from your Turfy balance.
+-- Pay from your LineUp balance.
 create function public.pay_with_wallet(purpose public.payment_purpose, ref text, asked integer default null) returns text
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -798,8 +798,8 @@ begin
     raise exception 'Your balance is ৳%. Top up ৳% more', balance, q.amount - balance using errcode = '22023';
   end if;
   insert into public.payments (turf_id, profile_id, purpose, ref_id, amount, method, provider, status, payer, description, paid_at)
-  values (q.turf_id, u, purpose, ref, q.amount, 'Turfy wallet', 'wallet', 'paid',
-    coalesce((select name from public.profiles where id = u), 'Turfy player'), q.description, now())
+  values (q.turf_id, u, purpose, ref, q.amount, 'LineUp wallet', 'wallet', 'paid',
+    coalesce((select name from public.profiles where id = u), 'LineUp player'), q.description, now())
   returning * into p;
   insert into public.wallet_ledger (profile_id, amount, kind, title, method, payment_id)
   values (u, -q.amount, case purpose when 'desk' then 'qr' else purpose::text end, q.description, 'Wallet', p.id);

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { color, space } from '@/theme/tokens';
 
 import { Button, Chip, goBack, Sheet, tap, Txt } from './ui';
@@ -13,10 +13,10 @@ const REASONS = ['Abusive or hateful', 'Spam or a scam', 'Fake profile', 'Cheati
  * is quiet: they aren't told, and they can no longer message, invite or join you.
  */
 export function SafetySheet({ open, onClose, playerId, name, kind = 'profile', refId }: { open: boolean; onClose: () => void; playerId: string; name: string; kind?: 'profile' | 'message'; refId?: string }) {
-  const block = useTurfy((s) => s.blockPlayer);
-  const report = useTurfy((s) => s.reportContent);
-  const toast = useTurfy((s) => s.showToast);
-  const blocked = useTurfy((s) => s.blocked.includes(playerId));
+  const block = useLineUp((s) => s.blockPlayer);
+  const report = useLineUp((s) => s.reportContent);
+  const toast = useLineUp((s) => s.showToast);
+  const blocked = useLineUp((s) => s.blocked.includes(playerId));
   const [reason, setReason] = useState<string | null>(null);
   const first = name.split(' ')[0];
 
@@ -30,7 +30,7 @@ export function SafetySheet({ open, onClose, playerId, name, kind = 'profile', r
       <View style={{ padding: space.lg, gap: space.lg }}>
         <View style={{ gap: space.sm }}>
           <Txt v="headline">Report {first}</Txt>
-          <Txt v="dim">What’s wrong? Turfy reviews every report within 24 hours. {first} isn’t told who reported them.</Txt>
+          <Txt v="dim">What’s wrong? LineUp reviews every report within 24 hours. {first} isn’t told who reported them.</Txt>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
             {REASONS.map((r) => (
               <Chip key={r} label={r} active={reason === r} onPress={() => setReason(r)} />

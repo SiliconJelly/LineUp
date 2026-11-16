@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { hourLabel } from '@/components/ui';
 import { distanceM } from '@/data/game';
 import { areaCoords, spotsLeft } from '@/data/nearby';
-import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
 
 import { realtime } from '.';
 
@@ -12,7 +12,7 @@ export function RealtimeBridge() {
   useEffect(() => {
     realtime.connect();
     const off = realtime.subscribe((e) => {
-      const s = useTurfy.getState();
+      const s = useLineUp.getState();
       switch (e.kind) {
         case 'match.tick':
           s.tickMatch(e.matchId);
@@ -21,7 +21,7 @@ export function RealtimeBridge() {
           s.applyMatchEvent(e.matchId, e.event);
           // Goal alerts are for signed-in players following the match.
           if (e.event.type === 'goal' && s.session?.role === 'player') {
-            const m = useTurfy.getState().matches[e.matchId];
+            const m = useLineUp.getState().matches[e.matchId];
             const home = s.teams[m.homeId]?.short;
             const away = s.teams[m.awayId]?.short;
             const scorer = e.event.playerId ? s.players[e.event.playerId]?.name.split(' ')[0] : s.teams[e.event.teamId]?.short;
@@ -31,7 +31,7 @@ export function RealtimeBridge() {
         }
         case 'lobby.joined': {
           s.lobbyJoinedBy(e.lobbyId, e.playerId);
-          const l = useTurfy.getState().lobbies.find((x) => x.id === e.lobbyId);
+          const l = useLineUp.getState().lobbies.find((x) => x.id === e.lobbyId);
           // Your open game books itself the moment it's full.
           if (l && l.hostId === ME_ID && l.status !== 'booked' && spotsLeft(l) === 0) {
             s.confirmLobby(l.id);
@@ -41,7 +41,7 @@ export function RealtimeBridge() {
         }
         case 'lobby.opened': {
           s.lobbyOpened(e.lobby);
-          if (s.session?.role !== 'player' || !useTurfy.getState().lobbies.some((l) => l.id === e.lobby.id)) break;
+          if (s.session?.role !== 'player' || !useLineUp.getState().lobbies.some((l) => l.id === e.lobby.id)) break;
           const turf = s.turfs[e.lobby.turfId];
           const me = s.here?.coords ?? areaCoords(s.players[ME_ID].area);
           const km = distanceM(me, turf.coords) / 1000;
@@ -53,7 +53,7 @@ export function RealtimeBridge() {
           else s.slotFreed(e.turfId, e.hour);
           // Turf staff see bookings land and fall through as they happen.
           if (s.session?.role === 'owner' && s.session.turfId === e.turfId) {
-            const after = useTurfy.getState().turfs[e.turfId]?.slots.find((sl) => sl.hour === e.hour)?.status;
+            const after = useLineUp.getState().turfs[e.turfId]?.slots.find((sl) => sl.hour === e.hour)?.status;
             if (e.status === 'booked' && after === 'booked') s.showToast(`New booking: ${hourLabel(e.hour)} by ${s.teams[e.teamId!]?.name}`);
             if (e.status === 'open' && after === 'open') s.showToast(`${hourLabel(e.hour)} is free again. The booking was cancelled`);
           }
@@ -72,7 +72,7 @@ export function RealtimeBridge() {
           break;
         case 'game.confirmed': {
           s.confirmResult(e.gameId);
-          const g = useTurfy.getState().games[e.gameId];
+          const g = useLineUp.getState().games[e.gameId];
           if (g?.result === 'confirmed') s.showToast('Both captains confirmed the result. Stats are live');
           break;
         }
@@ -90,7 +90,7 @@ export function RealtimeBridge() {
       }
     });
     // Every change the referee makes goes out to everyone following the game.
-    const offGames = useTurfy.subscribe((state, prev) => {
+    const offGames = useLineUp.subscribe((state, prev) => {
       if (state.games === prev.games) return;
       for (const g of Object.values(state.games)) {
         if (g.refereeId === (state.session?.userId ?? ME_ID) && g !== prev.games[g.id]) realtime.publish({ kind: 'game.update', game: g });

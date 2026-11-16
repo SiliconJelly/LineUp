@@ -8,7 +8,7 @@ import { filled, freeSlots, metres, minutesUntil, spotsLeft, teamSpot, travel, t
 import type { LatLng } from '@/data/dhaka';
 import type { Lobby, Player, Position, Team, Turf } from '@/data/types';
 import { realtime } from '@/realtime';
-import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { themed } from '@/theme/scheme';
 import { color, font, radius, space, vivid } from '@/theme/tokens';
 
@@ -74,7 +74,7 @@ const CARD_W = 232;
  * map picks its pin; pick a pin and the strip slides to its card.
  */
 export function TurfStrip({ turfs, from, now, selected, onSelect, live }: { turfs: Turf[]; from: LatLng; now: number; selected: string | null; onSelect: (pinId: string) => void; live: Set<string> }) {
-  const lobbies = useTurfy((s) => s.lobbies);
+  const lobbies = useLineUp((s) => s.lobbies);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const index = selected?.startsWith('t:') ? turfs.findIndex((t) => `t:${t.id}` === selected) : -1;
   useEffect(() => {
@@ -94,7 +94,7 @@ export function TurfStrip({ turfs, from, now, selected, onSelect, live }: { turf
         const free = freeSlots(t, lobbies, now);
         const on = selected === `t:${t.id}`;
         const isLive = live.has(t.id);
-        const tone = isLive ? vivid.coral : st.kind === 'game' ? vivid.turf : free.length ? vivid.violet : vivid.ocean;
+        const tone = isLive ? vivid.coral : st.kind === 'game' ? vivid.turf : free.length ? vivid.carbon : vivid.ocean;
         const status = isLive ? 'Live now' : st.kind === 'mine' ? `Your game, ${hourLabel(st.hour)}` : st.kind === 'game' ? 'Game needs players' : free.length ? `Next free ${hourLabel(free[0])}` : 'Full tonight';
         const m = metres(from, t.coords);
         return (
@@ -193,8 +193,8 @@ function SplitRow({ onPress, label, left, title, subtitle, extra, action }: { on
 /* ---------- Games ---------- */
 
 export function GameRow({ lobby, from, now }: { lobby: Lobby; from: LatLng; now: number }) {
-  const turf = useTurfy((s) => s.turfs[lobby.turfId]);
-  const host = useTurfy((s) => s.players[lobby.hostId]);
+  const turf = useLineUp((s) => s.turfs[lobby.turfId]);
+  const host = useLineUp((s) => s.players[lobby.hostId]);
   const m = metres(from, turf.coords);
   const left = spotsLeft(lobby);
   const mine = lobby.hostId === ME_ID;
@@ -245,11 +245,11 @@ export function GameRow({ lobby, from, now }: { lobby: Lobby; from: LatLng; now:
   );
 }
 
-/* ---------- Pitches ---------- */
+/* ---------- Free turfs ---------- */
 
-/** An empty pitch: tap a time and you're hosting an open game there. */
+/** A free turf: tap a time and you're hosting an open game there. */
 export function PitchCard({ turf, from, now }: { turf: Turf; from: LatLng; now: number }) {
-  const lobbies = useTurfy((s) => s.lobbies);
+  const lobbies = useLineUp((s) => s.lobbies);
   const free = freeSlots(turf, lobbies, now);
   const m = metres(from, turf.coords);
   return (
@@ -302,13 +302,13 @@ export function PitchCard({ turf, from, now }: { turf: Turf; from: LatLng; now: 
 
 /** Asks the captain in a message, so the conversation carries on in chat. */
 export function AskTeamButton({ team }: { team: Team }) {
-  const asked = useTurfy((s) => s.teamRequests.includes(team.id));
-  const me = useTurfy((s) => s.players[ME_ID]);
-  const captain = useTurfy((s) => s.players[team.captainId]);
-  const request = useTurfy((s) => s.requestTeam);
-  const openChatWith = useTurfy((s) => s.openChatWith);
-  const send = useTurfy((s) => s.sendMessage);
-  const toast = useTurfy((s) => s.showToast);
+  const asked = useLineUp((s) => s.teamRequests.includes(team.id));
+  const me = useLineUp((s) => s.players[ME_ID]);
+  const captain = useLineUp((s) => s.players[team.captainId]);
+  const request = useLineUp((s) => s.requestTeam);
+  const openChatWith = useLineUp((s) => s.openChatWith);
+  const send = useLineUp((s) => s.sendMessage);
+  const toast = useLineUp((s) => s.showToast);
   const chatId = () => openChatWith(team.captainId);
 
   if (asked) {
@@ -354,10 +354,10 @@ export function TeamRow({ team, from }: { team: Team; from: LatLng }) {
 /* ---------- Players ---------- */
 
 export function ConnectButton({ player }: { player: Player }) {
-  const state = useTurfy((s) => s.connections[player.id]);
-  const connect = useTurfy((s) => s.connect);
-  const openChatWith = useTurfy((s) => s.openChatWith);
-  const toast = useTurfy((s) => s.showToast);
+  const state = useLineUp((s) => s.connections[player.id]);
+  const connect = useLineUp((s) => s.connect);
+  const openChatWith = useLineUp((s) => s.openChatWith);
+  const toast = useLineUp((s) => s.showToast);
   if (state === 'connected') {
     return <Button compact kind="secondary" icon="message-text-outline" label="Message" onPress={() => router.push({ pathname: '/chat/[id]', params: { id: openChatWith(player.id) } })} />;
   }
@@ -431,7 +431,7 @@ const styles = themed(() => StyleSheet.create({
 
 /** A game in a sideways row, the way food apps show what's near you. */
 export function GameTile({ lobby, from, now }: { lobby: Lobby; from: LatLng; now: number }) {
-  const turf = useTurfy((s) => s.turfs[lobby.turfId]);
+  const turf = useLineUp((s) => s.turfs[lobby.turfId]);
   const m = metres(from, turf.coords);
   const left = spotsLeft(lobby);
   const when = whenLabel(lobby.hour, now);

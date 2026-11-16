@@ -7,22 +7,22 @@ import { Float } from '@/components/backdrop';
 import { tab, useTabBarStyle } from '@/components/tabs';
 import { Button, Screen, Txt } from '@/components/ui';
 import { useOwner } from '@/hooks/useOwner';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { space } from '@/theme/tokens';
 
-/** Signed up as an owner, but Turfy hasn't confirmed the turf is theirs yet. */
+/** Signed up as an owner, but LineUp hasn't confirmed the turf is theirs yet. */
 function Pending() {
-  const session = useTurfy((s) => s.session);
-  const signOut = useTurfy((s) => s.signOut);
+  const session = useLineUp((s) => s.session);
+  const signOut = useLineUp((s) => s.signOut);
   return (
     <Screen title="Almost there">
       <View style={{ gap: space.md, alignItems: 'flex-start' }}>
         <Float depth={1.2} rotate={-8}>
-          <Art kind="shield" size={96} tone="violet" />
+          <Art kind="shield" size={96} tone="volt" />
         </Float>
         <Txt v="headline">We’re checking you run this turf</Txt>
         <Txt v="dim">
-          The number you signed in with, {session?.phone}, isn’t the one on the turf’s listing, so someone at Turfy confirms it by phone. It usually takes less than a day, and we’ll text you when it’s done.
+          The number you signed in with, {session?.phone}, isn’t the one on the turf’s listing, so someone at LineUp confirms it by phone. It usually takes less than a day, and we’ll text you when it’s done.
         </Txt>
         <Txt v="dim">Signed in with the turf’s own number? Check again.</Txt>
       </View>

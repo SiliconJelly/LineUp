@@ -23,7 +23,7 @@ import {
 } from '@/data/nearby';
 import { locateMe, useHere, useWatchLocation, type Here } from '@/hooks/useHere';
 import { useNow } from '@/hooks/useNow';
-import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, font, radius, size, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
@@ -32,7 +32,7 @@ const ZOOMS = [1.5, 3, 6, 12];
 const SUGGESTIONS = ['Keeper', 'Banani', '5-a-side', 'Competitive'];
 
 function InboxButton() {
-  const unread = useTurfy((s) => Object.values(s.chats).reduce((n, c) => n + c.unread, 0));
+  const unread = useLineUp((s) => Object.values(s.chats).reduce((n, c) => n + c.unread, 0));
   return (
     <View>
       <IconButton icon="message-text-outline" label={unread ? `Messages, ${unread} unread` : 'Messages'} filled onPress={() => router.push('/messages')} />
@@ -49,7 +49,7 @@ function InboxButton() {
 
 /** Where distances come from, and a way to switch to GPS. */
 function LocationChip({ here }: { here: Here }) {
-  const toast = useTurfy((s) => s.showToast);
+  const toast = useLineUp((s) => s.showToast);
   const [busy, setBusy] = useState(false);
   if (here.source === 'gps') {
     return (
@@ -106,11 +106,11 @@ function SearchBox({ value, focused, onChange, onFocus, onBlur }: { value: strin
 
 /** The card laid over the bottom of the map for the selected pin. */
 function PinCard({ id, here, now, onClose }: { id: string; here: Here; now: number; onClose: () => void }) {
-  const turfs = useTurfy((s) => s.turfs);
-  const lobbies = useTurfy((s) => s.lobbies);
-  const teams = useTurfy((s) => s.teams);
-  const players = useTurfy((s) => s.players);
-  const bookings = useTurfy((s) => s.bookings);
+  const turfs = useLineUp((s) => s.turfs);
+  const lobbies = useLineUp((s) => s.lobbies);
+  const teams = useLineUp((s) => s.teams);
+  const players = useLineUp((s) => s.players);
+  const bookings = useLineUp((s) => s.bookings);
   const [kind, ref] = id.split(':') as ['t' | 'team' | 'p', string];
 
   let title = '';
@@ -181,12 +181,12 @@ export default function Play() {
   useWatchLocation();
   const here = useHere();
   const now = useNow(30_000);
-  const turfs = useTurfy((s) => s.turfs);
-  const lobbies = useTurfy((s) => s.lobbies);
-  const teams = useTurfy((s) => s.teams);
-  const players = useTurfy((s) => s.players);
-  const liveGames = useTurfy((s) => s.games);
-  const cupMatches = useTurfy((s) => s.matches);
+  const turfs = useLineUp((s) => s.turfs);
+  const lobbies = useLineUp((s) => s.lobbies);
+  const teams = useLineUp((s) => s.teams);
+  const players = useLineUp((s) => s.players);
+  const liveGames = useLineUp((s) => s.games);
+  const cupMatches = useLineUp((s) => s.matches);
   const me = players[ME_ID];
   // Turfs with a match being played right now, from refereed games and live cup fixtures.
   const live = new Set([
@@ -264,7 +264,7 @@ export default function Play() {
           <Txt v="largeTitle" accessibilityRole="header">
             Play
           </Txt>
-          <Txt v="label">Games, pitches, teams and players near you</Txt>
+          <Txt v="label">Games, turfs, teams and players near you</Txt>
         </View>
         <InboxButton />
       </View>
@@ -326,7 +326,7 @@ export default function Play() {
             </ResultGroup>
           ) : null}
           {results.pitches.length ? (
-            <ResultGroup title="Empty pitches">
+            <ResultGroup title="Free turfs">
               {results.pitches.map(({ t }) => (
                 <PitchCard key={t.id} turf={t} from={here.coords} now={now} />
               ))}
@@ -383,7 +383,7 @@ export default function Play() {
             ) : null}
           </View>
 
-          <Tile tone="violet" art="ball" size="sm" title="Find me a game" caption="Playing solo? We’ll put you in the closest game that needs you" hint="Matches you to the closest game that needs a player" onPress={() => router.push('/find')} />
+          <Tile tone="volt" art="ball" size="sm" title="Find me a game" caption="Playing solo? We’ll put you in the closest game that needs you" hint="Matches you to the closest game that needs a player" onPress={() => router.push('/find')} />
 
           <Segmented
             value={tab}
@@ -393,7 +393,7 @@ export default function Play() {
             }}
             options={[
               { value: 'games', label: 'Games' },
-              { value: 'pitches', label: 'Pitches' },
+              { value: 'pitches', label: 'Turfs' },
               { value: 'teams', label: 'Teams' },
               { value: 'players', label: 'Players' },
             ]}
@@ -408,17 +408,17 @@ export default function Play() {
                   ))}
                 </List>
               ) : (
-                <Empty icon="soccer" title={`No games with space within ${radiusKm} km`} body="Look further, or start one at an empty pitch and we’ll fill it." action={zoomOut ?? <Button kind="secondary" label="See empty pitches" onPress={() => setTab('pitches')} />} />
+                <Empty icon="soccer" title={`No games with space within ${radiusKm} km`} body="Look further, or start one at a free turf and we’ll fill it." action={zoomOut ?? <Button kind="secondary" label="See free turfs" onPress={() => setTab('pitches')} />} />
               )}
             </ListBlock>
           ) : null}
 
           {tab === 'pitches' ? (
-            <ListBlock title="Empty pitches" radiusKm={radiusKm} count={near.pitches.length} hint="Tap a time to start an open game. We’ll ask players nearby and book it when it fills.">
+            <ListBlock title="Free turfs" radiusKm={radiusKm} count={near.pitches.length} hint="Tap a time to start an open game. We’ll ask players nearby and book it when it fills.">
               {near.pitches.length ? (
                 near.pitches.map(({ t }) => <PitchCard key={t.id} turf={t} from={here.coords} now={now} />)
               ) : (
-                <Empty icon="soccer-field" title={`Every pitch within ${radiusKm} km is taken`} body="Slots free up when bookings fall through. Look a little further for now." action={zoomOut} />
+                <Empty icon="soccer-field" title={`Every turf within ${radiusKm} km is taken`} body="Slots free up when bookings fall through. Look a little further for now." action={zoomOut} />
               )}
             </ListBlock>
           ) : null}

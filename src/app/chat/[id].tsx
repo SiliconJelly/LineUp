@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SafetySheet } from '@/components/safety';
 import { Avatar, goBack, IconButton, Txt } from '@/components/ui';
 import { realtime } from '@/realtime';
-import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, font, radius, size, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
@@ -14,15 +14,15 @@ const quick = ['On my way', 'Running 10 min late', 'Sent my share on bKash', 'Wh
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const chat = useTurfy((s) => s.chats[id]);
-  const players = useTurfy((s) => s.players);
-  const teams = useTurfy((s) => s.teams);
-  const send = useTurfy((s) => s.sendMessage);
-  const markRead = useTurfy((s) => s.markRead);
+  const chat = useLineUp((s) => s.chats[id]);
+  const players = useLineUp((s) => s.players);
+  const teams = useLineUp((s) => s.teams);
+  const send = useLineUp((s) => s.sendMessage);
+  const markRead = useLineUp((s) => s.markRead);
   const insets = useSafeAreaInsets();
   const [text, setText] = useState('');
   const [safety, setSafety] = useState(false);
-  const blockedIds = useTurfy((s) => s.blocked);
+  const blockedIds = useLineUp((s) => s.blocked);
   const blocked = !!chat && chat.kind === 'dm' && blockedIds.includes(chat.withId);
   const scroll = useRef<ScrollViewInstance>(null);
 

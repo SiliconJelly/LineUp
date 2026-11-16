@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { nightKey } from '@/data/game';
 import { ME_ID } from '@/data/seed';
 import type { Game, Player, Session } from '@/data/types';
-import { useTurfy, type State } from '@/store/useTurfy';
+import { useLineUp, type State } from '@/store/useLineUp';
 
 import { db, problem, rpc, supabase } from './client';
 import { myUid, remoteEventId, remoteIds, setMe, toRemote } from './ids';
@@ -74,11 +74,11 @@ export function refresh(): Promise<void> {
   loading = (async () => {
     do {
       again = false;
-      const session = useTurfy.getState().session;
+      const session = useLineUp.getState().session;
       if (!session?.userId || !myUid()) break;
       try {
         const loaded = relabel(await loadAll(session));
-        useTurfy.setState(loaded);
+        useLineUp.setState(loaded);
         useSync.setState({ ready: true, error: null });
       } catch (e) {
         useSync.setState({ ready: true, error: problem(e) });
@@ -141,6 +141,7 @@ const blank = (name = ''): Partial<State> => ({
   shopItems: {},
   orders: {},
   kyc: {},
+  machines: {},
 });
 
 /** Signed in (or still signed in from last time): find out who this is and load their world. */
@@ -148,7 +149,7 @@ export async function begin(uid: string, phone: string) {
   setMe(uid);
   try {
     const session = await loadSession(phone);
-    useTurfy.setState({ ...blank(session.name), session, themePref: useTurfy.getState().themePref });
+    useLineUp.setState({ ...blank(session.name), session, themePref: useLineUp.getState().themePref });
     if (session.userId) await refresh();
     else useSync.setState({ ready: true, error: null });
   } catch (e) {
@@ -159,7 +160,7 @@ export async function begin(uid: string, phone: string) {
 /** Asks the server again who you are: an owner's turf may have been approved, a referee's number added. */
 export function reloadSession() {
   const uid = myUid();
-  const session = useTurfy.getState().session;
+  const session = useLineUp.getState().session;
   return uid && session ? begin(uid, session.phone) : Promise.resolve();
 }
 
@@ -168,7 +169,7 @@ export function end() {
   setMe(null);
   toServer.clear();
   toPhone.clear();
-  useTurfy.setState({ ...blank(), session: null });
+  useLineUp.setState({ ...blank(), session: null });
   useSync.setState({ ready: true, error: null });
 }
 
@@ -223,7 +224,7 @@ const queues = new Map<string, Promise<void>>();
 /** Runs jobs for one game in order, so events never overtake the game they belong to. */
 function enqueue(gameId: string, job: () => Promise<void>) {
   const next = (queues.get(gameId) ?? Promise.resolve()).then(job).catch((e) => {
-    useTurfy.getState().showToast(`Couldn’t sync the game: ${problem(e)}`);
+    useLineUp.getState().showToast(`Couldn’t sync the game: ${problem(e)}`);
   });
   queues.set(gameId, next);
   return next;
@@ -312,8 +313,8 @@ export function installBackend() {
   if (installed || !supabase) return;
   installed = true;
   const auth = supabase.auth;
-  const orig = useTurfy.getState();
-  const st = () => useTurfy.getState();
+  const orig = useLineUp.getState();
+  const st = () => useLineUp.getState();
   const fail = (e: unknown) => st().showToast(problem(e));
   /** Runs a server call; on failure shows why and reloads, so the screen matches the server again. */
   const server = (job: () => Promise<unknown>) => {
@@ -332,15 +333,15 @@ export function installBackend() {
   };
 
   // Start from nothing; the server fills it in once we know who's signed in.
-  useTurfy.setState(blank());
-  useTurfy.persist.setOptions({
+  useLineUp.setState(blank());
+  useLineUp.persist.setOptions({
     // The server is the record. Only remember how the app looks on this phone.
     partialize: (s) => ({ themePref: s.themePref }) as unknown as State,
     // Anything saved by a demo run on this phone stays out.
     merge: (saved, current) => ({ ...current, themePref: (saved as Partial<State> | undefined)?.themePref ?? current.themePref }),
   });
 
-  useTurfy.setState({
+  useLineUp.setState({
     /* Accounts */
     signIn: () => {},
     finishOnboarding: (choice) => {
@@ -361,7 +362,7 @@ export function installBackend() {
           let next: Session;
           if (choice.role === 'owner') {
             // A new listing is yours straight away and goes live once verified; a listed turf is yours
-            // if you signed in with its number, otherwise once Turfy checks.
+            // if you signed in with its number, otherwise once LineUp checks.
             let turfId = choice.turfId;
             let approved = false;
             if (!turfId && choice.newTurf) {
@@ -393,7 +394,7 @@ export function installBackend() {
                 payout_name: choice.kyc.payout.name,
               });
             }
-            if (!approved) st().showToast('Turfy will check you run this turf and text you, usually within a day.');
+            if (!approved) st().showToast('LineUp will check you run this turf and text you, usually within a day.');
             next = { ...session, name: choice.name, role: 'owner', userId: approved && turfId ? `owner-${turfId}` : 'owner-pending', turfId: approved ? turfId : undefined };
           } else if (choice.role === 'referee') {
             // Creating the profile linked the referee the turf added under this number.
@@ -402,7 +403,7 @@ export function installBackend() {
           } else {
             next = { userId: ME_ID, role: 'player', phone: session.phone, name: choice.name, profile: choice.profile };
           }
-          useTurfy.setState({ session: next });
+          useLineUp.setState({ session: next });
           await refresh();
         } catch (e) {
           fail(e);
@@ -411,7 +412,7 @@ export function installBackend() {
     },
     submitKyc: (k) => {
       orig.submitKyc(k);
-      st().showToast('Send verification from sign-up, or email Turfy to update it');
+      st().showToast('Send verification from sign-up, or email LineUp to update it');
     },
     signOut: () => {
       void auth.signOut();
@@ -430,7 +431,20 @@ export function installBackend() {
     },
     updateProfile: (p) => {
       orig.updateProfile(p);
-      server(() => update('profiles', { kit: p.kit, number: p.number, area: p.area, position: p.position, availability: p.availability }, { id: myUid() }));
+      server(async () => {
+        const uid = myUid();
+        // Removing the photo clears it on the server too.
+        let photo_url: string | null | undefined = 'photo' in p && !p.photo ? null : undefined;
+        if (p.photo && !p.photo.startsWith('https://') && uid) {
+          // A new card photo: into this person's own folder in the public bucket.
+          const body = await (await fetch(p.photo)).arrayBuffer();
+          const path = `${uid}/card-${Date.now()}.jpg`;
+          const { error } = await db().storage.from('avatars').upload(path, body, { contentType: 'image/jpeg', upsert: true });
+          if (error) throw new Error(`Couldn’t upload your photo. ${error.message}`);
+          photo_url = db().storage.from('avatars').getPublicUrl(path).data.publicUrl;
+        }
+        await update('profiles', { kit: p.kit, number: p.number, area: p.area, position: p.position, availability: p.availability, photo_url }, { id: uid });
+      });
     },
 
     /* Booking */
@@ -487,7 +501,7 @@ export function installBackend() {
         if (!row) return;
         // Keep the phone's id so the open receipt stays put; show the code the turf will check.
         alias(r.id, row.order_id);
-        useTurfy.setState((s) => (s.orders[r.id] ? { orders: { ...s.orders, [r.id]: { ...s.orders[r.id], code: row.code, total: row.total } } } : s));
+        useLineUp.setState((s) => (s.orders[r.id] ? { orders: { ...s.orders, [r.id]: { ...s.orders[r.id], code: row.code, total: row.total } } } : s));
         refreshSoon();
       });
       return r;
@@ -499,6 +513,15 @@ export function installBackend() {
     setItemStock: (itemId, stock) => {
       orig.setItemStock(itemId, stock);
       server(() => update('turf_items', { stock: Math.max(0, stock) }, { id: itemId }));
+    },
+    // Machine sales go through the IoT routes (src/iot/useVend.ts), not the store.
+    startVend: () => ({ error: 'Buy from the machine screen.' }),
+    claimMachine: (machineId, code, turfId, name) => {
+      server(async () => {
+        await rpc('claim_machine', { m: machineId, pairing: code, t: turfId, label: name ?? null });
+        refreshSoon(300);
+      });
+      return null;
     },
     addWalkIn: (bookingId, playerId) => {
       orig.addWalkIn(bookingId, playerId);
@@ -622,7 +645,7 @@ export function installBackend() {
   });
 }
 
-/** Pay from your Turfy balance at the server's price. */
+/** Pay from your LineUp balance at the server's price. */
 export async function payWithWallet(purpose: string, ref: string | null, amount?: number) {
   await rpc('pay_with_wallet', { purpose, ref: ref && serverId(ref), asked: amount ?? null });
   await refresh();

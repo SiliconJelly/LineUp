@@ -8,7 +8,7 @@ import { captureRef } from 'react-native-view-shot';
 import { backendEnabled, problem } from '@/backend/client';
 import { paymentStatus, refresh, startQrTopUp } from '@/backend/sync';
 import { encodeBanglaQR } from '@/payments/banglaqr';
-import { useTurfy, walletBalance } from '@/store/useTurfy';
+import { useLineUp, walletBalance } from '@/store/useLineUp';
 import { themed } from '@/theme/scheme';
 import { color, font, radius, space } from '@/theme/tokens';
 
@@ -32,14 +32,14 @@ function ScanLine() {
 }
 
 /**
- * Buying points. Pick an amount and Turfy shows a Bangla QR for exactly that
+ * Buying points. Pick an amount and LineUp shows a Bangla QR for exactly that
  * much. Pay it from any bank or wallet app (save the code and scan it from
  * your photos, or scan it from another phone) and the points land the moment
  * the payment does.
  */
 export function TopUpSheet({ open, onClose, need }: { open: boolean; onClose: () => void; /** Points you're short of, to suggest an amount. */ need?: number }) {
-  const balance = useTurfy(walletBalance);
-  const topUp = useTurfy((s) => s.topUp);
+  const balance = useLineUp(walletBalance);
+  const topUp = useLineUp((s) => s.topUp);
   const suggested = need ? AMOUNTS.find((a) => a >= need) ?? Math.ceil(need / 100) * 100 : 500;
   const [amount, setAmount] = useState<number | null>(null);
   const amt = amount ?? suggested;
@@ -99,15 +99,15 @@ export function TopUpSheet({ open, onClose, need }: { open: boolean; onClose: ()
       if (Platform.OS === 'web') {
         const a = document.createElement('a');
         a.href = uri;
-        a.download = 'turfy-points-qr.png';
+        a.download = 'lineup-points-qr.png';
         a.click();
       } else await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'Save or open in your bank app' });
     } catch {
-      useTurfy.getState().showToast('Couldn’t save the code. Take a screenshot instead');
+      useLineUp.getState().showToast('Couldn’t save the code. Take a screenshot instead');
     }
   };
 
-  const payload = phase.k === 'qr' ? encodeBanglaQR({ merchantName: 'Turfy Points', account: 'TURFY-POINTS', amount: amt, reference: phase.ref }) : '';
+  const payload = phase.k === 'qr' ? encodeBanglaQR({ merchantName: 'LineUp Points', account: 'LINEUP-POINTS', amount: amt, reference: phase.ref }) : '';
 
   return (
     <Sheet open={open} title={phase.k === 'done' ? 'Points added' : phase.k === 'qr' ? `Pay ${taka(amt)}` : 'Buy points'} onClose={close}>
@@ -155,12 +155,12 @@ export function TopUpSheet({ open, onClose, need }: { open: boolean; onClose: ()
         ) : phase.k === 'qr' ? (
           <>
             <View style={styles.qrWrap}>
-              <View ref={qrBox} collapsable={false} style={styles.qrCard} accessible accessibilityRole="image" accessibilityLabel={`Bangla QR code for ${taka(amt)} of Turfy points`}>
-                <QRCode value={payload} size={196} color="#15132B" backgroundColor="#FFFFFF" />
+              <View ref={qrBox} collapsable={false} style={styles.qrCard} accessible accessibilityRole="image" accessibilityLabel={`Bangla QR code for ${taka(amt)} of LineUp points`}>
+                <QRCode value={payload} size={196} color="#0B0D0C" backgroundColor="#FFFFFF" />
                 <ScanLine />
                 <Txt style={styles.qrAmount}>{taka(amt)}</Txt>
                 <Txt v="caption" tint="#4E4B6B">
-                  Turfy points, ref {phase.ref}
+                  LineUp points, ref {phase.ref}
                 </Txt>
               </View>
             </View>
@@ -226,8 +226,8 @@ const styles = themed(() =>
     stepRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
     qrWrap: { alignItems: 'center' },
     qrCard: { alignItems: 'center', gap: space.xs, padding: space.lg, borderRadius: radius.card, backgroundColor: '#FFFFFF', overflow: 'hidden' },
-    scan: { position: 'absolute', top: space.lg, left: space.lg, right: space.lg, height: 3, borderRadius: 2, backgroundColor: '#5B3DF5', opacity: 0.7 },
-    qrAmount: { fontFamily: font.display, fontSize: 30, lineHeight: 34, color: '#15132B', marginTop: space.sm },
+    scan: { position: 'absolute', top: space.lg, left: space.lg, right: space.lg, height: 3, borderRadius: 2, backgroundColor: '#8CC414', opacity: 0.8 },
+    qrAmount: { fontFamily: font.display, fontSize: 30, lineHeight: 34, color: '#0B0D0C', marginTop: space.sm },
     waiting: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
     how: { flexDirection: 'row', alignItems: 'center', gap: space.md },
     centre: { alignItems: 'center', gap: space.md },

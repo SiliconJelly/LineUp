@@ -4,15 +4,15 @@ import { View } from 'react-native';
 import { prizePool, PrizeHero } from '@/components/cups';
 import { MatchRow } from '@/components/pitch';
 import { Card, Icon, List, LiveTag, Pill, Screen, Section, taka, Txt } from '@/components/ui';
-import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, font, space } from '@/theme/tokens';
 
 export default function Cups() {
-  const tournaments = useTurfy((s) => s.tournaments);
-  const turfs = useTurfy((s) => s.turfs);
-  const matches = useTurfy((s) => s.matches);
-  const registered = useTurfy((s) => s.registeredTournaments);
-  const myTeam = useTurfy((s) => s.players[ME_ID].teamIds[0]);
+  const tournaments = useLineUp((s) => s.tournaments);
+  const turfs = useLineUp((s) => s.turfs);
+  const matches = useLineUp((s) => s.matches);
+  const registered = useLineUp((s) => s.registeredTournaments);
+  const myTeam = useLineUp((s) => s.players[ME_ID].teamIds[0]);
   const all = Object.values(tournaments);
   const open = all.filter((t) => t.status === 'registering').sort((a, b) => prizePool(b) - prizePool(a));
   const live = all.filter((t) => t.status === 'live');
@@ -21,7 +21,7 @@ export default function Cups() {
   const yours = all.filter((t) => registered.includes(t.id) || t.teamIds.includes(myTeam));
 
   return (
-    <Screen title="Cups" subtitle="Real prize money, won on the pitch.">
+    <Screen title="Cups" subtitle="Real prize money, won on the turf.">
       {featured ? <PrizeHero t={featured} onPress={() => router.push({ pathname: '/tournament/[id]', params: { id: featured.id } })} /> : null}
 
       {open.length > 1 ? (
@@ -84,7 +84,7 @@ export default function Cups() {
         </Section>
       ) : null}
 
-      <Txt v="caption">Organisers pay prizes to the winning captain’s Turfy wallet. Apple and Google are not sponsors of any tournament.</Txt>
+      <Txt v="caption">Organisers pay prizes to the winning captain’s LineUp wallet. Apple and Google are not sponsors of any tournament.</Txt>
     </Screen>
   );
 }

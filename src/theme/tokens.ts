@@ -1,106 +1,110 @@
 import { scheme } from './scheme';
 
 /**
- * Turfy design tokens: "Matchday".
+ * LineUp design tokens: "Floodlit".
  *
- * Two looks, one system. Night is a deep indigo pitch lit by coloured
- * floodlights; Day is a bright lilac morning with pastel light. Behind every
- * screen the light drifts and leans as you tilt the phone (see Backdrop), and
- * cards sit on it like frosted glass. Action is one violet colour, money is
- * green, live is red. Kit colours still light each player's own card.
+ * Black pitch, volt-lime line. Night is the brand at full strength: near-black
+ * with stadium-blue and lime light behind the glass. Day is chalk white with
+ * soft lime, mint and sky light. Behind every screen the light drifts and
+ * leans as you tilt the phone (see Backdrop). The big action is always volt
+ * lime with black text; `accent` is the version of it that's safe for text and
+ * icons on that theme's surfaces.
  */
 
 const dark = {
-  /** App background: an indigo night, never flat green. */
-  bg: '#0A0D1C',
+  /** App background: a black pitch, not a green one. */
+  bg: '#0B0D0C',
   /** Sheets, tab bar, inputs: opaque. */
-  surface: '#161B36',
+  surface: '#161A18',
   /** Pressed rows, segmented tracks, icon wells. */
-  surfaceAlt: '#20264A',
-  /** Cards floating over the coloured backdrop. */
-  glass: 'rgba(24, 29, 60, 0.74)',
-  glassLine: 'rgba(255, 255, 255, 0.10)',
+  surfaceAlt: '#212622',
+  /** Cards floating over the moving light. */
+  glass: 'rgba(22, 26, 24, 0.78)',
+  glassLine: 'rgba(255, 255, 255, 0.09)',
 
-  /** Primary text. 17.9:1 on bg. */
-  ink: '#F5F6FF',
-  /** Secondary text. 10.9:1 on bg, 9.5:1 on surface. */
-  inkDim: '#BCC1E0',
-  /** Captions and placeholders. 6.6:1 on bg, 5.8:1 on surface. */
-  inkFaint: '#8F95BD',
-  line: 'rgba(245, 246, 255, 0.09)',
-  lineStrong: 'rgba(245, 246, 255, 0.22)',
+  /** Primary text. 18.6:1 on bg. */
+  ink: '#F4F7F2',
+  /** Secondary text. 11.2:1 on bg. */
+  inkDim: '#BAC3B8',
+  /** Captions and placeholders. 6.4:1 on bg, 5.7:1 on surface. */
+  inkFaint: '#8C968A',
+  line: 'rgba(244, 247, 242, 0.09)',
+  lineStrong: 'rgba(244, 247, 242, 0.22)',
 
-  /** Volt violet: the action colour. Dark text on it, 7:1. */
-  accent: '#9B8CFF',
-  onAccent: '#0A0D1C',
-  accentSoft: 'rgba(155, 140, 255, 0.16)',
+  /** Volt lime. Text and icons in it read 15:1 on bg; black text on it, 15:1. */
+  accent: '#C6F432',
+  onAccent: '#0B0D0C',
+  accentSoft: 'rgba(198, 244, 50, 0.14)',
+  /** Text on the volt action gradient (`grad.action`), in both themes. */
+  onAction: '#0B0D0C',
 
-  /** Money in, open spots, success. */
-  go: '#34E3A0',
-  goSoft: 'rgba(52, 227, 160, 0.14)',
+  /** Money in, open spots, success. Mint, so it never reads as the brand lime. */
+  go: '#4ADE9A',
+  goSoft: 'rgba(74, 222, 154, 0.14)',
 
   /** Live and destructive. */
-  live: '#FF5C7A',
-  liveSoft: 'rgba(255, 92, 122, 0.16)',
+  live: '#FF5C6C',
+  liveSoft: 'rgba(255, 92, 108, 0.16)',
   /** Payment due soon. */
   warn: '#FFB547',
   warnSoft: 'rgba(255, 181, 71, 0.15)',
   yellowCard: '#F5C518',
 
   /** The scoreboard: a step darker than the app. */
-  board: '#070914',
-  boardRaised: '#171C3A',
+  board: '#060807',
+  boardRaised: '#171C18',
   onBoard: '#FFFFFF',
-  onBoardDim: '#A6ABCF',
+  onBoardDim: '#A4AEA2',
   boardLine: 'rgba(255, 255, 255, 0.12)',
   /** Stadium amber, only on scoreboards: the clock, the winner. */
   flood: '#FFC93C',
 
   /** Behind sheets and dialogs. */
-  scrim: 'rgba(4, 5, 14, 0.72)',
+  scrim: 'rgba(3, 4, 3, 0.74)',
 };
 
 const light: typeof dark = {
-  /** App background: a lilac morning. */
-  bg: '#F5F3FF',
+  /** App background: chalk with a trace of lime. */
+  bg: '#F4F6EF',
   surface: '#FFFFFF',
-  surfaceAlt: '#EEEBFA',
-  glass: 'rgba(255, 255, 255, 0.76)',
-  glassLine: 'rgba(91, 61, 245, 0.10)',
+  surfaceAlt: '#E9EDE2',
+  glass: 'rgba(255, 255, 255, 0.8)',
+  glassLine: 'rgba(14, 17, 12, 0.08)',
 
-  /** Primary text. 16.5:1 on bg. */
-  ink: '#15132B',
-  /** Secondary text. 7.5:1 on bg. */
-  inkDim: '#4E4B6B',
-  /** Captions and placeholders. 5.2:1 on bg. */
-  inkFaint: '#66637F',
-  line: 'rgba(21, 19, 43, 0.09)',
-  lineStrong: 'rgba(21, 19, 43, 0.2)',
+  /** Primary text. 17.9:1 on bg. */
+  ink: '#0E110C',
+  /** Secondary text. 8.6:1 on bg. */
+  inkDim: '#454C40',
+  /** Captions and placeholders. 5.6:1 on bg. */
+  inkFaint: '#5F6759',
+  line: 'rgba(14, 17, 12, 0.09)',
+  lineStrong: 'rgba(14, 17, 12, 0.2)',
 
-  /** Volt violet, deepened for daylight. White text on it, 6.1:1. */
-  accent: '#5B3DF5',
+  /** Volt deepened for daylight so text and icons in it pass: 5.9:1 on bg. White text on it, 6.4:1. */
+  accent: '#3F6B00',
   onAccent: '#FFFFFF',
-  accentSoft: 'rgba(91, 61, 245, 0.10)',
+  accentSoft: 'rgba(110, 170, 0, 0.13)',
+  onAction: '#0B0D0C',
 
   /** 5.4:1 on white. */
   go: '#0B7A4B',
   goSoft: 'rgba(11, 122, 75, 0.11)',
 
-  live: '#D7264A',
-  liveSoft: '#FDE8EE',
+  live: '#D7263D',
+  liveSoft: '#FDE8EB',
   warn: '#9A5006',
   warnSoft: '#FFF1DE',
   yellowCard: '#F5C518',
 
   /** The scoreboard stays a night board in daylight too. */
-  board: '#15132B',
-  boardRaised: '#24214A',
+  board: '#0E110C',
+  boardRaised: '#1E231C',
   onBoard: '#FFFFFF',
-  onBoardDim: '#B3B0D6',
+  onBoardDim: '#AEB7AB',
   boardLine: 'rgba(255, 255, 255, 0.14)',
   flood: '#FFC93C',
 
-  scrim: 'rgba(21, 19, 43, 0.42)',
+  scrim: 'rgba(14, 17, 12, 0.42)',
 };
 
 export type Palette = { [K in keyof typeof dark]: string };
@@ -116,17 +120,17 @@ export const color = new Proxy({} as Palette, { get: (_, k: string) => (scheme()
 type Pair = readonly [string, string];
 
 const gradDark = {
-  /** The primary button and the moments that matter. Dark text on it. */
-  action: ['#A99BFF', '#62D9F2'] as Pair,
-  /** Balance and earnings cards. White text sits on the deep end. */
-  money: ['#6D4BFF', '#1D4ED8'] as Pair,
+  /** The primary button, the tab ball, the moments that matter. `color.onAction` on it. */
+  action: ['#DBFF5C', '#A8E01F'] as Pair,
+  /** Balance and earnings cards: a black card with a lime edge of light. White text. */
+  money: ['#2C3A12', '#0B0D0C'] as Pair,
 };
 const gradLight: typeof gradDark = {
-  action: ['#6A4DFF', '#3D5AFE'] as Pair,
-  money: ['#5B3DF5', '#1D4ED8'] as Pair,
+  action: ['#D4FA4A', '#A3D91A'] as Pair,
+  money: ['#263311', '#0E110C'] as Pair,
 };
 export const gradients = { dark: gradDark, light: gradLight } as const;
-/** Gradients that follow the theme. Text colour for `action` is `color.onAccent`. */
+/** Gradients that follow the theme. Text on `action` is `color.onAction`; on `money`, white. */
 export const grad = new Proxy({} as typeof gradDark, { get: (_, k: string) => (scheme() === 'light' ? gradLight : gradDark)[k as keyof typeof gradDark] });
 
 /**
@@ -135,6 +139,10 @@ export const grad = new Proxy({} as typeof gradDark, { get: (_, k: string) => (s
  * least 4.9:1; `sun` takes dark text.
  */
 export const vivid = {
+  /** The brand tile: volt lime, black text. */
+  volt: { from: '#DBFF5C', to: '#9BD21A', ink: '#0B0D0C' },
+  /** Black glass with white text, for quieter tiles beside volt. */
+  carbon: { from: '#2E3530', to: '#0B0D0C', ink: '#FFFFFF' },
   violet: { from: '#8B6CFF', to: '#4B2FE0', ink: '#FFFFFF' },
   ocean: { from: '#3B82F6', to: '#1D4ED8', ink: '#FFFFFF' },
   teal: { from: '#2DD4BF', to: '#0F766E', ink: '#FFFFFF' },
@@ -153,21 +161,21 @@ export type Vivid = keyof typeof vivid;
  */
 export const backdrop = {
   dark: {
-    base: '#0A0D1C',
+    base: '#0B0D0C',
     blobs: [
-      { tint: '#5B3DF5', x: 0.1, y: 0.06, r: 0.62, depth: 1.0, alpha: 0.55 },
-      { tint: '#0EA5E9', x: 0.95, y: 0.2, r: 0.5, depth: 0.6, alpha: 0.42 },
-      { tint: '#E0428F', x: 0.85, y: 0.78, r: 0.55, depth: 0.85, alpha: 0.32 },
-      { tint: '#14B8A6', x: 0.05, y: 0.9, r: 0.5, depth: 0.45, alpha: 0.3 },
+      { tint: '#1D4ED8', x: 0.92, y: 0.04, r: 0.6, depth: 1.0, alpha: 0.42 },
+      { tint: '#A8E01F', x: 0.06, y: 0.16, r: 0.5, depth: 0.6, alpha: 0.26 },
+      { tint: '#10B981', x: 0.88, y: 0.82, r: 0.55, depth: 0.85, alpha: 0.24 },
+      { tint: '#0EA5A4', x: 0.04, y: 0.92, r: 0.5, depth: 0.45, alpha: 0.22 },
     ],
   },
   light: {
-    base: '#F5F3FF',
+    base: '#F4F6EF',
     blobs: [
-      { tint: '#C4B5FD', x: 0.08, y: 0.05, r: 0.62, depth: 1.0, alpha: 0.85 },
-      { tint: '#FFC2A8', x: 0.98, y: 0.18, r: 0.52, depth: 0.6, alpha: 0.75 },
-      { tint: '#A7F3D0', x: 0.88, y: 0.8, r: 0.56, depth: 0.85, alpha: 0.7 },
-      { tint: '#93C5FD', x: 0.02, y: 0.88, r: 0.52, depth: 0.45, alpha: 0.65 },
+      { tint: '#D9F99D', x: 0.08, y: 0.05, r: 0.62, depth: 1.0, alpha: 0.9 },
+      { tint: '#BAE6FD', x: 0.98, y: 0.18, r: 0.52, depth: 0.6, alpha: 0.72 },
+      { tint: '#A7F3D0', x: 0.88, y: 0.8, r: 0.56, depth: 0.85, alpha: 0.66 },
+      { tint: '#FDE68A', x: 0.02, y: 0.88, r: 0.52, depth: 0.45, alpha: 0.5 },
     ],
   },
 } as const;
@@ -177,6 +185,7 @@ export const backdrop = {
  * hand-painted. The chosen one lights your home screen and your player card.
  */
 export const KITS = [
+  { id: 'volt', name: 'Volt', hex: '#C6F432' },
   { id: 'beguni', name: 'Beguni', hex: '#8B6CFF' },
   { id: 'flood', name: 'Floodlight', hex: '#FFC93C' },
   { id: 'lal', name: 'Lal', hex: '#FF4D5E' },
@@ -195,43 +204,43 @@ export const tier = {
   silver: { name: 'Silver', from: '#EEF2F5', to: '#9AA7B3', ink: '#1A2229', min: 65 },
   gold: { name: 'Gold', from: '#FFE7A0', to: '#C9932B', ink: '#2B1E05', min: 75 },
   /** In-form players: a night card with their kit glowing through. */
-  floodlit: { name: 'Floodlit', from: '#2B2A6E', to: '#090B1A', ink: '#FFFFFF', min: 0 },
+  floodlit: { name: 'Floodlit', from: '#2C3A12', to: '#060807', ink: '#FFFFFF', min: 0 },
 } as const;
 
 /** Bangladesh flag, for the nationality mark on player cards and the phone field. */
 export const flagBD = { green: '#006A4E', red: '#F42A41' } as const;
 
 const mapDark = {
-  land: '#121733',
-  water: '#1B3A5E',
-  park: '#16304A',
-  airport: '#171D3D',
-  road: '#283062',
-  roadEdge: '#0A0D1C',
-  /** 5.7:1 on land. */
-  label: '#959BC7',
+  land: '#131715',
+  water: '#17324A',
+  park: '#16281C',
+  airport: '#181C19',
+  road: '#272E29',
+  roadEdge: '#0B0D0C',
+  /** 5.6:1 on land. */
+  label: '#939D91',
   /** You are here. */
-  me: '#F5F6FF',
+  me: '#F4F7F2',
 };
 
 const mapLight: typeof mapDark = {
-  land: '#ECEAF7',
-  water: '#C6DDF6',
-  park: '#D5F0E2',
-  airport: '#E2E0EE',
+  land: '#ECEFE6',
+  water: '#CFE3F2',
+  park: '#D6EFD0',
+  airport: '#E3E6DD',
   road: '#FFFFFF',
-  roadEdge: '#D9D5EA',
-  /** 4.9:1 on land. */
-  label: '#5E5B78',
-  me: '#15132B',
+  roadEdge: '#D6DBCD',
+  /** 5.3:1 on land. */
+  label: '#5B6356',
+  me: '#0E110C',
 };
 
-/** The neighbourhood map: indigo at night, lilac paper by day. Quiet so pins carry the information. */
+/** The neighbourhood map: black at night, chalk paper by day. Quiet so pins carry the information. */
 export const mapColor = new Proxy({} as typeof mapDark, { get: (_, k: string) => (scheme() === 'light' ? mapLight : mapDark)[k as keyof typeof mapDark] });
 
 /** Initials sit on these. Deep tints with light text at night, soft tints with ink text by day. */
 export const avatarTint = (i: number) =>
-  (scheme() === 'light' ? ['#E4DEFF', '#DCEBFF', '#FFE3D6', '#F8DDF0', '#D9F3EA', '#FFF0C9'] : ['#3A2F86', '#1E3F7A', '#6B3A2E', '#5E2D66', '#1F5566', '#5C4A1E']).at(i % 6)!;
+  (scheme() === 'light' ? ['#E6F5C8', '#DCEBFF', '#FFE3D6', '#F8DDF0', '#D9F3EA', '#FFF0C9'] : ['#34451A', '#1E3F7A', '#6B3A2E', '#5E2D66', '#1F5566', '#5C4A1E']).at(i % 6)!;
 
 export const font = {
   /** Big moments: ratings, scores, balances, the clock. Condensed like a stadium board. */

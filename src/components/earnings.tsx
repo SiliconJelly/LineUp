@@ -106,10 +106,10 @@ export function KycBanner({ kyc }: { kyc: Kyc }) {
   const rejected = kyc.status === 'rejected';
   return (
     <Animated.View entering={FadeInUp.springify()} style={[styles.kyc, rejected && { borderColor: color.live }]}>
-      <Art kind="shield" size={52} tone={rejected ? 'coral' : 'violet'} />
+      <Art kind="shield" size={52} tone={rejected ? 'coral' : 'volt'} />
       <View style={{ flex: 1, gap: 2 }}>
         <Txt v="headline">{rejected ? 'Verification needs another look' : 'Verifying your turf'}</Txt>
-        <Txt v="label">{rejected ? (kyc.note ?? 'Turfy couldn’t match your ID. Send clearer photos from Turf settings.') : 'Usually within a day. Players can book once it’s done, and we’ll text you.'}</Txt>
+        <Txt v="label">{rejected ? (kyc.note ?? 'LineUp couldn’t match your ID. Send clearer photos from Turf settings.') : 'Usually within a day. Players can book once it’s done, and we’ll text you.'}</Txt>
         {!rejected ? (
           <View style={styles.kycSteps}>
             {['Sent', 'Checking', 'Live'].map((s, i) => (

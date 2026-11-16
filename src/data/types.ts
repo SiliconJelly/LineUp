@@ -40,6 +40,8 @@ export interface Player {
   kit?: string;
   /** Shirt number on their card. */
   number?: number;
+  /** A photo for their card: a file on this phone until it's uploaded, then an https link. */
+  photo?: string;
 }
 
 export interface Team {
@@ -280,7 +282,7 @@ export interface Referee {
   /** Average rating from players, out of 5, and how many ratings. */
   rating: number;
   ratings: number;
-  /** True once they've signed in to Turfy with the number the turf added. */
+  /** True once they've signed in to LineUp with the number the turf added. */
   linked?: boolean;
 }
 
@@ -293,7 +295,7 @@ export interface Session {
   /** The turf an owner runs. */
   turfId?: string;
   /** What a player told us at sign-up. Applied to their profile. */
-  profile?: Pick<Player, 'area' | 'position' | 'availability' | 'kit' | 'number'>;
+  profile?: Pick<Player, 'area' | 'position' | 'availability' | 'kit' | 'number' | 'photo'>;
 }
 
 /* ---------- Turf business: memberships and payments ---------- */
@@ -314,7 +316,7 @@ export interface Member {
   turfId: string;
   name: string;
   phone: string;
-  /** Set when the member also has a Turfy player profile. */
+  /** Set when the member also has a LineUp player profile. */
   playerId?: string;
   planId: string;
   joinedAt: number;
@@ -323,7 +325,7 @@ export interface Member {
   gamesThisMonth: number;
 }
 
-export type PayMethod = 'bKash' | 'Nagad' | 'Rocket' | 'Card' | 'Bank' | 'Bangla QR' | 'Turfy wallet' | 'Cash';
+export type PayMethod = 'bKash' | 'Nagad' | 'Rocket' | 'Card' | 'Bank' | 'Bangla QR' | 'LineUp wallet' | 'Cash';
 
 export interface Payment {
   id: string;
@@ -368,14 +370,16 @@ export interface ShopItem {
   /** How many are free right now. Rentals come back, drinks don't. */
   stock: number;
   /** Which art to draw for it. */
-  art: 'boot' | 'shirt' | 'ball' | 'gloves' | 'bib' | 'can' | 'bottle' | 'cone';
+  art: 'boot' | 'shirt' | 'ball' | 'gloves' | 'bib' | 'can' | 'bottle' | 'cone' | 'redbull';
   /** Tile colour. */
-  tone: 'violet' | 'ocean' | 'teal' | 'coral' | 'berry' | 'turf' | 'ember' | 'sun';
+  tone: 'volt' | 'carbon' | 'violet' | 'ocean' | 'teal' | 'coral' | 'berry' | 'turf' | 'ember' | 'sun';
   /** Boot and kit sizes the player picks from. */
   sizes?: string[];
   /** Vending machine and slot, for drinks. */
   machine?: string;
   slot?: string;
+  /** The machine it's loaded in, for drinks. */
+  machineId?: string;
 }
 
 export interface ShopLine {
@@ -390,18 +394,48 @@ export interface ShopOrder {
   playerId: string;
   lines: ShopLine[];
   total: number;
-  /** Rentals: paid, then handed over at the desk, then returned. Drinks: paid, then dispensed. */
-  status: 'paid' | 'collected' | 'returned' | 'dispensed';
+  /**
+   * Rentals: paid, then handed over at the desk, then returned.
+   * Machine drinks: waiting for the wallet app, paid, dropping, then dispensed;
+   * or failed (money back as points) or cancelled before paying.
+   */
+  status: 'awaiting_payment' | 'paid' | 'dispensing' | 'dispensed' | 'failed' | 'cancelled' | 'collected' | 'returned' | 'refunded';
   /** Four digits the desk or the machine checks. */
   code: string;
   at: number;
+  /** Bought from this vending machine. */
+  machineId?: string;
+  /** Points, or a wallet app paying the machine's Bangla QR. */
+  paidWith?: 'points' | 'wallet';
+  /** Which wallet app, for a machine order. */
+  method?: PayMethod;
+  /** The payment reference inside the machine's QR. */
+  txn?: string;
 }
+
+/* ---------- Vending machines ---------- */
+
+/** A LineUp drinks machine at a turf: an ESP32-S3 with a screen, slots and a drop sensor. */
+export interface VendingMachine {
+  /** Printed on it, in its NFC tag and its Bluetooth name: "vm-kala". */
+  id: string;
+  turfId: string;
+  name: string;
+  firmware?: string;
+  /** Last time it reached the server. Over two minutes ago means offline. */
+  lastSeen?: number;
+  /** What it says is wrong, if anything: "Coil A2 jammed". */
+  fault?: string;
+}
+
+/** The wallet app a player pays machines with. */
+export type WalletApp = 'bkash' | 'nagad' | 'rocket' | 'bank';
 
 /* ---------- Turf owner verification ---------- */
 
 export type PayoutMethod = 'bKash' | 'Nagad' | 'Rocket' | 'Bank';
 
-/** What an owner sends Turfy to prove the turf is theirs, and where to pay them. */
+/** What an owner sends LineUp to prove the turf is theirs, and where to pay them. */
 export interface Kyc {
   turfId: string;
   status: 'submitted' | 'verified' | 'rejected';

@@ -2,7 +2,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import type { Tournament } from '@/data/types';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { themed } from '@/theme/scheme';
 import { color, font, radius, space, tier } from '@/theme/tokens';
 
@@ -12,7 +12,7 @@ export const prizePool = (t: Tournament) => t.prizes.reduce((n, p) => n + p.amou
 
 /** The cup as a trophy cabinet: gold, the prize pool big, and how many places are left. */
 export function PrizeHero({ t, onPress }: { t: Tournament; onPress?: () => void }) {
-  const turf = useTurfy((s) => s.turfs[t.turfId]);
+  const turf = useLineUp((s) => s.turfs[t.turfId]);
   const left = t.maxTeams - t.teamIds.length;
   const body = (
     <View style={styles.hero}>
@@ -71,12 +71,12 @@ export function PrizeHero({ t, onPress }: { t: Tournament; onPress?: () => void 
 export function OfficialRules({ t }: { t: Tournament }) {
   const store = Platform.OS === 'ios' ? 'Apple' : Platform.OS === 'android' ? 'Google' : 'Apple and Google';
   const lines = [
-    `Organised and paid out by ${t.organiser}. Turfy runs registration, fixtures and live scores.`,
-    `Entry is ${taka(t.entryFee)} a team and covers pitch hire, referees and balls. Teams of ${t.format.replace('-a-side', '')} plus up to three substitutes, all registered on Turfy.`,
-    'Prizes are won on the pitch: group stage, then knockouts. No chance or betting is involved.',
-    `Prize money: ${t.prizes.map((p) => `${p.place} ${taka(p.amount)}`).join(', ')}. Paid by the organiser to the captain’s Turfy wallet within 7 days of the final.`,
+    `Organised and paid out by ${t.organiser}. LineUp runs registration, fixtures and live scores.`,
+    `Entry is ${taka(t.entryFee)} a team and covers turf hire, referees and balls. Teams of ${t.format.replace('-a-side', '')} plus up to three substitutes, all registered on LineUp.`,
+    'Prizes are won on the turf: group stage, then knockouts. No chance or betting is involved.',
+    `Prize money: ${t.prizes.map((p) => `${p.place} ${taka(p.amount)}`).join(', ')}. Paid by the organiser to the captain’s LineUp wallet within 7 days of the final.`,
     'Withdraw before fixtures are published for a full refund. After that, entry fees are not refunded.',
-    'Results come from the referee’s scoreboard in Turfy. Disputes go to the organiser, whose decision is final.',
+    'Results come from the referee’s scoreboard in LineUp. Disputes go to the organiser, whose decision is final.',
     `${store} ${store.includes(' and ') ? 'are not sponsors of this tournament and are' : 'is not a sponsor of this tournament and is'} not involved in it in any way.`,
   ];
   return (

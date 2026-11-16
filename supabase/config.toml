@@ -1,7 +1,7 @@
 # Supabase CLI settings for local development (`npx supabase start`).
 # Hosted projects are configured in the Supabase dashboard; see README, "Backend".
 
-project_id = "turfy"
+project_id = "lineup"
 
 [api]
 enabled = true
@@ -28,8 +28,8 @@ port = 54323
 [auth]
 enabled = true
 # The app's deep link scheme (app.json "scheme").
-site_url = "turfy://"
-additional_redirect_urls = ["turfy://**"]
+site_url = "lineup://"
+additional_redirect_urls = ["lineup://**"]
 jwt_expiry = 3600
 enable_refresh_token_rotation = true
 enable_signup = true
@@ -38,14 +38,19 @@ enable_signup = true
 [auth.sms]
 enable_signup = true
 enable_confirmations = true
-template = "Your Turfy code is {{ .Code }}"
+template = "Your LineUp code is {{ .Code }}"
 max_frequency = "60s"
 
 # Local only: these numbers get a fixed code and no SMS is sent.
 [auth.sms.test_otp]
+# Owner of Kalabagan Cage (turfs.contact_phone in seed.sql after you set it).
 8801700000001 = "123456"
 8801800000001 = "123456"
+# Referees the demo turfs added: they land in the referee console.
+8801711204455 = "123456"
 8801913552210 = "123456"
+# A player, and the number to give app reviewers on a test project.
+8801712345678 = "123456"
 
 # Local needs an SMS provider switched on for phone sign-in to start; with the
 # test numbers above it never sends. Production uses a Bangladeshi SMS gateway
@@ -58,3 +63,8 @@ auth_token = "env(SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN)"
 
 [auth.email]
 enable_signup = false
+
+# Card photos (public "avatars") and owner ID photos (private "kyc").
+[storage]
+enabled = true
+file_size_limit = "5MiB"

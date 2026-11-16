@@ -35,6 +35,8 @@ import type {
   Team,
   Tournament,
   Turf,
+  VendingMachine,
+  WalletApp,
   WalletMethod,
   WalletTxn,
 } from '@/data/types';
@@ -76,7 +78,7 @@ export interface State {
   teamRequests: string[];
   /** Your last GPS fix, when you've allowed location. Not saved. */
   here: { coords: LatLng; accuracy?: number } | null;
-  /** Turfy wallet history. The balance is the sum. */
+  /** LineUp wallet history. The balance is the sum. */
   walletTxns: WalletTxn[];
   /** Appearance: follow the phone, or always dark or light. */
   themePref: ThemePref;
@@ -88,8 +90,12 @@ export interface State {
   kyc: Record<string, Kyc>;
   /** Rentals and drinks at each turf, with stock. */
   shopItems: Record<string, ShopItem>;
-  /** Rentals and drinks bought with points. */
+  /** Rentals and drinks: bought with points, or from a machine with a wallet app. */
   orders: Record<string, ShopOrder>;
+  /** Drinks machines, by id. */
+  machines: Record<string, VendingMachine>;
+  /** The wallet app this player pays machines with. bKash unless they pick another. */
+  walletApp: WalletApp;
   /** Referees on turf staff. */
   referees: Record<string, Referee>;
   /** People you blocked: no messages, invites or suggestions from them. */
@@ -128,7 +134,7 @@ export interface State {
   topUp: (amount: number, method: WalletMethod, ref?: string) => void;
   /** Pays from the wallet. Returns false when the balance is too low. */
   spend: (amount: number, title: string, kind: WalletTxn['kind'], method?: WalletMethod) => boolean;
-  updateProfile: (p: Partial<Pick<Player, 'kit' | 'number' | 'area' | 'position' | 'availability'>>) => void;
+  updateProfile: (p: Partial<Pick<Player, 'kit' | 'number' | 'area' | 'position' | 'availability' | 'photo'>>) => void;
   /** Removes everything this phone saved about you and signs out. */
   deleteAccount: () => void;
   setThemePref: (pref: ThemePref) => void;
@@ -136,7 +142,7 @@ export interface State {
   /** Ticks or unticks the terms and privacy box at sign-up. */
   agreeTerms: (on?: boolean) => void;
   blockPlayer: (playerId: string) => void;
-  /** Sends a report to Turfy's review queue. */
+  /** Sends a report to LineUp's review queue. */
   reportContent: (r: { kind: 'profile' | 'message' | 'team' | 'game'; refId: string; reason: string }) => void;
 
   // referees and the turf's own settings
@@ -154,6 +160,19 @@ export interface State {
   /** The machine dropped the drinks, or the desk handed the rentals over or got them back. */
   markOrder: (orderId: string, status: ShopOrder['status']) => void;
   setItemStock: (itemId: string, stock: number) => void;
+  setWalletApp: (app: WalletApp) => void;
+  /**
+   * Buys one drink from a machine. Points pay on the spot; a wallet app leaves
+   * the order waiting while the machine shows its Bangla QR. The drink is held
+   * either way. Returns the order, or why it couldn't.
+   */
+  startVend: (machineId: string, itemId: string, pay: WalletApp | 'points') => { id: string } | { error: string };
+  /** A vend moved on: paid, dropping, dropped, failed (money back as points) or cancelled (drink back on sale). */
+  vendUpdate: (orderId: string, status: ShopOrder['status']) => void;
+  /** An order as the server has it. */
+  putOrder: (order: ShopOrder) => void;
+  /** Pairs a new machine with the six digits on its screen. */
+  claimMachine: (machineId: string, code: string, turfId: string, name?: string) => { error: string } | null;
   setTurfPrice: (turfId: string, price: number) => void;
   setPlanPrice: (planId: string, price: number) => void;
   /** A cup fixture, run by its referee. Sides come from the two squads. */
@@ -201,6 +220,16 @@ export interface State {
   endGame: (gameId: string) => void;
   pickBest: (gameId: string, playerId: string) => void;
 }
+
+/**
+ * Where the store is saved on the phone. The app used to be called Turfy;
+ * anything saved under that name is read once and carried over.
+ */
+const savedState = {
+  getItem: async (name: string) => (await AsyncStorage.getItem(name)) ?? (await AsyncStorage.getItem('turfy')),
+  setItem: (name: string, value: string) => AsyncStorage.setItem(name, value),
+  removeItem: (name: string) => AsyncStorage.removeItem(name),
+};
 
 const byId = <T extends { id: string }>(list: T[]) =>
   Object.fromEntries(list.map((x) => [x.id, x])) as Record<string, T>;
@@ -265,15 +294,15 @@ const newTurfRecord = (id: string, t: NewTurf): Turf => ({
 /** Demo: nobody reviews verification, so it's approved a few seconds after it's sent. */
 function approveLater(turfId: string) {
   setTimeout(() => {
-    const st = useTurfy.getState();
+    const st = useLineUp.getState();
     const cur = st.kyc[turfId];
     if (cur?.status !== 'submitted') return;
-    useTurfy.setState({ kyc: { ...st.kyc, [turfId]: { ...cur, status: 'verified', reviewedAt: Date.now() } } });
+    useLineUp.setState({ kyc: { ...st.kyc, [turfId]: { ...cur, status: 'verified', reviewedAt: Date.now() } } });
     st.showToast('Your turf is verified. Players can book it now');
   }, 9000);
 }
 
-export const useTurfy = create<State>()(
+export const useLineUp = create<State>()(
   persist(
     (set, get) => ({
   players: byId(seed.players),
@@ -303,6 +332,8 @@ export const useTurfy = create<State>()(
   kyc: {},
   shopItems: byId(seed.shopItems),
   orders: {},
+  machines: byId(seed.machines),
+  walletApp: 'bkash',
   toast: null,
 
   bookSlot: (turfId, hour) =>
@@ -904,16 +935,99 @@ export const useTurfy = create<State>()(
 
   setItemStock: (itemId, stock) => set((s) => (s.shopItems[itemId] ? { shopItems: { ...s.shopItems, [itemId]: { ...s.shopItems[itemId], stock: Math.max(0, stock) } } } : s)),
 
+  setWalletApp: (walletApp) => set({ walletApp }),
+
+  startVend: (machineId, itemId, pay) => {
+    const s = get();
+    const m = s.machines[machineId];
+    const item = s.shopItems[itemId];
+    if (!m) return { error: 'That machine isn’t on LineUp.' };
+    if (m.fault) return { error: `This machine needs a look from the turf: ${m.fault}.` };
+    if (!item || item.machineId !== machineId) return { error: 'That isn’t in this machine.' };
+    if (item.stock < 1) return { error: `${item.name} just ran out.` };
+    if (pay === 'points' && walletBalance(s) < item.price) return { error: `You need ${item.price - walletBalance(s)} more points.` };
+    const now = Date.now();
+    const id = `v${now}`;
+    const code = String(1000 + Math.floor(Math.random() * 9000));
+    const orders = { ...s.orders };
+    const shopItems = { ...s.shopItems, [itemId]: { ...item, stock: item.stock - 1 } };
+    // One customer at the screen: your earlier unpaid try on this machine gives way.
+    for (const o of Object.values(orders))
+      if (o.machineId === machineId && o.status === 'awaiting_payment') {
+        orders[o.id] = { ...o, status: 'cancelled' };
+        const back = shopItems[o.lines[0]?.itemId];
+        if (back) shopItems[back.id] = { ...back, stock: back.stock + 1 };
+      }
+    const method: PayMethod = pay === 'points' ? 'LineUp wallet' : pay === 'bkash' ? 'bKash' : pay === 'nagad' ? 'Nagad' : pay === 'rocket' ? 'Rocket' : 'Bangla QR';
+    orders[id] = {
+      id,
+      turfId: m.turfId,
+      playerId: ME_ID,
+      lines: [{ itemId, qty: 1 }],
+      total: item.price,
+      status: pay === 'points' ? 'paid' : 'awaiting_payment',
+      code,
+      at: now,
+      machineId,
+      paidWith: pay === 'points' ? 'points' : 'wallet',
+      method,
+      txn: `${new Date(now).toISOString().replace(/\D/g, '').slice(2, 14)}${String(now % 10000000).padStart(7, '0')}`,
+    };
+    const title = `${s.turfs[m.turfId]?.name ?? 'Turf'}: ${item.name}`;
+    set({
+      orders,
+      shopItems,
+      walletTxns: pay === 'points' ? [{ id: `w${now}-${paySeq++}`, amount: -item.price, title, kind: 'shop', method: 'Wallet', at: now }, ...s.walletTxns] : s.walletTxns,
+    });
+    return { id };
+  },
+
+  vendUpdate: (orderId, status) =>
+    set((s) => {
+      const o = s.orders[orderId];
+      if (!o || o.status === status) return s;
+      const done = o.status === 'dispensed' || o.status === 'failed' || o.status === 'cancelled';
+      if (done) return s;
+      const shopItems = { ...s.shopItems };
+      let walletTxns = s.walletTxns;
+      const now = Date.now();
+      if (status === 'cancelled' && o.status === 'awaiting_payment') {
+        const it = shopItems[o.lines[0]?.itemId];
+        if (it) shopItems[it.id] = { ...it, stock: it.stock + 1 };
+      }
+      if (status === 'failed' && (o.status === 'paid' || o.status === 'dispensing'))
+        walletTxns = [{ id: `w${now}-${paySeq++}`, amount: o.total, title: 'The machine couldn’t drop your drink', kind: 'refund', method: 'Wallet', at: now }, ...walletTxns];
+      return { orders: { ...s.orders, [orderId]: { ...o, status } }, shopItems, walletTxns };
+    }),
+
+  putOrder: (order) => set((s) => ({ orders: { ...s.orders, [order.id]: { ...s.orders[order.id], ...order } } })),
+
+  claimMachine: (machineId, code, turfId, name) => {
+    const id = machineId.trim().toLowerCase();
+    // In the demo, the machine fresh from the factory shows 246810.
+    if (id !== 'vm-new-01' || code !== '246810') return { error: 'That machine id and code don’t match. Check the machine’s screen.' };
+    if (get().machines[id]) return { error: 'That machine is already paired.' };
+    set((s) => {
+      // Loaded like the turf's other machine, empty until the owner counts what went in.
+      const bySlot = new Map<string, ShopItem>();
+      for (const it of Object.values(s.shopItems)) if (it.turfId === turfId && it.kind === 'drink' && it.slot && !bySlot.has(it.slot)) bySlot.set(it.slot, it);
+      const shopItems = { ...s.shopItems };
+      for (const [slot, it] of bySlot) shopItems[`${id}-${slot}`] = { ...it, id: `${id}-${slot}`, machineId: id, stock: 0 };
+      return { machines: { ...s.machines, [id]: { id, turfId, name: name?.trim() || 'Drinks machine', firmware: '1.0.0', lastSeen: Date.now() } }, shopItems };
+    });
+    return null;
+  },
+
   setTurfPrice: (turfId, price) => set((s) => ({ turfs: { ...s.turfs, [turfId]: { ...s.turfs[turfId], pricePerHour: price } } })),
 
   setPlanPrice: (planId, price) => set((s) => ({ plans: { ...s.plans, [planId]: { ...s.plans[planId], price } } })),
     }),
     {
-      name: 'turfy',
+      name: 'lineup',
       version: 6,
       // Data saved by the first prototype doesn't fit the new model; start fresh.
       migrate: () => ({}),
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: createJSONStorage(() => savedState),
       // Only what people create on the device. Everything else is demo seed data.
       partialize: (s) => ({
         session: s.session,
@@ -937,6 +1051,7 @@ export const useTurfy = create<State>()(
         agreedAt: s.agreedAt,
         kyc: s.kyc,
         orders: s.orders,
+        walletApp: s.walletApp,
         stock: Object.fromEntries(Object.values(s.shopItems).map((i) => [i.id, i.stock])),
         newTurfs: Object.values(s.turfs).filter((t) => !SEED_TURFS.has(t.id)),
         blocked: s.blocked,
@@ -960,6 +1075,7 @@ export const useTurfy = create<State>()(
           agreedAt = null,
           kyc = {},
           orders = {},
+          walletApp = 'bkash',
           stock = {},
           newTurfs = [],
           blocked = [],
@@ -987,6 +1103,7 @@ export const useTurfy = create<State>()(
             | 'agreedAt'
             | 'kyc'
             | 'orders'
+            | 'walletApp'
             | 'blocked'
             | 'referees'
             | 'plans'
@@ -1026,6 +1143,7 @@ export const useTurfy = create<State>()(
           agreedAt,
           kyc,
           orders,
+          walletApp,
           shopItems,
           blocked,
           referees: { ...current.referees, ...referees },

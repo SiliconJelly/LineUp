@@ -7,7 +7,7 @@ import { methodIcon } from '@/components/money';
 import { Button, Chip, Field, goBack, Icon, IconButton, Pill, taka, tap, Txt } from '@/components/ui';
 import { DAY, shortDate } from '@/data/business';
 import type { PayMethod } from '@/data/types';
-import { useTurfy } from '@/store/useTurfy';
+import { useLineUp } from '@/store/useLineUp';
 import { color, radius, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
@@ -20,12 +20,12 @@ const validPhone = (raw: string) => /^(?:\+?880|0)?1[3-9]\d{8}$/.test(raw.replac
 export default function Join() {
   const { turfId, desk } = useLocalSearchParams<{ turfId: string; desk?: string }>();
   const atDesk = desk === '1';
-  const turf = useTurfy((s) => s.turfs[turfId]);
-  const allPlans = useTurfy((s) => s.plans);
+  const turf = useLineUp((s) => s.turfs[turfId]);
+  const allPlans = useLineUp((s) => s.plans);
   const plans = useMemo(() => Object.values(allPlans).filter((p) => p.turfId === turfId), [allPlans, turfId]);
-  const session = useTurfy((s) => s.session);
-  const register = useTurfy((s) => s.registerMember);
-  const toast = useTurfy((s) => s.showToast);
+  const session = useLineUp((s) => s.session);
+  const register = useLineUp((s) => s.registerMember);
+  const toast = useLineUp((s) => s.showToast);
   const insets = useSafeAreaInsets();
 
   const [planId, setPlanId] = useState<string | null>(null);

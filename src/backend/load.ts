@@ -1,7 +1,7 @@
 import { counts, lines, nightKey, resultFor, score, shiftNight, sideOf } from '@/data/game';
 import { ME_ID } from '@/data/seed';
 import type { Game, Session } from '@/data/types';
-import type { State } from '@/store/useTurfy';
+import type { State } from '@/store/useLineUp';
 
 import { db, rows, rpc } from './client';
 import { myUid, toLocal } from './ids';
@@ -59,6 +59,7 @@ export type Loaded = Pick<
   | 'shopItems'
   | 'orders'
   | 'kyc'
+  | 'machines'
 >;
 
 /**
@@ -97,6 +98,7 @@ export async function loadAll(session: Session): Promise<Loaded> {
     items,
     orders,
     kycRows,
+    machineRows,
   ] = await Promise.all([
     sb.from('turfs').select('id, name, area, address, rooftop, formats, price_per_hour, rating, amenities, slot_hours, lat, lng').then(rows<map.TurfRow>),
     rpc<map.SlotRow[]>('turf_nights', { n: tonight }),
@@ -118,9 +120,14 @@ export async function loadAll(session: Session): Promise<Loaded> {
     sb.from('memberships').select('id, turf_id, plan_id, profile_id, name, phone, joined_at, paid_until, games_this_month').then(rows<map.MembershipRow>),
     sb.from('payments').select('id, turf_id, profile_id, purpose, ref_id, amount, method, status, payer, description, created_at, paid_at').eq('status', 'paid').gte('created_at', new Date(Date.now() - 120 * 86400_000).toISOString()).then(rows<map.PaymentRow>),
     sb.from('blocks').select('blocked_id').then(rows<{ blocked_id: string }>),
-    sb.from('turf_items').select('id, turf_id, kind, name, detail, price, stock, art, tone, sizes, machine, slot').then(rows<map.ItemRow>),
-    sb.from('shop_orders').select('id, turf_id, profile_id, lines, total, status, code, created_at').gte('created_at', new Date(Date.now() - 14 * 86400_000).toISOString()).then(rows<map.OrderRow>),
+    sb.from('turf_items').select('id, turf_id, kind, name, detail, price, stock, art, tone, sizes, machine, slot, machine_id').then(rows<map.ItemRow>),
+    sb
+      .from('shop_orders')
+      .select('id, turf_id, profile_id, lines, total, status, code, created_at, machine_id, paid_with, payments(method, merchant_txn_id)')
+      .gte('created_at', new Date(Date.now() - 14 * 86400_000).toISOString())
+      .then(rows<map.OrderRow>),
     sb.from('owner_kyc').select('turf_id, legal_name, docs, payout_method, payout_account, payout_name, status, note, submitted_at, reviewed_at').then(rows<map.KycRow>),
+    sb.from('vending_machines').select('id, turf_id, name, firmware, fault, last_seen_at').then(rows<map.MachineRow>),
   ]);
 
   const bookingIds = bookings.map((b) => b.id);
@@ -157,7 +164,7 @@ export async function loadAll(session: Session): Promise<Loaded> {
   ]);
   const [events, profiles, stats] = await Promise.all([
     inChunks(gameIds, (c) => sb.from('game_events').select('id, game_id, type, side, player_id, assist_id, victim_id, in_id, detail, period, clock_ms').in('game_id', c)) as Promise<map.EventRow[]>,
-    inChunks(people, (c) => sb.from('profiles').select('id, role, name, handle, area, position, foot, bio, availability, looking_for, kit, number').in('id', c)) as Promise<map.ProfileRow[]>,
+    inChunks(people, (c) => sb.from('profiles').select('id, role, name, handle, area, position, foot, bio, availability, looking_for, kit, number, photo_url').in('id', c)) as Promise<map.ProfileRow[]>,
     inChunks(people, (c) => sb.from('player_stats').select('profile_id, matches, goals, assists, clean_sheets, motm, wins, draws, losses').in('profile_id', c)) as Promise<map.StatsRow[]>,
   ]);
 
@@ -257,5 +264,6 @@ export async function loadAll(session: Session): Promise<Loaded> {
     shopItems: Object.fromEntries(items.map((i) => [i.id, map.shopItem(i)])),
     orders: Object.fromEntries(orders.map((o) => [o.id, map.shopOrder(o)])),
     kyc: Object.fromEntries(kycRows.map((k) => [k.turf_id, map.kyc(k)])),
+    machines: Object.fromEntries(machineRows.map((m) => [m.id, map.machine(m)])),
   };
 }

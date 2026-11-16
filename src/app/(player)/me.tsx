@@ -1,36 +1,57 @@
+import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { ShareFrame, shareView } from '@/components/card';
 import { ProfileView } from '@/components/profile';
 import { LegalLinks } from '@/components/legal';
-import { AppearancePicker } from '@/components/settings';
+import { AppearancePicker, WalletPicker } from '@/components/settings';
 import { Button, Icon, IconButton, List, ListRow, Screen, Sheet, tap, Txt } from '@/components/ui';
-import { ME_ID, useTurfy } from '@/store/useTurfy';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, KITS, radius, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
 export default function Me() {
-  const me = useTurfy((s) => s.players[ME_ID]);
-  const games = useTurfy((s) => s.games);
-  const session = useTurfy((s) => s.session);
-  const signOut = useTurfy((s) => s.signOut);
-  const deleteAccount = useTurfy((s) => s.deleteAccount);
-  const updateProfile = useTurfy((s) => s.updateProfile);
-  const toast = useTurfy((s) => s.showToast);
+  const me = useLineUp((s) => s.players[ME_ID]);
+  const games = useLineUp((s) => s.games);
+  const session = useLineUp((s) => s.session);
+  const signOut = useLineUp((s) => s.signOut);
+  const deleteAccount = useLineUp((s) => s.deleteAccount);
+  const updateProfile = useLineUp((s) => s.updateProfile);
+  const toast = useLineUp((s) => s.showToast);
   const { width } = useWindowDimensions();
   const [settings, setSettings] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [photoSheet, setPhotoSheet] = useState(false);
   const frame = useRef<ComponentRef<typeof View>>(null);
   const number = me.number ?? 10;
+
+  /** A photo for the card: square, so it frames the same on every card shape. */
+  const pickPhoto = async (from: 'camera' | 'library') => {
+    setPhotoSheet(false);
+    const options: ImagePicker.ImagePickerOptions = { mediaTypes: 'images', allowsEditing: true, aspect: [1, 1], quality: 0.7 };
+    try {
+      if (from === 'camera') {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) return toast('Allow the camera for LineUp in Settings, or choose a photo instead');
+      }
+      const r = from === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+      if (r.canceled || !r.assets[0]) return;
+      updateProfile({ photo: r.assets[0].uri });
+      tap('success');
+      toast('Photo on your card');
+    } catch {
+      toast('Couldn’t get that photo. Try another');
+    }
+  };
 
   const share = async () => {
     setBusy(true);
     try {
-      const r = await shareView(frame, `turfy-${me.name.split(' ')[0].toLowerCase()}-card`);
+      const r = await shareView(frame, `lineup-${me.name.split(' ')[0].toLowerCase()}-card`);
       if (r === 'saved') toast('Card saved. Post it anywhere');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Couldn’t share the card');
@@ -46,10 +67,28 @@ export default function Me() {
         actions={
           <View style={styles.actions}>
             <Button icon="share-variant" label="Share card" style={{ flex: 1.3 }} onPress={() => setSharing(true)} />
-            <Button kind="secondary" icon="palette-outline" label="Edit look" style={{ flex: 1 }} onPress={() => setSettings(true)} />
+            <Button kind="secondary" icon="camera-outline" label={me.photo ? 'Photo' : 'Add photo'} style={{ flex: 1 }} onPress={() => setPhotoSheet(true)} />
           </View>
         }
       />
+
+      <Sheet open={photoSheet} title="Your card photo" onClose={() => setPhotoSheet(false)}>
+        <View style={{ padding: space.lg, gap: space.md }}>
+          <Txt v="dim">A clear face shot works best. Everyone who sees your card sees it.</Txt>
+          {Platform.OS !== 'web' ? <Button icon="camera-outline" label="Take a photo" onPress={() => pickPhoto('camera')} /> : null}
+          <Button kind={Platform.OS === 'web' ? 'primary' : 'secondary'} icon="image-outline" label="Choose a photo" onPress={() => pickPhoto('library')} />
+          {me.photo ? (
+            <Button
+              kind="ghost"
+              label="Remove photo"
+              onPress={() => {
+                setPhotoSheet(false);
+                updateProfile({ photo: undefined });
+              }}
+            />
+          ) : null}
+        </View>
+      </Sheet>
 
       <Sheet open={sharing} title="Share your card" onClose={() => setSharing(false)}>
         <View style={{ padding: space.lg, gap: space.lg, alignItems: 'center' }}>
@@ -100,6 +139,7 @@ export default function Me() {
           </View>
 
           <AppearancePicker />
+          <WalletPicker />
 
           <List>
             <ListRow title="Phone" right={<Txt v="label">{session?.phone}</Txt>} chevron={false} />

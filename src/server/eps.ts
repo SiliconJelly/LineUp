@@ -110,7 +110,7 @@ export async function initialize(c: EpsConfig, i: InitInput) {
       failUrl: i.returnUrl('fail'),
       cancelUrl: i.returnUrl('cancel'),
       customerName: i.customer.name,
-      customerEmail: i.customer.email || 'player@turfy.app',
+      customerEmail: i.customer.email || 'player@lineup.app',
       CustomerAddress: 'Dhaka',
       CustomerAddress2: '',
       CustomerCity: 'Dhaka',
