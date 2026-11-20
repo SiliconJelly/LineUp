@@ -13,12 +13,12 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # One install at the workspace root; turbo fans the tasks out to the packages.
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm run test:db
-      - run: npm run test:iot
-      - run: npm run test:firmware
+      # typecheck + lint + test:db (154 rules) + test:iot + test:firmware
+      - run: npm run check
+      # apps/web must keep building (next build runs its own typecheck)
+      - run: npm run build
 
   firmware:
     runs-on: ubuntu-latest

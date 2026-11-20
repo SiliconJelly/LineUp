@@ -9,6 +9,13 @@ dist/
 web-build/
 expo-env.d.ts
 
+# Turborepo
+.turbo/
+
+# Next.js (apps/web)
+.next/
+next-env.d.ts
+
 # Native
 .kotlin/
 *.orig.*
@@ -38,6 +45,6 @@ yarn-error.*
 
 example
 
-# generated native folders
-/ios
-/android
+# generated native folders (CNG — live under apps/mobile in the monorepo)
+ios/
+android/

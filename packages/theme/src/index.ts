@@ -1,5 +1,3 @@
-import { scheme } from './scheme';
-
 /**
  * LineUp design tokens: "Floodlit".
  *
@@ -9,6 +7,11 @@ import { scheme } from './scheme';
  * leans as you tilt the phone (see Backdrop). The big action is always volt
  * lime with black text; `accent` is the version of it that's safe for text and
  * icons on that theme's surfaces.
+ *
+ * These are the platform-neutral values, shared by every surface (app + web).
+ * The scheme-aware accessors that pick dark vs light at read time
+ * (`color`, `grad`, `mapColor`, `avatarTint`) live in each app, over its own
+ * `scheme()` — see apps/mobile/src/theme/tokens.ts.
  */
 
 const dark = {
@@ -108,14 +111,8 @@ const light: typeof dark = {
 };
 
 export type Palette = { [K in keyof typeof dark]: string };
-/** Both palettes, for previews that show a theme you aren't in. */
+/** Both palettes, for the scheme-aware `color` accessor and previews that show a theme you aren't in. */
 export const palettes = { dark, light } as const;
-
-/**
- * The active palette. Reads go to dark or light depending on the scheme the
- * app is running in (src/theme/scheme.ts), so `color.ink` is always right.
- */
-export const color = new Proxy({} as Palette, { get: (_, k: string) => (scheme() === 'light' ? light : dark)[k as keyof Palette] });
 
 type Pair = readonly [string, string];
 
@@ -130,8 +127,6 @@ const gradLight: typeof gradDark = {
   money: ['#263311', '#0E110C'] as Pair,
 };
 export const gradients = { dark: gradDark, light: gradLight } as const;
-/** Gradients that follow the theme. Text on `action` is `color.onAction`; on `money`, white. */
-export const grad = new Proxy({} as typeof gradDark, { get: (_, k: string) => (scheme() === 'light' ? gradLight : gradDark)[k as keyof typeof gradDark] });
 
 /**
  * Vivid tiles: the big pressable cards on home, the shop, sign-up and the
@@ -235,12 +230,8 @@ const mapLight: typeof mapDark = {
   me: '#0E110C',
 };
 
-/** The neighbourhood map: black at night, chalk paper by day. Quiet so pins carry the information. */
-export const mapColor = new Proxy({} as typeof mapDark, { get: (_, k: string) => (scheme() === 'light' ? mapLight : mapDark)[k as keyof typeof mapDark] });
-
-/** Initials sit on these. Deep tints with light text at night, soft tints with ink text by day. */
-export const avatarTint = (i: number) =>
-  (scheme() === 'light' ? ['#E6F5C8', '#DCEBFF', '#FFE3D6', '#F8DDF0', '#D9F3EA', '#FFF0C9'] : ['#34451A', '#1E3F7A', '#6B3A2E', '#5E2D66', '#1F5566', '#5C4A1E']).at(i % 6)!;
+/** Both map palettes, for the scheme-aware `mapColor` accessor. */
+export const mapPalettes = { dark: mapDark, light: mapLight } as const;
 
 export const font = {
   /** Big moments: ratings, scores, balances, the clock. Condensed like a stadium board. */

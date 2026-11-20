@@ -1,0 +1,10 @@
+{
+  "name": "@lineup/config",
+  "version": "1.0.0",
+  "private": true,
+  "main": "eslint.config.base.mjs",
+  "exports": {
+    "./tsconfig.base.json": "./tsconfig.base.json",
+    "./eslint": "./eslint.config.base.mjs"
+  }
+}
