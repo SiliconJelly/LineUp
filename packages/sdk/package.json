@@ -12,6 +12,7 @@
     "@supabase/supabase-js": "^2.119.0"
   },
   "devDependencies": {
+    "@lineup/config": "*",
     "typescript": "~6.0.3"
   }
 }
