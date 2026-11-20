@@ -2,13 +2,14 @@
 // "@/..." alias and extensionless relative imports to .ts files. Node strips
 // the types itself. Use with: node --import ./scripts/ts-hooks.mjs <test>
 import { register } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 register(
   `data:text/javascript,${encodeURIComponent(`
 import { statSync } from 'node:fs';
 import { dirname, resolve as join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-const root = ${JSON.stringify(new URL('..', import.meta.url).pathname)};
+const root = ${JSON.stringify(fileURLToPath(new URL('..', import.meta.url)))};
 const isFile = (p) => { try { return statSync(p).isFile(); } catch { return false; } };
 export async function resolve(spec, ctx, next) {
   let base = null;
