@@ -1,41 +1,63 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+# AGENTS.md — LineUp
 
-## Expo has changed — do not trust your training data
+Football at Dhaka's turfs: find a game, book a turf, play under a referee, build a player card, buy drinks from the turf's machine. One product, three surfaces, **one Supabase backend**.
 
-Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
+This is the umbrella guide for everyone and every agent working in the repo. Read the doc for what you're doing, then your package's `AGENTS.md`.
 
-1. Read the major version of the `expo` package in `package.json`.
-2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
+## The product & architecture
+
+- **`apps/mobile`** — Expo SDK 58 app (iOS + Android + web-preview). The flagship. → [apps/mobile/AGENTS.md](apps/mobile/AGENTS.md)
+- **`apps/web`** — Next.js, built last; scaffold only this week. → [apps/web/AGENTS.md](apps/web/AGENTS.md)
+- **`backend`** — Supabase-native (Postgres + RLS + Auth + Storage + Realtime + Edge Functions). This *is* the server; no separate API process. → [backend/AGENTS.md](backend/AGENTS.md)
+- **`packages`** — `shared` (types+zod), `sdk` (the only client data path), `theme` (Floodlit tokens), `config`.
+
+Full system design, module map and scaling: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+
+> **Monorepo in progress.** The repo is being restructured from a single app into the Turborepo layout above. Until the Day-1 move lands ([docs/MONOREPO.md](docs/MONOREPO.md)), the mobile app still lives at the repo root — the mobile rules below and in `apps/mobile/AGENTS.md` apply to it there.
+
+## Start here
+
+| If you're… | Read |
+| --- | --- |
+| Getting oriented | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Planning the week | [docs/ROADMAP.md](docs/ROADMAP.md) — 7 days, auth-first, app+backend first, web last |
+| Building auth (step one) | [docs/AUTH.md](docs/AUTH.md) |
+| Writing any code | [docs/CONVENTIONS.md](docs/CONVENTIONS.md) |
+| Picking up / handing off work | [docs/HANDOFF.md](docs/HANDOFF.md) |
+| Doing the monorepo move | [docs/MONOREPO.md](docs/MONOREPO.md) |
+| Working on a backend module | [backend/MODULES.md](backend/MODULES.md) |
+
+## Non-negotiables (project-wide)
+
+1. **Clients never touch supabase-js directly** — all data access through `packages/sdk`. Types from `packages/shared`, tokens from `packages/theme`.
+2. **Every data action works in both demo and live modes** (the two-mode contract — [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
+3. **Authorization & money rules live in SQL** (RLS + `security definer` functions), covered by `npm run test:db`. Never gate them only in a client.
+4. **Respect module boundaries** — cross-module access via the owning module's SDK slice.
+5. **Keep `npm run check` green** — typecheck, lint, test:db, test:iot, test:firmware. Don't merge red.
+6. **Follow the Floodlit design & copy rules** — one volt action per screen, "turf" not "pitch", status-as-words, points labelled, reduced-motion honoured ([DESIGN.md](DESIGN.md), [docs/CONVENTIONS.md](docs/CONVENTIONS.md)).
+
+## Mobile / Expo rules (apply now, at the repo root)
+
+Expo ships breaking changes every SDK release — **do not trust training data.** Before writing any Expo, EAS, or React Native code:
+
+1. Read the major version of `expo` in `package.json` (SDK 58).
+2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v58.0.0/`.
+3. For anything else, fetch https://docs.expo.dev/llms.txt and follow its links. Never answer from memory.
+
+- **`npx expo install <package>`** to add deps (resolves SDK-compatible versions) — never `npm/yarn/pnpm add`. This repo uses **npm** (`package-lock.json`).
+- **Expo Router** for navigation; routes live in `src/app/`, `api/**/+api.ts` are server routes; the app is role-gated in `_layout.tsx`.
+- **Never create or edit `ios/`/`android/`** — generated (CNG). Configure native behaviour in `app.json` and config plugins.
+- Native-code libraries (BLE, social sign-in) need a **development build**, not Expo Go.
+- Build/sign/submit via EAS: `npx eas-cli@latest build|submit`, OTA via `eas update`.
+
+Full mobile guide: [apps/mobile/AGENTS.md](apps/mobile/AGENTS.md).
 
 ## Commands
 
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
-
 ```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
+npm run check   # typecheck + lint + test:db + test:iot + test:firmware (what CI runs)
 ```
 
-Run lint and typecheck before declaring any task done.
+Per-surface commands are in each package's `AGENTS.md`.
 
-## Navigation & Routing
-
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
-
-## Building with EAS
-
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
-
-## Rules
-
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+**Git workflow:** integration branch is **`development`**; cut `dayN-<slug>` / `feat/<module>-<slug>` branches from it and merge back when `npm run check` is green. Commits are authored by **`habib-153`** with **no `Co-Authored-By` trailers**. `master` stays releasable. Full rules: [docs/HANDOFF.md](docs/HANDOFF.md).

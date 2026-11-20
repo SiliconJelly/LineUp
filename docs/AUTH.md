@@ -1,0 +1,74 @@
+# Auth design
+
+Auth is the first thing built for app and backend (see [roadmap](ROADMAP.md), Days 2–3). It is the foundation every other module sits on, so it gets its own doc. Build it through `packages/sdk/src/auth.ts` so the mobile app, the web app and the live-mode store all behave identically.
+
+## Principles
+
+- **Supabase Auth is the only identity provider.** No custom JWТ, no password hashing of our own. Every surface authenticates against the same Supabase project.
+- **`auth.uid()` is the root of all permission.** Every RLS policy and `security definer` function keys off it. If a user can do something, it's because a policy on their `auth.uid()` says so — never because a client asked nicely.
+- **One human, one user, many identities.** A player who signed up by phone can later add email and Google and stay the same `profiles` row. Use Supabase identity linking; never fork a second profile.
+- **Profile ≠ auth user.** `auth.users` is Supabase's; `public.profiles` (keyed by the same uuid) is ours and carries role, name, area, KYC state, etc. A user exists after sign-in but isn't usable until onboarding inserts their profile.
+
+## Methods in v1
+
+| Method | Mobile | Web | Notes |
+| --- | --- | --- | --- |
+| Phone OTP | ✅ already wired | ✅ | SMS 6-digit. Costs money per send — rate-limit and don't resend freely. |
+| Email + password | ✅ add | ✅ | Easiest for testing and the web console. Needs email confirmation flow. |
+| Google OAuth | ✅ add | ✅ | Native Google Sign-In on device; Supabase OAuth on web. |
+| Apple OAuth | ✅ add | ✅ | **Required by App Store review because we offer Google.** Native on iOS. |
+
+Magic-link is not in v1 (deferred). If a method is added later, add a row here and a case to `sdk.auth`.
+
+## The flow
+
+```
+  choose method ──▶ Supabase Auth ──▶ session (JWT)
+                                          │
+                        has profile? ─────┤
+                           no ──▶ onboarding ──▶ insert profiles (role, name, …)
+                           yes ─▶ home for role
+```
+
+- **Onboarding** picks the role (`player` | `owner` | `referee`) and writes the profile. This is the existing pattern in the mobile store's `finishOnboarding` / backend `sync.ts`; keep it, move the write into `sdk.auth.completeOnboarding()`.
+- **Role lands you home.** The app's `Stack.Protected` guards gate on `signed-in`, `onboarded`, and `role`. Web mirrors this with middleware + route groups.
+- **Owners** additionally submit KYC (identity module) before their turf goes live; that's post-auth and unchanged.
+
+## Client specifics
+
+**Mobile (`apps/mobile`)**
+- supabase-js with the SQLite-backed storage already in `backend/storage.ts` (`persistSession`, `autoRefreshToken`, refresh only while foregrounded — already set in `client.ts`).
+- Phone OTP: `signInWithOtp({ phone })` → `verifyOtp`. Already working in demo (any code) and wired for live.
+- Email+password: `signInWithPassword` / `signUp`, with an email-confirmation screen.
+- Google/Apple: native sign-in (expo-auth-session or the platform SDK) → exchange with `signInWithIdToken`. Redirect scheme is already `lineup://`. Apple sign-in on iOS via `expo-apple-authentication`.
+- Social needs a **development build**, not Expo Go (native modules) — note this in the task.
+
+**Web (`apps/web`, later)**
+- `@supabase/ssr` with cookie storage, PKCE flow, an `/auth/callback` route, and middleware that refreshes the session and enforces role on protected routes. OAuth via `signInWithOAuth`.
+
+**Shared (`packages/sdk/src/auth.ts`)**
+- One surface both clients call: `signInWithPhone`, `verifyOtp`, `signInWithEmail`, `signUpWithEmail`, `signInWithProvider`, `linkIdentity`, `completeOnboarding`, `signOut`, `onAuthChange`, `currentSession`. Platform differences (storage, redirect) are injected, not branched inside call sites.
+
+## Database
+
+- `profiles` row keyed by `id = auth.uid()`, inserted at onboarding, RLS: a user reads/writes only their own; others read the public subset needed for cards/lobbies.
+- A `handle_new_user` trigger may seed a minimal profile shell on sign-up; onboarding fills it. Keep inserts idempotent (`on conflict (id)`), as the current code already does for the `23505` case.
+- Consent: store `terms_accepted_at` on the profile at onboarding (already done).
+- All of this must keep `npm run test:db` green — add auth/identity cases there for: a user can't read another's private fields, can't set their own role to something they didn't onboard as, can't write another's KYC.
+
+## Security rules (non-negotiable)
+
+- **Never ship the service key.** Only Edge Functions hold `SUPABASE_SECRET_KEY`. The app ships only `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (safe by design — RLS protects data).
+- **Rate-limit OTP** send/verify at the edge; cap resends; back off on repeated failures.
+- **Verify OAuth tokens server-side** via Supabase; don't trust a client-asserted identity.
+- **Apple before Google ships** — App Store rejects apps offering third-party social login without Sign in with Apple.
+- **Deep-link redirect allowlist** — register `lineup://` and the web callback in Supabase Auth URL config; don't accept arbitrary redirects.
+- **Session on web is httpOnly cookies**, not localStorage.
+
+## Definition of done (auth)
+
+- All four methods sign in on a **hosted** Supabase project (not just demo) on a real device build. This is the first thing in the repo to run end-to-end against hosted Supabase — budget time for first-run issues (see README "not yet run end to end").
+- New user → onboarding → role home, for each method.
+- Identity linking: add email to a phone account, stay one profile.
+- `npm run test:db` covers the new profile/role/KYC rules and is green.
+- Sign-out clears session and realtime on both clients.

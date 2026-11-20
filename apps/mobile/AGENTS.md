@@ -1,0 +1,47 @@
+# apps/mobile — agent guide
+
+The Expo SDK 58 app (iOS + Android + web-preview). Scoped rules for this package; project-wide rules are in the root [AGENTS.md](../../AGENTS.md) and [docs/CONVENTIONS.md](../../docs/CONVENTIONS.md).
+
+> The app's code moves here from the repo root on Day 1 ([docs/MONOREPO.md](../../docs/MONOREPO.md)). Until then these rules apply to the app at the root.
+
+## Expo has changed — do not trust your training data
+
+Expo ships breaking changes every SDK release. Before writing any code that touches an Expo, EAS, or React Native API:
+
+1. Read the major version of the `expo` package in this package's `package.json` (pinned to SDK 58).
+2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v58.0.0/`.
+3. For anything else, fetch https://docs.expo.dev/llms.txt and follow its links to the specific page. Never answer from memory.
+
+## Commands (from this package, or `turbo … --filter=@lineup/mobile`)
+
+```bash
+npx expo install <package>  # ALWAYS use to add deps — resolves SDK-compatible versions
+npx expo start              # dev server (also serves the api/ routes)
+npx expo lint               # lint
+npx tsc --noEmit            # typecheck
+npx expo-doctor             # diagnose dependency/config issues
+```
+
+Run lint and typecheck before declaring a task done.
+
+## Navigation & routing
+
+- **Expo Router** for all navigation. Routes live in `src/app/` — every file is a screen, `_layout.tsx` defines navigators; `src/app/api/**/+api.ts` are server routes. Keep non-route code (components, hooks, store) out of `src/app/`.
+- Import `Link`, `router`, `useLocalSearchParams` from `expo-router`.
+- The app is role-gated in `src/app/_layout.tsx` with `Stack.Protected` (signed-in / onboarded / role). A new screen must be registered under the right guard.
+
+## This app's rules
+
+- **Data access only through `@lineup/sdk`.** No `@supabase/supabase-js` import in a screen or component. The demo-mode store is local; the live-mode overrides call the SDK. Implement every action in **both** modes.
+- **Design tokens from `@lineup/theme`; domain types from `@lineup/shared`.** Don't redeclare them here.
+- **Platform splits** via `*.native.ts` / `*.ts` / `*.web.ts` siblings behind a shared interface (see `src/iot/ble`, `src/iot/notify`). Don't branch on `Platform.OS` inside logic.
+- **Design & copy:** Floodlit rules in [docs/CONVENTIONS.md](../../docs/CONVENTIONS.md) — one volt action, "turf" not "pitch", status-as-words, points labelled, reduced-motion honoured.
+- **Social auth + BLE need a development build**, not Expo Go (native modules): `eas build --profile development`.
+
+## EAS
+
+Build/sign/submit in the cloud: `npx eas-cli@latest build|submit`, OTA via `eas update`. No local Xcode/Android Studio.
+
+- **Never create or edit `ios/` or `android/`** — they're generated (Continuous Native Generation). Configure native behaviour in `app.json` and config plugins (`plugins/with-wallet-apps.js`).
+- After adding a library with native code, rebuild a development build.
+- Prefer recommended Expo modules over third-party libraries.
