@@ -2,6 +2,13 @@
   "name": "lineup",
   "version": "1.0.0",
   "main": "expo-router/entry",
+  "private": true,
+  "packageManager": "npm@10.9.7",
+  "workspaces": [
+    "apps/*",
+    "backend",
+    "packages/*"
+  ],
   "dependencies": {
     "@expo-google-fonts/anek-bangla": "^0.4.1",
     "@expo-google-fonts/big-shoulders-display": "^0.2.3",
@@ -50,6 +57,7 @@
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
+    "turbo": "^2.11.13",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -65,6 +73,5 @@
     "test:firmware": "sh firmware/lineup-vend/test/native/run.sh",
     "machine:sim": "node --no-warnings --import ./scripts/ts-hooks.mjs scripts/vm-sim.mjs",
     "check": "npm run typecheck && npm run lint && npm run test:db && npm run test:iot && npm run test:firmware"
-  },
-  "private": true
+  }
 }
