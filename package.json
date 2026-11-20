@@ -12,14 +12,13 @@
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
     "test:iot": "turbo run test:iot",
-    "test:db": "node supabase/tests/database.test.mjs",
-    "seed:sql": "node scripts/gen-seed-sql.mjs apps/mobile/src/data/seed.ts supabase/seed.sql",
+    "test:db": "turbo run test:db",
+    "seed:sql": "npm run seed:sql -w @lineup/backend",
     "test:firmware": "sh firmware/lineup-vend/test/native/run.sh",
     "machine:sim": "npm run machine:sim -w @lineup/mobile --",
     "check": "npm run typecheck && npm run lint && npm run test:db && npm run test:iot && npm run test:firmware"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.15",
     "turbo": "^2.11.13"
   }
 }

@@ -1,0 +1,12 @@
+{
+  "name": "@lineup/backend",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test:db": "node tests/database.test.mjs",
+    "seed:sql": "node scripts/gen-seed-sql.mjs ../apps/mobile/src/data/seed.ts supabase/seed.sql"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.15"
+  }
+}
