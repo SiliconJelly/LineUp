@@ -13,9 +13,9 @@ A **module** is a vertical slice:
 
 ### `auth`
 Sign-in (phone/email/Google/Apple), sessions, identity linking, onboarding → role. Full design: [docs/AUTH.md](../docs/AUTH.md).
-- DB: auth triggers, `profiles` insert/role, consent.
-- SDK: `auth.ts` — `signInWithPhone`, `verifyOtp`, `signInWithEmail`, `signUpWithEmail`, `signInWithProvider`, `linkIdentity`, `completeOnboarding`, `signOut`, `onAuthChange`.
-- Types: `auth.ts`.
+- DB: auth triggers, `profiles` insert/role, consent, `sync_my_identity()` (migration 008).
+- Server: `backend/src/modules/auth` at `/api/auth` — `otp`, `otp/verify`, `email/signup`, `email/signin`, `idtoken` (Google/Apple), `refresh`, `signout`, `me`, `onboarding`, `identity/sync`, `email/link`. Endpoint table: [docs/AUTH.md](../docs/AUTH.md#client-specifics).
+- App: `apps/mobile/src/backend/sync.ts` (`sendCode`, `verifyCode`, sign-out) via `src/backend/api.ts`.
 
 ### `identity`
 Profiles, roles, availability/kit, KYC, player cards & card photos.
@@ -53,8 +53,8 @@ EPS gateway, Bangla QR, settlement of confirmed payments.
 ### `vending`
 Drinks machines, the vend protocol, orders.
 - DB: machines, orders, dev keys (seed).
-- Edge: `iot-poll`, `iot-command`, `iot-relay`, `iot-vend`, `iot-dev-settle`.
-- Protocol: the no-import spec shared with firmware; vectors in `test:iot` + firmware `selfTest()` + dev keys in `seed.sql` — all change together.
+- Server: `backend/src/modules/iot` — `POST /api/iot/poll` (machine, HMAC-signed), `vend`, `command`, `relay`, `GET orders/:id`, `POST orders/:id/cancel`, `dev-settle` (dev only). Signing in `iot.commands.ts` (pure), DB in `iot.service.ts`.
+- Protocol: the no-import spec `apps/mobile/src/iot/protocol.ts`, mirrored by firmware `protocol.cpp` and copied byte-for-byte to `backend/src/lib/iot/protocol.ts`; vectors in `test:iot` (`backend/tests/iot.test.mjs`, also checks the copy hasn't drifted) + firmware `selfTest()` + dev keys in `seed.sql` — all change together.
 - SDK: `vending.ts`. Types: `vending.ts`.
 
 ## Cross-cutting (not a module)

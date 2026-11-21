@@ -14,20 +14,17 @@ Real accounts, real database, a machine that polls the server. Takes about 30 mi
 
 1. Start Supabase and load the schema and demo turfs:
    ```bash
-   npx supabase start
-   npx supabase db reset
+   npx supabase start --workdir backend/supabase
+   npx supabase db reset --workdir backend/supabase
    ```
-2. Copy `.env.example` to `.env.local` and set, from what `supabase start` printed:
-   - `EXPO_PUBLIC_SUPABASE_URL` (use your laptop's LAN IP, not localhost, so phones reach it)
-   - `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-   - `SUPABASE_SECRET_KEY`
-   - `EXPO_PUBLIC_API_BASE=http://<laptop-ip>:8081`
-   - `LINEUP_DEV_SETTLE=1`
+2. Set the environment, from what `supabase start` printed:
+   - **App:** copy `apps/mobile/.env.example` to `apps/mobile/.env.local` and set `EXPO_PUBLIC_SUPABASE_URL` (your laptop's LAN IP, not localhost, so phones reach it) and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Leave `EXPO_PUBLIC_API_BASE` empty: in development the app finds the backend on the dev server's computer, port 8080.
+   - **Backend:** copy `backend/.env.example` to `backend/.env` and set `SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` and `LINEUP_DEV_SETTLE=1`.
 3. Make a test owner for Kalabagan Cage (Studio, SQL editor at http://localhost:54323):
    ```sql
    update public.turfs set contact_phone = '+8801700000001' where id = 'f-kala';
    ```
-4. Start the app and API routes: `npx expo start`. On phones, use a development build (`eas build --profile development`) for Bluetooth, or Expo Go for everything else.
+4. Start the backend API (`cd backend && npm run dev`, on :8080; it reads `backend/.env`) and the app (`cd apps/mobile && npx expo start`). On phones, use a development build (`eas build --profile development`) for Bluetooth, or Expo Go for everything else.
 5. Sign in (code `123456` for all, no SMS sent):
 
    | Who | Number |
@@ -48,7 +45,7 @@ Real accounts, real database, a machine that polls the server. Takes about 30 mi
 - **Player buys a Red Bull with points:** the simulator prints the drop and the owner's Turf tab shows the sale and stock.
 - **Player pays with bKash:** the simulator prints the QR. Play the bank:
   ```bash
-  curl -X POST http://localhost:8081/api/iot/dev-settle -H 'Content-Type: application/json' -d '{"txn":"<txn>"}'
+  curl -X POST http://localhost:8080/api/iot/dev-settle -H 'Content-Type: application/json' -d '{"txn":"<txn>"}'
   ```
   Take `txn` from `select merchant_txn_id from payments order by created_at desc limit 1;`
 - **Owner:** dashboard, statements, add a referee by number, prices, rental stock, pairing a machine.

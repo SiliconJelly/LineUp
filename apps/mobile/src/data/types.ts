@@ -1,7 +1,7 @@
 /**
- * The app's domain types. The single source of truth now lives in
- * @lineup/shared so every surface (app + web) and the backend mapping share
- * one set of types; this file re-exports it so the app's `@/data/types`
- * imports are unchanged. Add or change a domain type in @lineup/shared.
+ * The app's domain types. This app owns them (frontend → backend API →
+ * database): the mobile app models the data it shows, and reaches the database
+ * only through the backend's APIs. `./domain` holds the type definitions; this
+ * file re-exports them so the app's `@/data/types` imports are unchanged.
  */
-export * from '@lineup/shared';
+export * from './domain';

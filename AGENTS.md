@@ -8,12 +8,12 @@ This is the umbrella guide for everyone and every agent working in the repo. Rea
 
 - **`apps/mobile`** — Expo SDK 58 app (iOS + Android + web-preview). The flagship. → [apps/mobile/AGENTS.md](apps/mobile/AGENTS.md)
 - **`apps/web`** — Next.js, built last; scaffold only this week. → [apps/web/AGENTS.md](apps/web/AGENTS.md)
-- **`backend`** — Supabase-native (Postgres + RLS + Auth + Storage + Realtime + Edge Functions). This *is* the server; no separate API process. → [backend/AGENTS.md](backend/AGENTS.md)
-- **`packages`** — `shared` (types+zod), `sdk` (the only client data path), `theme` (Floodlit tokens), `config`.
+- **`backend`** — the backend, two layers in one folder: an **Express 5 API server** (`backend/src`, modular services) that apps + web call, in front of the **Supabase data layer** (`backend/supabase`: Postgres + RLS + Auth + Storage + Realtime). The server verifies the Supabase JWT and keeps authz/money in the tested SQL functions (`test:db`). Deployable anywhere (Vercel). → [backend/AGENTS.md](backend/AGENTS.md)
+There is **no shared `packages/` folder** — each project is self-contained (frontend → backend API → database). The apps own their own types and design tokens; the backend owns data access.
 
 Full system design, module map and scaling: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
-> **Monorepo in progress.** The repo is being restructured from a single app into the Turborepo layout above. Until the Day-1 move lands ([docs/MONOREPO.md](docs/MONOREPO.md)), the mobile app still lives at the repo root — the mobile rules below and in `apps/mobile/AGENTS.md` apply to it there.
+> **Monorepo layout.** The app lives at `apps/mobile`, the web scaffold at `apps/web`, the backend (Express + Supabase) at `backend/`, firmware at `firmware/`. Dependencies are **isolated per project** (no npm workspaces, no Turborepo, no root `node_modules`, no shared packages) — see [docs/MONOREPO.md](docs/MONOREPO.md).
 
 ## Start here
 
@@ -29,12 +29,12 @@ Full system design, module map and scaling: **[docs/ARCHITECTURE.md](docs/ARCHIT
 
 ## Non-negotiables (project-wide)
 
-1. **Clients never touch supabase-js directly** — all data access through `packages/sdk`. Types from `packages/shared`, tokens from `packages/theme`.
+1. **Frontend → backend API → database.** The apps reach data only through the backend's HTTP APIs; only the backend (`backend/src`) touches Supabase/the database. A frontend importing `@supabase/supabase-js` to read app data is a bug. *(Migration in progress: the mobile app still talks to Supabase directly in its live mode until its modules move behind the backend API.)*
 2. **Every data action works in both demo and live modes** (the two-mode contract — [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
-3. **Authorization & money rules live in SQL** (RLS + `security definer` functions), covered by `npm run test:db`. Never gate them only in a client.
-4. **Respect module boundaries** — cross-module access via the owning module's SDK slice.
+3. **Authorization & money rules live in SQL** (RLS + `security definer` functions), covered by `npm run test:db`. The backend delegates to them; never re-derive them in JS or gate them only in a client.
+4. **Respect module boundaries** — the backend's business logic lives in `backend/src/modules/<name>/*.service.ts`.
 5. **Keep `npm run check` green** — typecheck, lint, test:db, test:iot, test:firmware. Don't merge red.
-6. **Follow the Floodlit design & copy rules** — one volt action per screen, "turf" not "pitch", status-as-words, points labelled, reduced-motion honoured ([DESIGN.md](DESIGN.md), [docs/CONVENTIONS.md](docs/CONVENTIONS.md)).
+6. **Follow the Floodlit design & copy rules** — one volt action per screen, "turf" not "pitch", status-as-words, points labelled, reduced-motion honoured ([docs/DESIGN.md](docs/DESIGN.md), [docs/CONVENTIONS.md](docs/CONVENTIONS.md)).
 
 ## Mobile / Expo rules (apply now, at the repo root)
 
@@ -44,8 +44,8 @@ Expo ships breaking changes every SDK release — **do not trust training data.*
 2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v58.0.0/`.
 3. For anything else, fetch https://docs.expo.dev/llms.txt and follow its links. Never answer from memory.
 
-- **`npx expo install <package>`** to add deps (resolves SDK-compatible versions) — never `npm/yarn/pnpm add`. This repo uses **npm** (`package-lock.json`).
-- **Expo Router** for navigation; routes live in `src/app/`, `api/**/+api.ts` are server routes; the app is role-gated in `_layout.tsx`.
+- **`npx expo install <package>`** to add deps (resolves SDK-compatible versions) — never `npm/yarn/pnpm add`. This repo uses **npm**, with **isolated installs**: each project has its own `node_modules`/`package-lock.json`, there is no root `node_modules`, and local packages are linked with `file:` deps (`npm run install:all` to install everything; `cd <project> && npm install` for one — never `--prefix` from root). See [docs/MONOREPO.md](docs/MONOREPO.md).
+- **Expo Router** for navigation; routes live in `src/app/`; the app is role-gated in `_layout.tsx`. Server code lives in `backend/src`, not in Expo Router `+api.ts` routes.
 - **Never create or edit `ios/`/`android/`** — generated (CNG). Configure native behaviour in `app.json` and config plugins.
 - Native-code libraries (BLE, social sign-in) need a **development build**, not Expo Go.
 - Build/sign/submit via EAS: `npx eas-cli@latest build|submit`, OTA via `eas update`.

@@ -1,6 +1,8 @@
 # Auth design
 
-Auth is the first thing built for app and backend (see [roadmap](ROADMAP.md), Days 2–3). It is the foundation every other module sits on, so it gets its own doc. Build it through `packages/sdk/src/auth.ts` so the mobile app, the web app and the live-mode store all behave identically.
+Auth is the first thing built for app and backend (see [roadmap](ROADMAP.md), Days 2–3). It is the foundation every other module sits on, so it gets its own doc.
+
+> **Architecture note.** Auth runs through the backend: the Express auth module (`backend/src/modules/auth`) starts and finishes every sign-in with Supabase Auth and hands the session to the client (ADR #6/#7, frontend → backend API → database). The DB-level rules below (profiles/role/KYC, RLS, `sync_my_identity`) are unchanged. The retired `packages/sdk/src/auth.ts` is gone; its surface is the endpoint list under "Backend API" below.
 
 ## Principles
 
@@ -46,13 +48,32 @@ Magic-link is not in v1 (deferred). If a method is added later, add a row here a
 **Web (`apps/web`, later)**
 - `@supabase/ssr` with cookie storage, PKCE flow, an `/auth/callback` route, and middleware that refreshes the session and enforces role on protected routes. OAuth via `signInWithOAuth`.
 
-**Shared (`packages/sdk/src/auth.ts`)**
-- One surface both clients call: `signInWithPhone`, `verifyOtp`, `signInWithEmail`, `signUpWithEmail`, `signInWithProvider`, `linkIdentity`, `completeOnboarding`, `signOut`, `onAuthChange`, `currentSession`. Platform differences (storage, redirect) are injected, not branched inside call sites.
+**Backend API (`backend/src/modules/auth`, mounted at `/api/auth`)**
+
+The one surface every client calls. Sign-in routes are open and rate-limited per client (`otpSendLimiter`: 5 codes / 10 min; `signInLimiter`: 30 / 10 min); the rest take the Supabase access token as `Authorization: Bearer`. A sign-in answers `{ session: { access_token, refresh_token, expires_at, expires_in, token_type }, user: { id, phone, email, providers } }`.
+
+| Route | Body | Does |
+| --- | --- | --- |
+| `POST /otp` | `{ phone }` | Texts a code. Any typed form of a BD mobile number is normalised to `+8801XXXXXXXXX`. |
+| `POST /otp/verify` | `{ phone, code }` | Signs in with the code. |
+| `POST /email/signup` | `{ email, password, redirectTo? }` | Creates the account; `{ needsConfirmation: true }` while the inbox link is pending. |
+| `POST /email/signin` | `{ email, password }` | Signs in. |
+| `POST /idtoken` | `{ provider: google\|apple, idToken, nonce? }` | Exchanges a native Google/Apple ID token (verified by Supabase). |
+| `POST /refresh` | `{ refreshToken }` | A fresh session (each refresh token works once). |
+| `POST /signout` | Bearer | Revokes this device's session (`scope=local`). |
+| `GET /me` | Bearer | `{ user, profile }`; `profile: null` = signed in, not onboarded. |
+| `POST /onboarding` | Bearer, `{ role, name, area?, position?, foot?, availability?, kit?, number? }` | Creates the profile with consent time, as the caller under RLS. Idempotent; never changes an existing role. |
+| `POST /identity/sync` | Bearer | `sync_my_identity()`: copy a phone linked later onto the profile, pick up a referee invite. |
+| `POST /email/link` | Bearer, `{ email, password }` | Adds email sign-in to this account (confirmation email; same profile). |
+
+**Where the mobile app is (transitional).** Phone sign-in and sign-out go through these routes; the returned session is stored by supabase-js (`setSession`) on the phone, because the rest of live mode (`sync.ts`, `load.ts`, realtime) still calls Supabase directly as that person, and supabase-js still refreshes the token itself. Onboarding still writes `profiles` from `sync.ts` (it is entangled with turf registration/claim/KYC, which move with the `turfs`/`identity` modules). Email, Google and Apple have server routes but no app screens yet.
 
 ## Database
 
-- `profiles` row keyed by `id = auth.uid()`, inserted at onboarding, RLS: a user reads/writes only their own; others read the public subset needed for cards/lobbies.
-- A `handle_new_user` trigger may seed a minimal profile shell on sign-up; onboarding fills it. Keep inserts idempotent (`on conflict (id)`), as the current code already does for the `23505` case.
+- `profiles` row keyed by `id = auth.uid()`, inserted at onboarding, RLS: a user reads/writes only their own; others read the public subset needed for cards/lobbies. Phone is never in that public subset — no client, signed in or not, can `select` another person's number (it's set from the verified sign-in and only matched server-side).
+- **Role is set once, at onboarding.** The insert grant carries `role`, but `update (role)` is **revoked** from `authenticated` (migration `20261121000008_auth_identity.sql`), so a player can't promote themselves to owner or referee with a direct write. Role only ever moves up through a server function that checked you earned it: `register_turf` / `claim_turf` / `review_kyc` for owners, the referee-by-number link for referees.
+- A `handle_new_user` trigger may seed a minimal profile shell on sign-up; onboarding fills it. Keep inserts idempotent (`on conflict (id)`), as `sdk.completeOnboarding` does with `upsert({ ignoreDuplicates: true })` and the mobile store does for the `23505` case — and a re-run never rewrites `role`.
+- **Linking keeps one profile.** A linked Google/Apple/email identity is the same `auth.uid()`, so the row never forks. If the phone arrives after sign-up (email-first, then link phone), `sync_my_identity()` backfills the verified number and links a referee a turf added under it; `sdk.syncIdentity` calls it.
 - Consent: store `terms_accepted_at` on the profile at onboarding (already done).
 - All of this must keep `npm run test:db` green — add auth/identity cases there for: a user can't read another's private fields, can't set their own role to something they didn't onboard as, can't write another's KYC.
 

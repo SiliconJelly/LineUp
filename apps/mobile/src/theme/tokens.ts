@@ -1,15 +1,15 @@
-import { gradients, mapPalettes, palettes, type Palette } from '@lineup/theme';
+import { gradients, mapPalettes, palettes, type Palette } from './floodlit';
 
 import { scheme } from './scheme';
 
 /**
  * The app's view of the Floodlit tokens. Every platform-neutral value lives in
- * `@lineup/theme` and is re-exported here unchanged; this file adds the
+ * `./floodlit` and is re-exported here unchanged; this file adds the
  * scheme-aware accessors that pick dark or light at read time over this app's
  * `scheme()` (src/theme/scheme.ts), so `color.ink`, `grad.action`,
  * `mapColor.land` and `avatarTint(i)` are always right for the live theme.
  */
-export * from '@lineup/theme';
+export * from './floodlit';
 
 /**
  * The active palette. Reads go to dark or light depending on the scheme the

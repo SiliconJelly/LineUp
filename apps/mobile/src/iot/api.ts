@@ -1,26 +1,10 @@
-import { accessToken, db, problem } from '@/backend/client';
+import { api } from '@/backend/api';
 import type { ShopOrder } from '@/data/types';
-import { paymentsConfig } from '@/payments/config';
 
 import type { Command, MachineEvent } from './protocol';
 
-/** The app's calls to the IoT routes in src/app/api/iot/, as the signed-in player. */
-async function call<T>(path: string, body: unknown): Promise<T> {
-  const token = await accessToken();
-  let res: Response;
-  try {
-    res = await fetch(`${paymentsConfig.apiBase}${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify(body),
-    });
-  } catch (e) {
-    throw new Error(problem(e));
-  }
-  const json = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(json.error ?? 'Something went wrong. Try again.');
-  return json;
-}
+/** The app's calls to the backend's vending API (backend/src/modules/iot), as the signed-in player. */
+const call = <T>(path: string, body?: unknown, method: 'GET' | 'POST' = 'POST') => api<T>(path, { method, body });
 
 export type Started = { order: string; txn: string | null; amount: number; slot: string; code: string; status: ShopOrder['status']; qr: string | null; command: Command | null };
 
@@ -30,13 +14,13 @@ export const commandFor = (order: string, nonce: string) => call<{ status: ShopO
 
 export const relay = (events: MachineEvent[]) => call<{ recorded: unknown[] }>('/api/iot/relay', { events });
 
-/** Where an order has got to, straight from the database. */
+/** Where an order has got to, as the server sees it. */
 export async function orderStatus(order: string): Promise<ShopOrder['status'] | null> {
-  const { data } = await db().from('shop_orders').select('status').eq('id', order).maybeSingle();
-  return ((data as { status: ShopOrder['status'] } | null)?.status ?? null) as ShopOrder['status'] | null;
+  const r = await call<{ status: ShopOrder['status'] }>(`/api/iot/orders/${encodeURIComponent(order)}`, undefined, 'GET');
+  return r.status ?? null;
 }
 
+/** Releases the can held for an unpaid order. */
 export async function cancelVend(order: string) {
-  const { error } = await db().rpc('cancel_vend', { o: order });
-  if (error) throw new Error(error.message);
+  await call<{ status: 'cancelled' }>(`/api/iot/orders/${encodeURIComponent(order)}/cancel`);
 }
