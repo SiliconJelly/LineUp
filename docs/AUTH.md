@@ -15,10 +15,12 @@ Auth is the first thing built for app and backend (see [roadmap](ROADMAP.md), Da
 
 | Method | Mobile | Web | Notes |
 | --- | --- | --- | --- |
-| Phone OTP | ✅ already wired | ✅ | SMS 6-digit. Costs money per send — rate-limit and don't resend freely. |
-| Email + password | ✅ add | ✅ | Easiest for testing and the web console. Needs email confirmation flow. |
-| Google OAuth | ✅ add | ✅ | Native Google Sign-In on device; Supabase OAuth on web. |
-| Apple OAuth | ✅ add | ✅ | **Required by App Store review because we offer Google.** Native on iOS. |
+| Phone OTP | ✅ wired | later | SMS 6-digit. Costs money per send — rate-limit and don't resend freely. |
+| Email + password | ✅ wired (sign in, new account, confirm-your-email) | later | Easiest for testing and the web console. |
+| Google | ✅ wired (native, development build) | later | `@react-native-google-signin/google-signin` on device → ID token → `/idtoken`. Supabase OAuth on web. |
+| Apple | ✅ wired (native, iOS) | later | **Required by App Store review because we offer Google.** `expo-apple-authentication`, with a SHA-256 nonce. |
+
+"Wired" means the app and backend code are done and run in demo. None of them has run against a hosted project yet ([ROADMAP.md](ROADMAP.md#waiting-on-hosted-supabase-days-23-do-together-once-the-env-is-in)).
 
 Magic-link is not in v1 (deferred). If a method is added later, add a row here and a case to `sdk.auth`.
 
@@ -66,7 +68,9 @@ The one surface every client calls. Sign-in routes are open and rate-limited per
 | `POST /identity/sync` | Bearer | `sync_my_identity()`: copy a phone linked later onto the profile, pick up a referee invite. |
 | `POST /email/link` | Bearer, `{ email, password }` | Adds email sign-in to this account (confirmation email; same profile). |
 
-**Where the mobile app is (transitional).** Phone sign-in and sign-out go through these routes; the returned session is stored by supabase-js (`setSession`) on the phone, because the rest of live mode (`sync.ts`, `load.ts`, realtime) still calls Supabase directly as that person, and supabase-js still refreshes the token itself. Onboarding still writes `profiles` from `sync.ts` (it is entangled with turf registration/claim/KYC, which move with the `turfs`/`identity` modules). Email, Google and Apple have server routes but no app screens yet.
+**Where the mobile app is (transitional).** Every sign-in method, sign-out, onboarding's profile write (`/onboarding`) and adding an email (`/email/link`) go through these routes. They are all in `apps/mobile/src/auth/` (`index.ts` for both modes, `social.native.ts` / `social.ts` for the native Google/Apple sheets). The returned session is stored by supabase-js (`setSession`) on the phone, because the rest of live mode (`sync.ts`, `load.ts`, realtime) still calls Supabase directly as that person, and supabase-js still refreshes the token itself (`/refresh` isn't used by the app yet). Turf registration/claim/KYC after onboarding, and editing an existing profile, still go direct from `sync.ts` until the `turfs`/`identity` modules move. Not built yet: adding a **phone** to an email/Google/Apple account (needs a `phone_change` OTP route; until then such owners are verified by LineUp and such people can't be matched as referees), and the web app's OAuth.
+
+**Mobile config.** `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (the *Web* client; this is what makes Google return an ID token) and `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`. `app.config.js` adds the Google config plugin only when the iOS id is set, because the plugin refuses to build without its URL scheme. Without the Web id, live builds hide the Google button. Apple shows only where `isAvailableAsync()` says so (iOS). Google's name and Apple's first-sign-in name pre-fill onboarding.
 
 ## Database
 

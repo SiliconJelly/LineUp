@@ -8,6 +8,7 @@ import { Art } from '@/components/art';
 import { KycBanner } from '@/components/earnings';
 import { LegalLinks } from '@/components/legal';
 import { AppearancePicker } from '@/components/settings';
+import { SignInMethods } from '@/components/signin-methods';
 import { shareJoinLink } from '@/components/share';
 import { Avatar, Button, Card, Chip, Field, Icon, IconButton, List, ListRow, Pill, Screen, Section, Sheet, taka, tap, Txt } from '@/components/ui';
 import { joinUrl, memberStatus } from '@/data/business';
@@ -314,8 +315,9 @@ export default function TurfSettings() {
 
       <Section title="Account">
         <List>
-          <ListRow title={session?.name ?? ''} subtitle={session?.phone} chevron={false} />
+          <ListRow title={session?.name ?? ''} subtitle="Runs this turf on LineUp" chevron={false} />
         </List>
+        <SignInMethods />
         <LegalLinks />
         <Button kind="secondary" icon="logout" label="Sign out" onPress={signOut} />
         {confirm ? (

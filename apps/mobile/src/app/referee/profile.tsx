@@ -3,7 +3,8 @@ import { View } from 'react-native';
 
 import { LegalLinks } from '@/components/legal';
 import { AppearancePicker } from '@/components/settings';
-import { Avatar, Button, Card, Chip, List, ListRow, Screen, Section, Stat, taka, Txt } from '@/components/ui';
+import { SignInMethods } from '@/components/signin-methods';
+import { Avatar, Button, Card, Chip, Screen, Section, Stat, taka, Txt } from '@/components/ui';
 import { useNow } from '@/hooks/useNow';
 import { useReferee } from '@/hooks/useReferee';
 import { useLineUp } from '@/store/useLineUp';
@@ -48,9 +49,7 @@ export default function RefereeProfile() {
       <AppearancePicker />
 
       <Section title="Account">
-        <List>
-          <ListRow title="Phone" right={<Txt v="label">{session?.phone}</Txt>} chevron={false} />
-        </List>
+        <SignInMethods />
         <LegalLinks />
         <Button kind="secondary" icon="logout" label="Sign out" onPress={signOut} />
         {confirm ? (

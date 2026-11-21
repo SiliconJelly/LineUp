@@ -186,7 +186,8 @@ export interface State {
   receiveGame: (game: Game) => void;
 
   // accounts
-  signIn: (phone: string) => void;
+  /** Signed in, not set up yet. A phone sign-in carries the number; email, Google and Apple the address. */
+  signIn: (who: { phone?: string; email?: string }) => void;
   finishOnboarding: (
     choice:
       | { role: 'player'; name: string; profile: NonNullable<Session['profile']> }
@@ -637,11 +638,13 @@ export const useLineUp = create<State>()(
       shopItems: byId(seed.shopItems),
     }),
 
-  signIn: (phone) => set({ session: { userId: '', role: 'player', phone, name: '' } }),
+  signIn: ({ phone = '', email }) => set({ session: { userId: '', role: 'player', phone, email, name: '' } }),
 
   finishOnboarding: (choice) =>
     set((s) => {
+      // How you signed in carries over to the account you set up.
       const phone = s.session?.phone ?? '';
+      const email = s.session?.email;
       if (choice.role === 'owner') {
         let turfId = choice.turfId ?? '';
         let turfs = s.turfs;
@@ -651,15 +654,15 @@ export const useLineUp = create<State>()(
         }
         const kyc = choice.kyc ? { ...s.kyc, [turfId]: { ...choice.kyc, turfId, status: 'submitted' as const, submittedAt: Date.now() } } : s.kyc;
         if (choice.kyc) approveLater(turfId);
-        return { session: { userId: `owner-${turfId}`, role: 'owner', phone, name: choice.name, turfId }, turfs, kyc };
+        return { session: { userId: `owner-${turfId}`, role: 'owner', phone, email, name: choice.name, turfId }, turfs, kyc };
       }
       if (choice.role === 'referee') {
         // The turf already added this number; signing in with it is the whole sign-up.
         const ref = s.referees[choice.refereeId];
         if (!ref) return s;
-        return { session: { userId: ref.id, role: 'referee', phone, name: choice.name }, referees: { ...s.referees, [ref.id]: { ...ref, name: choice.name, linked: true } } };
+        return { session: { userId: ref.id, role: 'referee', phone, email, name: choice.name }, referees: { ...s.referees, [ref.id]: { ...ref, name: choice.name, linked: true } } };
       }
-      const session: Session = { userId: ME_ID, role: 'player', phone, name: choice.name, profile: choice.profile };
+      const session: Session = { userId: ME_ID, role: 'player', phone, email, name: choice.name, profile: choice.profile };
       return { session, players: withProfile(s.players, session) };
     }),
 

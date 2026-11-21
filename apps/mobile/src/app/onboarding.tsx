@@ -5,6 +5,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import Animated, { FadeInLeft, FadeInRight, FadeOutLeft, FadeOutRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { suggestedName } from '@/auth';
 import { backendEnabled } from '@/backend/client';
 import { refereeInvite, type RefereeInvite } from '@/backend/sync';
 import { Art } from '@/components/art';
@@ -137,7 +138,8 @@ export default function Onboarding() {
   const current: Step = step ?? (invite ? 'referee' : 'role');
 
   const [role, setRole] = useState<'player' | 'owner'>('player');
-  const [name, setName] = useState('');
+  // Google and Apple may have shared your name at sign-in.
+  const [name, setName] = useState(suggestedName);
   const [error, setError] = useState<string | null>(null);
   // Player
   const [area, setArea] = useState('Dhanmondi');

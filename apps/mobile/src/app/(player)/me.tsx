@@ -7,6 +7,7 @@ import { ShareFrame, shareView } from '@/components/card';
 import { ProfileView } from '@/components/profile';
 import { LegalLinks } from '@/components/legal';
 import { AppearancePicker, WalletPicker } from '@/components/settings';
+import { SignInMethods } from '@/components/signin-methods';
 import { Button, Icon, IconButton, List, ListRow, Screen, Sheet, tap, Txt } from '@/components/ui';
 import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, KITS, radius, space } from '@/theme/tokens';
@@ -15,7 +16,6 @@ import { themed } from '@/theme/scheme';
 export default function Me() {
   const me = useLineUp((s) => s.players[ME_ID]);
   const games = useLineUp((s) => s.games);
-  const session = useLineUp((s) => s.session);
   const signOut = useLineUp((s) => s.signOut);
   const deleteAccount = useLineUp((s) => s.deleteAccount);
   const updateProfile = useLineUp((s) => s.updateProfile);
@@ -141,8 +141,8 @@ export default function Me() {
           <AppearancePicker />
           <WalletPicker />
 
+          <SignInMethods />
           <List>
-            <ListRow title="Phone" right={<Txt v="label">{session?.phone}</Txt>} chevron={false} />
             <ListRow title="Plays as" right={<Txt v="label">{me.position}, {me.area}</Txt>} chevron={false} />
             <ListRow title="Messages" left={<Icon name="message-text-outline" />} onPress={() => { setSettings(false); router.push('/messages'); }} />
           </List>
