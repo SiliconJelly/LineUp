@@ -28,6 +28,7 @@ npm run lint           # expo lint (apps/mobile)
 npm run test:db        # applies backend/supabase/migrations + seed.sql in PGlite, checks RLS/money rules per role
 npm run test:iot       # vend protocol end to end: backend/src/modules/iot signing vs. a firmware-rule machine (+ spec drift check)
 npm run test:api       # backend Express server tests (node --test)
+npm run smoke:hosted -- --yes  # every live path against the Supabase project in backend/.env (makes, then removes, test accounts); not in CI
 npm run test:firmware  # compiles firmware/lineup-vend/src/protocol.cpp natively (needs sh + a C++17 compiler; on Windows use Git Bash)
 npm run seed:sql       # regenerates backend/supabase/seed.sql from apps/mobile/src/data/seed.ts
 npm run machine:sim    # pretend drinks machine (vm-kala) polling the backend at http://localhost:8080; pass another id after `--`
@@ -58,9 +59,9 @@ The backend is an **Express 5 API server** in `backend/src` (modular `modules/<n
 - `backend/src/lib/supabase.ts`: `clientForToken(token)` (the caller's token, so RLS applies) vs. `asServer()` (secret key, bypasses RLS, used only to settle confirmed payments).
 - `backend/src/lib/eps.ts`: the EPS payment gateway. First migrated module: `backend/src/modules/payments`.
 
-Modules so far: `auth` (Supabase Auth sign-in for phone/email/Google/Apple, refresh, sign-out, me, onboarding, identity linking; see `docs/AUTH.md`), `payments` (EPS) and `iot` (drinks machines: poll, vend, command, relay, order status/cancel, dev-settle). The app has no API routes of its own any more; it reaches these at `EXPO_PUBLIC_API_BASE` (in development, the dev server's host on port 8080).
+Modules: `auth` (Supabase Auth sign-in for phone/email/Google/Apple, refresh, sign-out, me, onboarding, identity linking; see `docs/AUTH.md`), `payments` (EPS), `iot` (drinks machines: poll, vend, command, relay, order status/cancel, dev-settle), and the app's data: `world` (`GET /api/world`, the read model: every row the caller can see in one call), `identity`, `turfs`, `matchmaking`, `games`, `shop`, `wallet`. Shared plumbing for the data modules is `backend/src/lib/http.ts` (`handle()` validates and runs as the caller; `dbError()` keeps a SQL function's own message). Route tables are at the top of each `*.routes.ts` and in `backend/MODULES.md`. The app reaches all of it at `EXPO_PUBLIC_API_BASE` (in development, the dev server's host on port 8080).
 
-**Migration in progress:** every sign-in method (phone, email, Google, Apple), sign-out, onboarding's profile write and adding an email go through `/api/auth`, from `apps/mobile/src/auth` (the session is then kept by supabase-js via `setSession`). The rest of the mobile app's live mode (`sync.ts`, `load.ts`, turf registration/KYC, token refresh, realtime) still talks to Supabase directly until those modules move to `backend/src`. Server env vars must never have the `EXPO_PUBLIC_` prefix.
+**All app data goes through the backend.** Sign-in goes through `/api/auth` (from `apps/mobile/src/auth`). In live mode `load.ts` makes one `GET /api/world` call and maps the rows (`map.ts`); every `sync.ts` override, `realtime.publish()` and screen write calls `api()` (`src/backend/api.ts`). Photos upload straight to storage at a one-time URL from `POST /api/identity/uploads`. The app still uses supabase-js for exactly two things: holding the sign-in session (`setSession`, plus its own token refresh) and the realtime subscription (signals only; what changed is then fetched through the API). See ARCHITECTURE ADR #8. `npm run smoke:hosted -- --yes` runs the whole live path against the Supabase project in `backend/.env` with throwaway accounts and removes them after. Server env vars must never have the `EXPO_PUBLIC_` prefix.
 
 ## Database
 

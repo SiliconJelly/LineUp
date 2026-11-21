@@ -10,9 +10,16 @@ import pinoHttp from 'pino-http';
 import { env } from './config/env';
 import { errorHandler, notFound } from './middleware/error';
 import { authRoutes } from './modules/auth/auth.routes';
+import { gamesRoutes } from './modules/games/games.routes';
 import { healthRoutes } from './modules/health/health.routes';
+import { identityRoutes } from './modules/identity/identity.routes';
 import { iotRoutes } from './modules/iot/iot.routes';
+import { matchmakingRoutes } from './modules/matchmaking/matchmaking.routes';
 import { paymentsRoutes } from './modules/payments/payments.routes';
+import { shopRoutes } from './modules/shop/shop.routes';
+import { turfsRoutes } from './modules/turfs/turfs.routes';
+import { walletRoutes } from './modules/wallet/wallet.routes';
+import { worldRoutes } from './modules/world/world.routes';
 
 export function createApp(): Express {
   const app = express();
@@ -37,6 +44,14 @@ export function createApp(): Express {
   app.use('/api/auth', authRoutes);
   app.use('/api/payments', paymentsRoutes);
   app.use('/api/iot', iotRoutes);
+  // The app's data, as the caller (RLS applies): one read model, then one module per domain.
+  app.use('/api/world', worldRoutes);
+  app.use('/api/identity', identityRoutes);
+  app.use('/api/turfs', turfsRoutes);
+  app.use('/api/matchmaking', matchmakingRoutes);
+  app.use('/api/games', gamesRoutes);
+  app.use('/api/shop', shopRoutes);
+  app.use('/api/wallet', walletRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

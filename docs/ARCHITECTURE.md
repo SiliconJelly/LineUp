@@ -64,17 +64,19 @@ A module is one domain owned end-to-end: its SQL, its edge functions (if any), i
 The app ships a full **demo mode** so the entire product is playable offline with zero setup — trials, selling to turf owners, and always-available QA. **Every user-facing data action must work in both modes.**
 
 - **Demo** (no Supabase env): the `apps/mobile` store (`useLineUp`) implements every action locally over seed data (`src/data/seed.ts`), persisted to AsyncStorage. Any phone + any 6-digit code signs in. Realtime is a simulated city (`realtime/mock.ts`), vending is a fake machine (`iot/demoRadio.ts`), payments "settle" after a few seconds. The **ambient live-city** (seeded matches ticking around you via `tickMatch` / `match.event`) exists **only here** — it has no live counterpart by design.
-- **Live** (`EXPO_PUBLIC_SUPABASE_URL` + key set): `installBackend()` blanks the store and `BackendBridge` loads the signed-in user's world. Writes reach Supabase through **three paths** — do not assume everything is a `sync.ts` override:
+- **Live** (`EXPO_PUBLIC_SUPABASE_URL` + key set): `installBackend()` blanks the store and `BackendBridge` loads the signed-in user's world with **one** `GET /api/world` call (`load.ts`; the backend runs ~35 queries as the caller and sends the rows, and `map.ts` maps them). Every write goes to the backend API (`api()` in `src/backend/api.ts`) by one of **three paths** — do not assume everything is a `sync.ts` override:
 
-  | Live path | Used for |
-  | --- | --- |
-  | `sync.ts` action overrides | booking, lobbies, connections, memberships, KYC, shop, vend start, referee assignment… |
-  | `realtime.publish()` (`realtime/supabase.ts`) | chat messages, check-in, lobby invites, and whole-game push (`pushGame`) |
-  | Payment / IoT API routes → realtime table events → `refresh()` | top-ups, settlement, vend settlement, stock, orders |
+  | Live path | Used for | Backend module |
+  | --- | --- | --- |
+  | `sync.ts` action overrides → `api()` | booking, lobbies, connections, memberships, KYC, shop, referee assignment, results… | `turfs`, `matchmaking`, `identity`, `games`, `shop`, `wallet` |
+  | `realtime.publish()` (`realtime/supabase.ts`) → `api()` | chat messages, check-in, lobby invites, and whole-game push (`pushGame` → `POST /api/games/:id/sync`) | `matchmaking`, `turfs`, `games` |
+  | Payment / IoT routes → realtime table events → `refresh()` | top-ups, settlement, vend settlement, stock, orders | `payments`, `iot`, `wallet` |
 
   Plus: `RealtimeBridge` watches the store and auto-publishes a **referee's** `game.update` → `pushGame()`, so referee actions (`startGame`, `logEvent`, `endGame`…) persist **without** a `sync.ts` override. Top-up/`spend` likewise run only in demo; live mode reloads the wallet from the server after settlement.
 
-**The contract:** add a feature and it must work in both modes — but *how* the live path is wired depends on the feature; pick the right one of the three paths above, not reflexively a `sync.ts` entry. After the SDK extraction, all three paths live behind `packages/sdk` (so the web app reuses them) with the demo mock realtime still swappable in. Until then, screens reach the backend via the store, `realtime.publish()`, or the payment API — and never import supabase-js directly.
+  The realtime **subscription** is the one data-adjacent thing the app still opens on Supabase itself (ADR #8). It carries signals ("game g-1 changed", filtered by RLS), and the app then fetches what changed through the API.
+
+**The contract:** add a feature and it must work in both modes — but *how* the live path is wired depends on the feature; pick the right one of the three paths above, not reflexively a `sync.ts` entry. Either way the live side is a backend route (business logic in its module's service, calling the tested SQL function as the caller) plus a thin `api()` call in the app — never supabase-js from a screen or the store.
 
 ## Auth (summary — full design in [AUTH.md](AUTH.md))
 
@@ -135,5 +137,7 @@ Getting from today's single-app repo to this is [MONOREPO.md](MONOREPO.md) (Day 
 | 5 | Isolated per-project installs; **supersedes #2** (drop Turborepo + npm workspaces) | 2026-11-21 | Each project owns its `node_modules`/lockfile, no root hoisting; local packages linked with `file:` deps. Root scripts orchestrate with `npm run … --prefix`; install with `npm run install:all`. See [MONOREPO.md](MONOREPO.md). |
 | 6 | Add an Express API tier **inside `backend/`** (`backend/src`); **revises #1** (no longer "no Node API tier") | 2026-11-21 | A unified, deployable (Vercel) HTTP backend apps + web call, business logic in modular services. It lives in `backend/` alongside the Supabase data layer it fronts (`backend/supabase`): verifies the Supabase JWT, keeps authz/money in the tested SQL functions (RLS retained, `test:db` still the source of truth) rather than re-deriving them in JS. First slice: the EPS payments routes moved off Expo Router into `backend/src/modules/payments`. |
 | 7 | **Frontend → backend API → database**; dissolve the shared `packages/` folder; **revises #4** (retire `packages/sdk`) | 2026-11-21 | The apps reach data only through the backend's HTTP APIs; only the backend touches Supabase. No shared client SDK — the direct-to-Supabase `packages/sdk` is retired. `theme` + `shared` types moved into `apps/mobile` (it owns them); `config` inlined. Each project is self-contained, no root `packages/`. **In progress:** the mobile app's live mode still calls Supabase directly until its paths move behind the backend API. |
+
+| 8 | **All app data through the backend; realtime stays direct.** Completes #7 for the mobile app | 2026-11-22 | Reads are one `GET /api/world` (one round trip instead of ~35 on a phone network, and the queries can change without shipping an app build); writes are per-module routes calling the same SQL functions as the caller. Two things stay on supabase-js in the app: the sign-in **session** (stored and refreshed on the phone) and the **realtime subscription**, because an Express server on Vercel can't hold websockets and Supabase Realtime already filters by RLS. It only carries signals; what changed is fetched through the API. Photos upload at a one-time signed URL the backend issues for the caller's own folder, so image bytes skip the server. Verified end to end on hosted by `npm run smoke:hosted`. |
 
 Supersede a row with a new dated row; don't edit history.

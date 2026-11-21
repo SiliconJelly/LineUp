@@ -10,6 +10,7 @@
     "test:db": "npm run test:db --prefix backend",
     "test:iot": "npm run test:iot --prefix backend",
     "test:api": "npm run test --prefix backend",
+    "smoke:hosted": "npm run smoke:hosted --prefix backend --",
     "test:firmware": "sh firmware/lineup-vend/test/native/run.sh",
     "seed:sql": "npm run seed:sql --prefix backend",
     "machine:sim": "npm run machine:sim --prefix backend --",

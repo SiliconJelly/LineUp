@@ -1,5 +1,5 @@
-import { backendEnabled, rpc } from '@/backend/client';
-import { serverId } from '@/backend/sync';
+import { backendEnabled } from '@/backend/client';
+import { joinPlan, serverId } from '@/backend/sync';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -92,7 +92,7 @@ export default function Memberships() {
           order={async () => ({
             purpose: 'membership',
             // Renewing pays for your membership; joining (or switching plan) makes it first.
-            ref: existing && existing.planId === buying.id ? serverId(existing.id) : await rpc<string>('join_turf', { plan: buying.id, name: me.name }),
+            ref: existing && existing.planId === buying.id ? serverId(existing.id) : await joinPlan(buying.id, me.name),
           })}
           onPaid={({ method }) => {
             if (!backendEnabled) {

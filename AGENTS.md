@@ -29,7 +29,7 @@ Full system design, module map and scaling: **[docs/ARCHITECTURE.md](docs/ARCHIT
 
 ## Non-negotiables (project-wide)
 
-1. **Frontend → backend API → database.** The apps reach data only through the backend's HTTP APIs; only the backend (`backend/src`) touches Supabase/the database. A frontend importing `@supabase/supabase-js` to read app data is a bug. *(Migration in progress: the mobile app still talks to Supabase directly in its live mode until its modules move behind the backend API.)*
+1. **Frontend → backend API → database.** The apps reach data only through the backend's HTTP APIs; only the backend (`backend/src`) touches Supabase/the database. A frontend importing `@supabase/supabase-js` to read app data is a bug. The mobile app keeps supabase-js only for its sign-in session and the realtime subscription (signals only; ADR #8 in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
 2. **Every data action works in both demo and live modes** (the two-mode contract — [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
 3. **Authorization & money rules live in SQL** (RLS + `security definer` functions), covered by `npm run test:db`. The backend delegates to them; never re-derive them in JS or gate them only in a client.
 4. **Respect module boundaries** — the backend's business logic lives in `backend/src/modules/<name>/*.service.ts`.

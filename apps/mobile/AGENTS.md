@@ -33,7 +33,7 @@ Run lint and typecheck before declaring a task done.
 
 ## This app's rules
 
-- **Data access goes through the backend API** (frontend → backend API → database). Screens call store actions; the live-mode overrides reach the backend. *(Migration in progress: live mode still talks to Supabase directly via `src/backend/*` until those paths move behind the backend's HTTP API.)* Implement every action in **both** demo and live modes.
+- **Data access goes through the backend API** (frontend → backend API → database). Screens call store actions; the live-mode overrides reach the backend. In live mode every read and write calls `api()` (`src/backend/api.ts`): `load.ts` is one `GET /api/world`, and `sync.ts` and `realtime.publish()` call the module routes. supabase-js stays for the sign-in session and the realtime subscription only; never use it to read or write data. Implement every action in **both** demo and live modes.
 - **This app owns its types and tokens.** Domain types live in `src/data/` (`types.ts` → `domain.ts`); Floodlit tokens in `src/theme/` (`floodlit.ts` + `tokens.ts`). No shared `packages/` folder anymore.
 - **Platform splits** via `*.native.ts` / `*.ts` / `*.web.ts` siblings behind a shared interface (see `src/iot/ble`, `src/iot/notify`). Don't branch on `Platform.OS` inside logic.
 - **Design & copy:** Floodlit rules in [docs/CONVENTIONS.md](../../docs/CONVENTIONS.md) — one volt action, "turf" not "pitch", status-as-words, points labelled, reduced-motion honoured.

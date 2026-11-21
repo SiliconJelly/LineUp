@@ -1,0 +1,25 @@
+/**
+ * Identity routes, mounted at /api/identity. All need the caller's Bearer token.
+ *
+ *   PATCH  /profile          { name?, area?, position?, …, photo_url? }   your own card
+ *   POST   /uploads          { bucket, kind }  → { path, uploadUrl, publicUrl }; PUT the image to uploadUrl
+ *   POST   /kyc              { turf, legalName, nid, docs, payout… }       owner verification
+ *   GET    /referee-invite   → { invite | null }
+ *   POST   /blocks           { player }
+ *   POST   /reports          { kind, ref, reason }
+ *   DELETE /account
+ */
+import { Router } from 'express';
+import { requireUser } from '../../middleware/auth';
+import * as c from './identity.controller';
+
+export const identityRoutes = Router();
+
+identityRoutes.use(requireUser);
+identityRoutes.patch('/profile', c.updateProfile);
+identityRoutes.post('/uploads', c.uploadUrl);
+identityRoutes.post('/kyc', c.submitKyc);
+identityRoutes.get('/referee-invite', c.refereeInvite);
+identityRoutes.post('/blocks', c.block);
+identityRoutes.post('/reports', c.report);
+identityRoutes.delete('/account', c.deleteAccount);

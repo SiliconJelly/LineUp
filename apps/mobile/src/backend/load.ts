@@ -1,18 +1,11 @@
-import { counts, lines, nightKey, resultFor, score, shiftNight, sideOf } from '@/data/game';
+import { counts, lines, nightKey, resultFor, score, sideOf } from '@/data/game';
 import { ME_ID } from '@/data/seed';
 import type { Game, Session } from '@/data/types';
 import type { State } from '@/store/useLineUp';
 
-import { db, rows, rpc } from './client';
+import { api } from './api';
 import { myUid, toLocal } from './ids';
 import * as map from './map';
-
-/** PostgREST puts `in` lists in the URL, so long lists go in batches. */
-async function inChunks<T>(ids: string[], fetch: (chunk: string[]) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
-  const out: T[] = [];
-  for (let i = 0; i < ids.length; i += 150) out.push(...rows(await fetch(ids.slice(i, i + 150))));
-  return out;
-}
 
 const uniq = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))];
 
@@ -22,24 +15,57 @@ export type Who = { phone: string; email?: string };
 /** What the signed-in person's session is, from their profile and the turf or referee record behind it. */
 export async function loadSession(who: Who): Promise<Session> {
   const { phone, email } = who;
-  const uid = myUid();
-  const sb = db();
-  const [profile, staff, ref] = await Promise.all([
-    sb.from('profiles').select('id, role, name').eq('id', uid).maybeSingle(),
-    sb.from('turf_staff').select('turf_id').eq('profile_id', uid).limit(1),
-    sb.from('referees').select('id').eq('profile_id', uid).maybeSingle(),
-  ]);
-  const p = profile.data as { role: Session['role']; name: string } | null;
+  const r = await api<{ profile: { role: Session['role']; name: string } | null; turfId: string | null; refereeId: string | null }>('/api/world/session', {
+    method: 'GET',
+  });
+  const p = r.profile;
   if (!p) return { userId: '', role: 'player', phone, email, name: '' };
   if (p.role === 'owner') {
-    const turfId = (staff.data?.[0] as { turf_id: string } | undefined)?.turf_id;
+    const turfId = r.turfId ?? undefined;
     return { userId: turfId ? `owner-${turfId}` : 'owner-pending', role: 'owner', phone, email, name: p.name, turfId };
   }
   if (p.role === 'referee') {
-    return { userId: (ref.data as { id: string } | null)?.id ?? 'ref-pending', role: 'referee', phone, email, name: p.name };
+    return { userId: r.refereeId ?? 'ref-pending', role: 'referee', phone, email, name: p.name };
   }
   return { userId: ME_ID, role: 'player', phone, email, name: p.name };
 }
+
+/** What GET /api/world sends (backend/src/modules/world): the rows, as the database has them. */
+type WorldRows = {
+  turfs: map.TurfRow[];
+  slots: map.SlotRow[];
+  plans: map.PlanRow[];
+  referees: map.RefereeRow[];
+  refereeTurfs: { referee_id: string; turf_id: string }[];
+  turfReferees: map.RefereeRow[];
+  teams: map.TeamRow[];
+  teamMembers: { team_id: string; profile_id: string }[];
+  teamRecords: { team_id: string; w: number; d: number; l: number }[];
+  tournaments: map.TournamentRow[];
+  tournamentTeams: { tournament_id: string; team_id: string }[];
+  fixtures: map.FixtureRow[];
+  standings: map.StandingRow[];
+  lobbies: map.LobbyRow[];
+  lobbyPlayers: map.LobbyPlayerRow[];
+  bookings: map.BookingRow[];
+  bookingPlayers: map.BookingPlayerRow[];
+  ledger: map.LedgerRow[];
+  connections: { requester_id: string; addressee_id: string; status: string }[];
+  chatMembers: map.ChatMemberRow[];
+  chats: map.ChatRow[];
+  messages: map.MessageRow[];
+  memberships: map.MembershipRow[];
+  payments: map.PaymentRow[];
+  blocks: { blocked_id: string }[];
+  items: map.ItemRow[];
+  orders: map.OrderRow[];
+  kyc: map.KycRow[];
+  machines: map.MachineRow[];
+  games: map.GameRow[];
+  events: map.EventRow[];
+  profiles: map.ProfileRow[];
+  stats: map.StatsRow[];
+};
 
 export type Loaded = Pick<
   State,
@@ -67,110 +93,49 @@ export type Loaded = Pick<
 >;
 
 /**
- * Everything this person can see, mapped into the app's shapes. Row level
+ * Everything this person can see, mapped into the app's shapes. The backend
+ * reads it in one call (GET /api/world), as this person, so row level
  * security decides what comes back: a player gets their bookings and games,
  * an owner their turf's, a referee their assignments.
  */
 export async function loadAll(session: Session): Promise<Loaded> {
   const uid = myUid()!;
-  const sb = db();
   const tonight = nightKey();
-  const since = shiftNight(tonight, -70);
-
-  // Wave 1: everything that doesn't depend on anything else.
-  const [
+  const {
     turfs,
     slots,
     plans,
-    refs,
-    refTurfs,
+    referees: refs,
+    refereeTurfs: refTurfs,
+    turfReferees: phones,
     teams,
-    squads,
-    records,
-    cups,
-    entries,
+    teamMembers: squads,
+    teamRecords: records,
+    tournaments: cups,
+    tournamentTeams: entries,
     fixtures,
     standings,
     lobbies,
+    lobbyPlayers,
     bookings,
+    bookingPlayers,
     ledger,
-    links,
+    connections: links,
     chatMembers,
+    chats,
+    messages,
     memberships,
     payments,
     blocks,
     items,
     orders,
-    kycRows,
-    machineRows,
-  ] = await Promise.all([
-    sb.from('turfs').select('id, name, area, address, rooftop, formats, price_per_hour, rating, amenities, slot_hours, lat, lng').then(rows<map.TurfRow>),
-    rpc<map.SlotRow[]>('turf_nights', { n: tonight }),
-    sb.from('plans').select('id, turf_id, name, kind, price, games, blurb').eq('active', true).then(rows<map.PlanRow>),
-    sb.from('referees').select('id, profile_id, name, fee, rating, ratings').then(rows<map.RefereeRow>),
-    sb.from('referee_turfs').select('referee_id, turf_id').then(rows<{ referee_id: string; turf_id: string }>),
-    sb.from('teams').select('id, name, short, area, captain_id, kit, level, open_spots, wants').then(rows<map.TeamRow>),
-    sb.from('team_members').select('team_id, profile_id').then(rows<{ team_id: string; profile_id: string }>),
-    sb.from('team_records').select('team_id, w, d, l').then(rows<{ team_id: string; w: number; d: number; l: number }>),
-    sb.from('tournaments').select('id, name, turf_id, format, status, starts_on, ends_on, closes_on, entry_fee, prizes, organiser, max_teams').then(rows<map.TournamentRow>),
-    sb.from('tournament_teams').select('tournament_id, team_id').then(rows<{ tournament_id: string; team_id: string }>),
-    sb.from('fixtures').select('id, tournament_id, turf_id, home_id, away_id, kickoff, round, duration_min, referee_id, status, home_score, away_score').then(rows<map.FixtureRow>),
-    sb.from('tournament_standings').select('tournament_id, team_id, p, w, d, l, gf, ga').then(rows<map.StandingRow>),
-    sb.from('lobbies').select('*').eq('night', tonight).in('status', ['open', 'booked']).then(rows<map.LobbyRow>),
-    sb.from('bookings').select('id, turf_id, night, hour, price, team_id, booked_by, label, referee_id, paid, cancelled_at').gte('night', since).is('cancelled_at', null).then(rows<map.BookingRow>),
-    sb.from('wallet_ledger').select('id, amount, kind, title, method, payment_id, created_at').order('created_at', { ascending: false }).limit(300).then(rows<map.LedgerRow>),
-    sb.from('connections').select('requester_id, addressee_id, status').then(rows<{ requester_id: string; addressee_id: string; status: string }>),
-    sb.from('chat_members').select('chat_id, profile_id, last_read_at').then(rows<map.ChatMemberRow>),
-    sb.from('memberships').select('id, turf_id, plan_id, profile_id, name, phone, joined_at, paid_until, games_this_month').then(rows<map.MembershipRow>),
-    sb.from('payments').select('id, turf_id, profile_id, purpose, ref_id, amount, method, status, payer, description, created_at, paid_at').eq('status', 'paid').gte('created_at', new Date(Date.now() - 120 * 86400_000).toISOString()).then(rows<map.PaymentRow>),
-    sb.from('blocks').select('blocked_id').then(rows<{ blocked_id: string }>),
-    sb.from('turf_items').select('id, turf_id, kind, name, detail, price, stock, art, tone, sizes, machine, slot, machine_id').then(rows<map.ItemRow>),
-    sb
-      .from('shop_orders')
-      .select('id, turf_id, profile_id, lines, total, status, code, created_at, machine_id, paid_with, payments(method, merchant_txn_id)')
-      .gte('created_at', new Date(Date.now() - 14 * 86400_000).toISOString())
-      .then(rows<map.OrderRow>),
-    sb.from('owner_kyc').select('turf_id, legal_name, docs, payout_method, payout_account, payout_name, status, note, submitted_at, reviewed_at').then(rows<map.KycRow>),
-    sb.from('vending_machines').select('id, turf_id, name, firmware, fault, last_seen_at').then(rows<map.MachineRow>),
-  ]);
-
-  const bookingIds = bookings.map((b) => b.id);
-  const fixtureIds = fixtures.map((f) => f.id);
-  const lobbyIds = lobbies.map((l) => l.id);
-  const chatIds = uniq(chatMembers.map((m) => m.chat_id));
-
-  // Wave 2: who's in what, the games behind bookings and fixtures, and chat history.
-  const gameCols = 'id, booking_id, fixture_id, turf_id, run_by, referee_id, format, mode, side_a, side_b, teams, status, period, banked_ms, running_since, best_id, result, started_at, ended_at, submitted_at, confirmed_at';
-  const [bookingPlayers, lobbyPlayers, byBooking, byFixture, mine, chats, messages, phones] = await Promise.all([
-    inChunks(bookingIds, (c) => sb.from('booking_players').select('booking_id, profile_id, checked_in_at').in('booking_id', c)),
-    inChunks(lobbyIds, (c) => sb.from('lobby_players').select('lobby_id, profile_id, invited, joined_at').in('lobby_id', c)) as Promise<map.LobbyPlayerRow[]>,
-    inChunks(bookingIds, (c) => sb.from('games').select(gameCols).in('booking_id', c)) as Promise<map.GameRow[]>,
-    inChunks(fixtureIds, (c) => sb.from('games').select(gameCols).in('fixture_id', c)) as Promise<map.GameRow[]>,
-    sb.from('games').select(gameCols).or(`run_by.eq.${uid},side_a.cs.{${uid}},side_b.cs.{${uid}}`).order('started_at', { ascending: false }).limit(100).then(rows<map.GameRow>),
-    inChunks(chatIds, (c) => sb.from('chats').select('id, kind, team_id').in('id', c)) as Promise<map.ChatRow[]>,
-    inChunks(chatIds, (c) => sb.from('messages').select('id, chat_id, from_id, body, created_at').in('chat_id', c).order('created_at', { ascending: false }).limit(500)) as Promise<map.MessageRow[]>,
-    session.role === 'owner' && session.turfId ? rpc<map.RefereeRow[]>('turf_referees', { t: session.turfId }) : Promise.resolve([] as map.RefereeRow[]),
-  ]);
-  const gameRows = [...new Map([...byBooking, ...byFixture, ...mine].map((g) => [g.id, g])).values()];
-  const gameIds = gameRows.map((g) => g.id);
-
-  // Wave 3: the timelines, and everyone mentioned anywhere above.
-  const people = uniq([
-    uid,
-    ...squads.map((m) => m.profile_id),
-    ...teams.map((t) => t.captain_id),
-    ...lobbies.map((l) => l.host_id),
-    ...lobbyPlayers.map((p) => p.profile_id),
-    ...(bookingPlayers as map.BookingPlayerRow[]).map((p) => p.profile_id),
-    ...gameRows.flatMap((g) => [...g.side_a, ...g.side_b]),
-    ...chatMembers.map((m) => m.profile_id),
-    ...links.flatMap((l) => [l.requester_id, l.addressee_id]),
-  ]);
-  const [events, profiles, stats] = await Promise.all([
-    inChunks(gameIds, (c) => sb.from('game_events').select('id, game_id, type, side, player_id, assist_id, victim_id, in_id, detail, period, clock_ms').in('game_id', c)) as Promise<map.EventRow[]>,
-    inChunks(people, (c) => sb.from('profiles').select('id, role, name, handle, area, position, foot, bio, availability, looking_for, kit, number, photo_url').in('id', c)) as Promise<map.ProfileRow[]>,
-    inChunks(people, (c) => sb.from('player_stats').select('profile_id, matches, goals, assists, clean_sheets, motm, wins, draws, losses').in('profile_id', c)) as Promise<map.StatsRow[]>,
-  ]);
+    kyc: kycRows,
+    machines: machineRows,
+    games: gameRows,
+    events,
+    profiles,
+    stats,
+  } = await api<WorldRows>('/api/world', { method: 'GET', query: { night: tonight, turf: session.role === 'owner' ? session.turfId : undefined } });
 
   /* ---------- Map ---------- */
 
@@ -216,7 +181,7 @@ export async function loadAll(session: Session): Promise<Loaded> {
   );
 
   const gamesOfBooking = (id: string) => gameRows.filter((g) => g.booking_id === id).sort((a, b) => (a.started_at < b.started_at ? -1 : 1)).map((g) => g.id);
-  const bookingMap = Object.fromEntries(bookings.map((b) => [b.id, map.booking(b, bookingPlayers as map.BookingPlayerRow[], gamesOfBooking(b.id))]));
+  const bookingMap = Object.fromEntries(bookings.map((b) => [b.id, map.booking(b, bookingPlayers, gamesOfBooking(b.id))]));
 
   const gameOfFixture = (id: string) => gameRows.find((g) => g.fixture_id === id)?.id;
   const matches = Object.fromEntries(fixtures.map((f) => [f.id, map.fixture(f, gameOfFixture(f.id))]));
