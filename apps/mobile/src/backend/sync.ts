@@ -5,6 +5,7 @@ import { ME_ID } from '@/data/seed';
 import type { Game, Player, Session } from '@/data/types';
 import { useLineUp, type State } from '@/store/useLineUp';
 
+import { api } from './api';
 import { db, problem, rpc, supabase } from './client';
 import { myUid, remoteEventId, remoteIds, setMe, toRemote } from './ids';
 import { loadAll, loadSession, type Loaded } from './load';
@@ -178,15 +179,33 @@ export function end() {
 /** +880 and the 10 digits after the leading 0. */
 export const e164 = (digits: string) => `+880${digits.replace(/\D/g, '').slice(-10)}`;
 
+type SignedIn = { session: { access_token: string; refresh_token: string }; user: { id: string } };
+
+/** Texts a sign-in code, through the backend (POST /api/auth/otp, rate-limited there). */
 export async function sendCode(digits: string) {
-  const { error } = await db().auth.signInWithOtp({ phone: e164(digits) });
-  if (error) throw new Error(/rate|frequency|seconds/i.test(error.message) ? 'Wait a minute before asking for another code.' : error.message);
+  await api('/api/auth/otp', { body: { phone: e164(digits) }, token: null });
 }
 
+/**
+ * Signs in with the texted code, through the backend. The session it returns
+ * is kept by supabase-js on this phone (storage, refresh), so the rest of the
+ * live mode, still calling Supabase directly until it moves behind the
+ * backend, runs as this person. BackendBridge hears the sign-in and loads everything.
+ */
 export async function verifyCode(digits: string, token: string) {
-  const { data, error } = await db().auth.verifyOtp({ phone: e164(digits), token, type: 'sms' });
-  if (error || !data.user) throw new Error(/expired|invalid/i.test(error?.message ?? '') ? 'That code is wrong or has expired. Ask for a new one.' : (error?.message ?? 'Couldn’t sign in.'));
-  // BackendBridge hears the sign-in and loads everything.
+  const r = await api<SignedIn>('/api/auth/otp/verify', { body: { phone: e164(digits), code: token }, token: null });
+  const { error } = await db().auth.setSession({ access_token: r.session.access_token, refresh_token: r.session.refresh_token });
+  if (error) throw new Error(problem(error));
+}
+
+/**
+ * Signs out on this phone: the backend revokes this session's refresh token,
+ * then the stored session is dropped (supabase-js's local sign-out, which
+ * also tells BackendBridge). Signing out never fails from the person's side.
+ */
+async function signOutHere() {
+  await api('/api/auth/signout').catch(() => {});
+  await supabase?.auth.signOut({ scope: 'local' }).catch(() => {});
 }
 
 /**
@@ -312,7 +331,6 @@ let installed = false;
 export function installBackend() {
   if (installed || !supabase) return;
   installed = true;
-  const auth = supabase.auth;
   const orig = useLineUp.getState();
   const st = () => useLineUp.getState();
   const fail = (e: unknown) => st().showToast(problem(e));
@@ -419,14 +437,15 @@ export function installBackend() {
       st().showToast('Send verification from sign-up, or email LineUp to update it');
     },
     signOut: () => {
-      void auth.signOut();
+      void signOutHere();
       end();
     },
     deleteAccount: () => {
       void (async () => {
         try {
           await rpc('delete_my_account');
-          await auth.signOut();
+          // The account is gone, so there's no server session left to revoke.
+          await supabase?.auth.signOut({ scope: 'local' }).catch(() => {});
           end();
         } catch (e) {
           fail(e);

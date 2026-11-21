@@ -2,7 +2,7 @@
 
 Auth is the first thing built for app and backend (see [roadmap](ROADMAP.md), Days 2–3). It is the foundation every other module sits on, so it gets its own doc.
 
-> **Architecture note.** This doc was written for the original "clients call Supabase Auth through a shared SDK" model. The project has since moved to **frontend → backend API → database** (ADR #6/#7): auth will run through the backend's auth endpoints (an Express auth module using Supabase Auth), and the frontends call those. The DB-level rules below (profiles/role/KYC, RLS, `sync_my_identity`) are unchanged and already shipped in `backend/supabase`; the client/SDK specifics below are superseded by that backend auth module. The retired `packages/sdk/src/auth.ts` is gone.
+> **Architecture note.** Auth runs through the backend: the Express auth module (`backend/src/modules/auth`) starts and finishes every sign-in with Supabase Auth and hands the session to the client (ADR #6/#7, frontend → backend API → database). The DB-level rules below (profiles/role/KYC, RLS, `sync_my_identity`) are unchanged. The retired `packages/sdk/src/auth.ts` is gone; its surface is the endpoint list under "Backend API" below.
 
 ## Principles
 
@@ -48,8 +48,25 @@ Magic-link is not in v1 (deferred). If a method is added later, add a row here a
 **Web (`apps/web`, later)**
 - `@supabase/ssr` with cookie storage, PKCE flow, an `/auth/callback` route, and middleware that refreshes the session and enforces role on protected routes. OAuth via `signInWithOAuth`.
 
-**Shared (`packages/sdk/src/auth.ts`)**
-- One surface both clients call: `signInWithPhone`, `verifyOtp`, `signInWithEmail`, `signUpWithEmail`, `signInWithProvider`, `linkIdentity`, `completeOnboarding`, `signOut`, `onAuthChange`, `currentSession`. Platform differences (storage, redirect) are injected, not branched inside call sites.
+**Backend API (`backend/src/modules/auth`, mounted at `/api/auth`)**
+
+The one surface every client calls. Sign-in routes are open and rate-limited per client (`otpSendLimiter`: 5 codes / 10 min; `signInLimiter`: 30 / 10 min); the rest take the Supabase access token as `Authorization: Bearer`. A sign-in answers `{ session: { access_token, refresh_token, expires_at, expires_in, token_type }, user: { id, phone, email, providers } }`.
+
+| Route | Body | Does |
+| --- | --- | --- |
+| `POST /otp` | `{ phone }` | Texts a code. Any typed form of a BD mobile number is normalised to `+8801XXXXXXXXX`. |
+| `POST /otp/verify` | `{ phone, code }` | Signs in with the code. |
+| `POST /email/signup` | `{ email, password, redirectTo? }` | Creates the account; `{ needsConfirmation: true }` while the inbox link is pending. |
+| `POST /email/signin` | `{ email, password }` | Signs in. |
+| `POST /idtoken` | `{ provider: google\|apple, idToken, nonce? }` | Exchanges a native Google/Apple ID token (verified by Supabase). |
+| `POST /refresh` | `{ refreshToken }` | A fresh session (each refresh token works once). |
+| `POST /signout` | Bearer | Revokes this device's session (`scope=local`). |
+| `GET /me` | Bearer | `{ user, profile }`; `profile: null` = signed in, not onboarded. |
+| `POST /onboarding` | Bearer, `{ role, name, area?, position?, foot?, availability?, kit?, number? }` | Creates the profile with consent time, as the caller under RLS. Idempotent; never changes an existing role. |
+| `POST /identity/sync` | Bearer | `sync_my_identity()`: copy a phone linked later onto the profile, pick up a referee invite. |
+| `POST /email/link` | Bearer, `{ email, password }` | Adds email sign-in to this account (confirmation email; same profile). |
+
+**Where the mobile app is (transitional).** Phone sign-in and sign-out go through these routes; the returned session is stored by supabase-js (`setSession`) on the phone, because the rest of live mode (`sync.ts`, `load.ts`, realtime) still calls Supabase directly as that person, and supabase-js still refreshes the token itself. Onboarding still writes `profiles` from `sync.ts` (it is entangled with turf registration/claim/KYC, which move with the `turfs`/`identity` modules). Email, Google and Apple have server routes but no app screens yet.
 
 ## Database
 

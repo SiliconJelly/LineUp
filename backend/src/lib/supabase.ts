@@ -21,6 +21,37 @@ export function clientForToken(token: string | null): SupabaseClient | null {
   });
 }
 
+/**
+ * A fresh signed-out client for starting a sign-in (send a code, verify it,
+ * exchange a password or a Google/Apple ID token). Nothing is stored: the
+ * session it gets back is handed to the caller, who keeps it.
+ */
+export function anonClient(): SupabaseClient | null {
+  if (!serverBackend()) return null;
+  return createClient(env.supabase.url, env.supabase.publishableKey, options);
+}
+
+/**
+ * Supabase Auth's REST API, as the bearer of `token`. For the calls that act
+ * on the caller's own sign-in (sign out, add an email) and need only their
+ * JWT, not a stored session. Returns the JSON body, or throws its message.
+ */
+export async function authRest<T = unknown>(path: string, init: { method: string; token: string; body?: unknown }): Promise<T> {
+  const res = await fetch(`${env.supabase.url}/auth/v1${path}`, {
+    method: init.method,
+    headers: {
+      apikey: env.supabase.publishableKey,
+      Authorization: `Bearer ${init.token}`,
+      ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  });
+  const text = await res.text();
+  const json = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  if (!res.ok) throw Object.assign(new Error(String(json.msg ?? json.message ?? json.error_description ?? json.error ?? 'Auth request failed.')), { status: res.status });
+  return json as T;
+}
+
 /** As the server itself, past row-level security. Only for settling payments. */
 export function asServer(): SupabaseClient | null {
   if (!env.supabase.url || !env.supabase.secretKey) return null;

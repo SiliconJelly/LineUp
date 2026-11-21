@@ -9,6 +9,7 @@ import helmet from 'helmet';
 import pinoHttp from 'pino-http';
 import { env } from './config/env';
 import { errorHandler, notFound } from './middleware/error';
+import { authRoutes } from './modules/auth/auth.routes';
 import { healthRoutes } from './modules/health/health.routes';
 import { iotRoutes } from './modules/iot/iot.routes';
 import { paymentsRoutes } from './modules/payments/payments.routes';
@@ -33,6 +34,7 @@ export function createApp(): Express {
 
   // Modules. Each owns its slice; add the next one with one more line.
   app.use('/health', healthRoutes);
+  app.use('/api/auth', authRoutes);
   app.use('/api/payments', paymentsRoutes);
   app.use('/api/iot', iotRoutes);
 

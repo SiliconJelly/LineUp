@@ -13,9 +13,9 @@ A **module** is a vertical slice:
 
 ### `auth`
 Sign-in (phone/email/Google/Apple), sessions, identity linking, onboarding → role. Full design: [docs/AUTH.md](../docs/AUTH.md).
-- DB: auth triggers, `profiles` insert/role, consent.
-- SDK: `auth.ts` — `signInWithPhone`, `verifyOtp`, `signInWithEmail`, `signUpWithEmail`, `signInWithProvider`, `linkIdentity`, `completeOnboarding`, `signOut`, `onAuthChange`.
-- Types: `auth.ts`.
+- DB: auth triggers, `profiles` insert/role, consent, `sync_my_identity()` (migration 008).
+- Server: `backend/src/modules/auth` at `/api/auth` — `otp`, `otp/verify`, `email/signup`, `email/signin`, `idtoken` (Google/Apple), `refresh`, `signout`, `me`, `onboarding`, `identity/sync`, `email/link`. Endpoint table: [docs/AUTH.md](../docs/AUTH.md#client-specifics).
+- App: `apps/mobile/src/backend/sync.ts` (`sendCode`, `verifyCode`, sign-out) via `src/backend/api.ts`.
 
 ### `identity`
 Profiles, roles, availability/kit, KYC, player cards & card photos.

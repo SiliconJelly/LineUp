@@ -58,9 +58,9 @@ The backend is an **Express 5 API server** in `backend/src` (modular `modules/<n
 - `backend/src/lib/supabase.ts`: `clientForToken(token)` (the caller's token, so RLS applies) vs. `asServer()` (secret key, bypasses RLS, used only to settle confirmed payments).
 - `backend/src/lib/eps.ts`: the EPS payment gateway. First migrated module: `backend/src/modules/payments`.
 
-Modules so far: `payments` (EPS) and `iot` (drinks machines: poll, vend, command, relay, order status/cancel, dev-settle). The app has no API routes of its own any more; it reaches these at `EXPO_PUBLIC_API_BASE` (in development, the dev server's host on port 8080).
+Modules so far: `auth` (Supabase Auth sign-in for phone/email/Google/Apple, refresh, sign-out, me, onboarding, identity linking; see `docs/AUTH.md`), `payments` (EPS) and `iot` (drinks machines: poll, vend, command, relay, order status/cancel, dev-settle). The app has no API routes of its own any more; it reaches these at `EXPO_PUBLIC_API_BASE` (in development, the dev server's host on port 8080).
 
-**Migration in progress:** the rest of the mobile app's live mode (`sync.ts`, `load.ts`, auth, realtime) still talks to Supabase directly until those modules move to `backend/src`. Server env vars must never have the `EXPO_PUBLIC_` prefix.
+**Migration in progress:** phone sign-in/sign-out go through `/api/auth` (the session is then kept by supabase-js via `setSession`), but the rest of the mobile app's live mode (`sync.ts`, `load.ts`, onboarding, token refresh, realtime) still talks to Supabase directly until those modules move to `backend/src`. Server env vars must never have the `EXPO_PUBLIC_` prefix.
 
 ## Database
 
