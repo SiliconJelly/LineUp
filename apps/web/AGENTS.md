@@ -1,15 +1,15 @@
 # apps/web — agent guide
 
-The Next.js (App Router) web surface: marketing, owner console, turf registration. **Built last** — this week it's a scaffold only (one authed page proving `@lineup/sdk` + `@lineup/theme` reuse). Project-wide rules: root [AGENTS.md](../../AGENTS.md), [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md), [docs/CONVENTIONS.md](../../docs/CONVENTIONS.md).
+The Next.js (App Router) web surface: marketing, owner console, turf registration. **Built last** — this week it's a scaffold only (one placeholder page). Project-wide rules: root [AGENTS.md](../../AGENTS.md), [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md), [docs/CONVENTIONS.md](../../docs/CONVENTIONS.md).
 
 > This package is scaffolded on Day 1 and left feature-less until after the 7-day mobile sprint ([docs/ROADMAP.md](../../docs/ROADMAP.md)).
 
 ## When it's built
 
-- **Same backend, same SDK.** Web talks to the identical Supabase project through `@lineup/sdk` — no web-only data layer, no second set of types. If web needs a query the SDK lacks, add it to the SDK (both clients benefit), don't inline supabase-js here.
-- **Auth:** `@supabase/ssr` with httpOnly cookies and PKCE; an `/auth/callback` route; middleware that refreshes the session and enforces role on protected routes. Methods mirror the app (phone, email, Google, Apple). Design: [docs/AUTH.md](../../docs/AUTH.md).
-- **Design:** import tokens from `@lineup/theme` so web and app share the Floodlit palette and type scale. Follow the copy rules (turf-not-pitch, one primary action, status-as-words).
-- **Server components by default**; client components only where interaction needs them. Never expose the service key to the browser — server-only code (route handlers / server actions) for anything privileged, same trust model as the app.
+- **Talks to the backend API, not the database.** Web is a pure frontend (frontend → backend API → database): it calls the backend's HTTP endpoints and never imports `@supabase/supabase-js` for app data. It's self-contained — its own types and styling, no shared `packages/`.
+- **Auth** goes through the backend's auth endpoints (session in httpOnly cookies). Methods mirror the app (phone, email, Google, Apple). Design: [docs/AUTH.md](../../docs/AUTH.md).
+- **Design:** the web app owns its own tokens/styling (the Floodlit palette), kept visually consistent with the mobile app. Follow the copy rules (turf-not-pitch, one primary action, status-as-words).
+- **Server components by default**; client components only where interaction needs them. Never expose secrets to the browser.
 
 ## Commands (once scaffolded)
 

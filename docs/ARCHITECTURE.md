@@ -114,15 +114,13 @@ lineup/
 │   ├── supabase/      # migrations, functions (edge), seed.sql, config.toml
 │   ├── tests/         # PGlite RLS/money tests (npm run test:db)
 │   └── MODULES.md     # the module registry above, kept current
-├── packages/
-│   ├── shared/        # domain types + zod schemas — the one source of truth
-│   ├── sdk/           # typed data-access over supabase-js; the only client data path
-│   ├── theme/         # Floodlit design tokens (from src/theme/tokens.ts)
-│   └── config/        # shared eslint / tsconfig
+├── firmware/          # ESP32-S3 drinks machine (its own PlatformIO build + CI job)
 ├── docs/              # this folder
 ├── scripts/           # install-all.mjs (per-project installs)
 └── package.json       # root scripts only — no deps, no workspaces; each project installs its own node_modules
 ```
+
+No shared `packages/` folder: each project is self-contained (frontend → backend API → database). The apps own their types and design tokens; the backend owns data access.
 
 Getting from today's single-app repo to this is [MONOREPO.md](MONOREPO.md) (Day 1 of the [roadmap](ROADMAP.md)).
 
@@ -136,5 +134,6 @@ Getting from today's single-app repo to this is [MONOREPO.md](MONOREPO.md) (Day 
 | 4 | All client data access through `packages/sdk` | 2026-11-21 | Keeps demo/live modes in sync; keeps module boundaries; enables web reuse |
 | 5 | Isolated per-project installs; **supersedes #2** (drop Turborepo + npm workspaces) | 2026-11-21 | Each project owns its `node_modules`/lockfile, no root hoisting; local packages linked with `file:` deps. Root scripts orchestrate with `npm run … --prefix`; install with `npm run install:all`. See [MONOREPO.md](MONOREPO.md). |
 | 6 | Add an Express API tier **inside `backend/`** (`backend/src`); **revises #1** (no longer "no Node API tier") | 2026-11-21 | A unified, deployable (Vercel) HTTP backend apps + web call, business logic in modular services. It lives in `backend/` alongside the Supabase data layer it fronts (`backend/supabase`): verifies the Supabase JWT, keeps authz/money in the tested SQL functions (RLS retained, `test:db` still the source of truth) rather than re-deriving them in JS. First slice: the EPS payments routes moved off Expo Router into `backend/src/modules/payments`. |
+| 7 | **Frontend → backend API → database**; dissolve the shared `packages/` folder; **revises #4** (retire `packages/sdk`) | 2026-11-21 | The apps reach data only through the backend's HTTP APIs; only the backend touches Supabase. No shared client SDK — the direct-to-Supabase `packages/sdk` is retired. `theme` + `shared` types moved into `apps/mobile` (it owns them); `config` inlined. Each project is self-contained, no root `packages/`. **In progress:** the mobile app's live mode still calls Supabase directly until its paths move behind the backend API. |
 
 Supersede a row with a new dated row; don't edit history.

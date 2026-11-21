@@ -9,11 +9,11 @@ This is the umbrella guide for everyone and every agent working in the repo. Rea
 - **`apps/mobile`** — Expo SDK 58 app (iOS + Android + web-preview). The flagship. → [apps/mobile/AGENTS.md](apps/mobile/AGENTS.md)
 - **`apps/web`** — Next.js, built last; scaffold only this week. → [apps/web/AGENTS.md](apps/web/AGENTS.md)
 - **`backend`** — the backend, two layers in one folder: an **Express 5 API server** (`backend/src`, modular services) that apps + web call, in front of the **Supabase data layer** (`backend/supabase`: Postgres + RLS + Auth + Storage + Realtime). The server verifies the Supabase JWT and keeps authz/money in the tested SQL functions (`test:db`). Deployable anywhere (Vercel). → [backend/AGENTS.md](backend/AGENTS.md)
-- **`packages`** — `shared` (types+zod), `sdk` (the only client data path), `theme` (Floodlit tokens), `config`.
+There is **no shared `packages/` folder** — each project is self-contained (frontend → backend API → database). The apps own their own types and design tokens; the backend owns data access.
 
 Full system design, module map and scaling: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
-> **Monorepo layout.** The Day-1 move landed: the app lives at `apps/mobile`, and the repo is the multi-package layout above. Dependencies are **isolated per project** (no npm workspaces, no Turborepo, no root `node_modules`) — see [docs/MONOREPO.md](docs/MONOREPO.md).
+> **Monorepo layout.** The app lives at `apps/mobile`, the web scaffold at `apps/web`, the backend (Express + Supabase) at `backend/`, firmware at `firmware/`. Dependencies are **isolated per project** (no npm workspaces, no Turborepo, no root `node_modules`, no shared packages) — see [docs/MONOREPO.md](docs/MONOREPO.md).
 
 ## Start here
 
@@ -29,10 +29,10 @@ Full system design, module map and scaling: **[docs/ARCHITECTURE.md](docs/ARCHIT
 
 ## Non-negotiables (project-wide)
 
-1. **Clients never touch supabase-js directly** — all data access through `packages/sdk`. Types from `packages/shared`, tokens from `packages/theme`.
+1. **Frontend → backend API → database.** The apps reach data only through the backend's HTTP APIs; only the backend (`backend/src`) touches Supabase/the database. A frontend importing `@supabase/supabase-js` to read app data is a bug. *(Migration in progress: the mobile app still talks to Supabase directly in its live mode until its modules move behind the backend API.)*
 2. **Every data action works in both demo and live modes** (the two-mode contract — [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
-3. **Authorization & money rules live in SQL** (RLS + `security definer` functions), covered by `npm run test:db`. Never gate them only in a client.
-4. **Respect module boundaries** — cross-module access via the owning module's SDK slice.
+3. **Authorization & money rules live in SQL** (RLS + `security definer` functions), covered by `npm run test:db`. The backend delegates to them; never re-derive them in JS or gate them only in a client.
+4. **Respect module boundaries** — the backend's business logic lives in `backend/src/modules/<name>/*.service.ts`.
 5. **Keep `npm run check` green** — typecheck, lint, test:db, test:iot, test:firmware. Don't merge red.
 6. **Follow the Floodlit design & copy rules** — one volt action per screen, "turf" not "pitch", status-as-words, points labelled, reduced-motion honoured ([docs/DESIGN.md](docs/DESIGN.md), [docs/CONVENTIONS.md](docs/CONVENTIONS.md)).
 

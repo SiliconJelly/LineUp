@@ -35,7 +35,7 @@ A task is done only when **all** hold:
 - [ ] Works in **both** demo and live modes (two-mode contract).
 - [ ] Permission/money rules are in SQL and covered by `npm run test:db`.
 - [ ] `npm run check` green (typecheck, lint, test:db, test:iot, test:firmware).
-- [ ] Data access goes through `packages/sdk`; types from `packages/shared`; no stray supabase-js in a client.
+- [ ] Frontend data access goes through the backend API; no stray supabase-js in a frontend. Each project owns its own types.
 - [ ] Copy/design follow [CONVENTIONS.md](CONVENTIONS.md) (turf-not-pitch, one volt action, status-as-words…).
 - [ ] Docs updated if a rule/decision/module-map changed.
 - [ ] For auth/core/money: verified **on the hosted Supabase project**, not only demo.

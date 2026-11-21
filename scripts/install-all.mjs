@@ -16,16 +16,9 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cmd = process.argv[2] === 'ci' || process.env.CI === '1' || process.env.CI === 'true' ? 'npm ci' : 'npm install';
 
-// Leaves (no local deps) first, then consumers, then the apps and backend.
-const projects = [
-  'packages/config',
-  'packages/shared',
-  'packages/theme',
-  'packages/sdk',
-  'apps/mobile',
-  'apps/web',
-  'backend',
-];
+// Each project is self-contained (frontend → backend API → database); there are
+// no shared packages to install first.
+const projects = ['apps/mobile', 'apps/web', 'backend'];
 
 for (const p of projects) {
   const cwd = resolve(root, p);

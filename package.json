@@ -5,7 +5,7 @@
   "packageManager": "npm@10.9.7",
   "scripts": {
     "install:all": "node scripts/install-all.mjs",
-    "typecheck": "npm run typecheck --prefix packages/sdk && npm run typecheck --prefix backend && npm run typecheck --prefix apps/mobile",
+    "typecheck": "npm run typecheck --prefix backend && npm run typecheck --prefix apps/mobile",
     "lint": "npm run lint --prefix apps/mobile",
     "test:db": "npm run test:db --prefix backend",
     "test:iot": "npm run test:iot --prefix apps/mobile",

@@ -43,7 +43,6 @@ Typecheck, lint, database rules, API server, vend protocol and firmware protocol
 apps/mobile/   the Expo app (screens, store, realtime, vend flow)
 apps/web/      Next.js (scaffold only this week)
 backend/       Express API server (backend/src) + Supabase (backend/supabase) + db tests
-packages/      shared libs: shared, sdk, theme, config
 firmware/      ESP32-S3 drinks machine
 docs/          architecture, roadmap, auth, conventions, handoff, launch, design, demo
 ```

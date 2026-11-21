@@ -1,6 +1,8 @@
 # Auth design
 
-Auth is the first thing built for app and backend (see [roadmap](ROADMAP.md), Days 2–3). It is the foundation every other module sits on, so it gets its own doc. Build it through `packages/sdk/src/auth.ts` so the mobile app, the web app and the live-mode store all behave identically.
+Auth is the first thing built for app and backend (see [roadmap](ROADMAP.md), Days 2–3). It is the foundation every other module sits on, so it gets its own doc.
+
+> **Architecture note.** This doc was written for the original "clients call Supabase Auth through a shared SDK" model. The project has since moved to **frontend → backend API → database** (ADR #6/#7): auth will run through the backend's auth endpoints (an Express auth module using Supabase Auth), and the frontends call those. The DB-level rules below (profiles/role/KYC, RLS, `sync_my_identity`) are unchanged and already shipped in `backend/supabase`; the client/SDK specifics below are superseded by that backend auth module. The retired `packages/sdk/src/auth.ts` is gone.
 
 ## Principles
 

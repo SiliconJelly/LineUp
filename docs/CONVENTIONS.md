@@ -4,19 +4,19 @@ How we write code so the whole project reads as one hand — across a team and a
 
 ## The rules that matter most here
 
-1. **Clients never touch supabase-js directly.** All reads/writes go through `packages/sdk`. A screen importing `@supabase/supabase-js` is a bug. This keeps demo/live modes in sync, keeps module boundaries, and lets the web app reuse everything.
+1. **Frontend → backend API → database.** The apps reach data only through the backend's HTTP APIs; only the backend (`backend/src`) touches Supabase. A frontend importing `@supabase/supabase-js` for app data is a bug. *(In progress: the mobile app's live mode still calls Supabase directly until its paths move behind the backend API.)*
 2. **Every user-facing data action works in both demo and live modes.** But *how* live is wired depends on the feature — it may be a `sync.ts` override, a `realtime.publish()` event, or a payment/IoT API route that settles and refreshes. Don't assume every action needs a `sync.ts` entry (chat, check-in and the referee game flow don't). See the three live paths in [ARCHITECTURE.md](ARCHITECTURE.md#demo-mode-and-live-mode-the-two-mode-contract).
 3. **Authorization and money live in SQL, not clients.** Never gate a money/permission rule only in the app — it must be an RLS policy or a `security definer` function, and covered by `npm run test:db`. The client shows the error the function raises.
 4. **Respect module boundaries.** Cross-module data goes through the owning module's SDK slice, never a direct table read. Modules: [ARCHITECTURE.md](ARCHITECTURE.md#modules).
-5. **Types are shared, once.** Domain types + zod schemas live in `packages/shared`. Don't redeclare a `Turf` in the app and again in the backend mapping — import it.
+5. **Each project owns its types.** The mobile app's domain types live in `apps/mobile/src/data/`; the backend's request/response types + zod schemas live in its modules (`backend/src/modules/<name>/*.schema.ts`). There is no shared `packages/` folder.
 6. **Keep `npm run check` green.** Typecheck, lint, `test:db`, `test:iot`, `test:firmware`. Add tests with rules; don't merge red.
 
 ## TypeScript
 
 - `strict` on. No `any` in shipped code; use `unknown` + narrowing. No non-null `!` on values that can really be null.
 - Model illegal states out of existence where cheap (discriminated unions like `RealtimeEvent`).
-- Path aliases: `@/*` inside a package. Cross-package: import from the package name (`@lineup/sdk`, `@lineup/shared`, `@lineup/theme`).
-- Validate data crossing a trust boundary (edge function input, payment webhook, QR payload) with a zod schema from `packages/shared`.
+- Path aliases: `@/*` inside each project. No cross-project imports — projects are self-contained and talk over the backend's HTTP API.
+- Validate data crossing a trust boundary (API request body, payment webhook, QR payload) with a zod schema in the backend module (`backend/src/modules/<name>/*.schema.ts`).
 
 ## Backend (SQL + edge)
 
@@ -34,7 +34,7 @@ How we write code so the whole project reads as one hand — across a team and a
 
 ## Design & copy (from DESIGN.md — "Floodlit")
 
-Design tokens come from `packages/theme` (the single source; web imports the same). Rules that show up in review:
+Design tokens live in each frontend (the mobile app's `src/theme/`, `floodlit.ts`). Keep the web app visually consistent. Rules that show up in review:
 
 - **One volt primary action per screen** (`grad.action`, black text). Everything else steps back.
 - **Say "turf", never "pitch"** in UI copy. One word for the place, everywhere.

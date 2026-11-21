@@ -12,7 +12,6 @@ LineUp is an Expo SDK 58 app (iOS, Android, web) for football at Dhaka turfs. It
 apps/mobile/   the Expo app — everything the doc below calls `src/…` lives here
 apps/web/      Next.js (scaffold only this week)
 backend/       the backend: Express API server (backend/src) + Supabase (backend/supabase)
-packages/      shared libs: shared (types), sdk (data access), theme (tokens), config
 firmware/      ESP32-S3 drinks machine
 docs/          architecture, roadmap, auth, conventions, handoff, launch, design
 scripts/       install-all.mjs
@@ -24,7 +23,7 @@ Install: **`npm run install:all`** (installs every project, leaves first). One p
 
 ```bash
 npm run check          # everything CI runs: typecheck, lint, test:db, test:iot, test:api, test:firmware
-npm run typecheck      # tsc --noEmit in packages/sdk, backend, apps/mobile
+npm run typecheck      # tsc --noEmit in backend and apps/mobile
 npm run lint           # expo lint (apps/mobile)
 npm run test:db        # applies backend/supabase/migrations + seed.sql in PGlite, checks RLS/money rules per role
 npm run test:iot       # vend protocol end to end: apps/mobile/src/server/iot.ts signing vs. a firmware-rule machine
@@ -75,7 +74,7 @@ Files named `*.native.ts(x)` are used on iOS/Android, and the plain `*.ts(x)` si
 
 ## Design and copy
 
-Follow [docs/DESIGN.md](docs/DESIGN.md) ("Floodlit"). Colors, gradients and type come from `packages/theme` (`src/theme/` in the app holds only RN helpers like `tiltFeed`). Key rules that show up in code review:
+Follow [docs/DESIGN.md](docs/DESIGN.md) ("Floodlit"). Colors, gradients and type come from the app's own `src/theme/` (`floodlit.ts` holds the platform-neutral tokens; `tokens.ts` adds scheme-aware accessors and RN helpers). Key rules that show up in code review:
 - one volt primary action per screen;
 - say "turf", never "pitch", in UI copy;
 - status is always words, with color backing it up;

@@ -33,8 +33,8 @@ Run lint and typecheck before declaring a task done.
 
 ## This app's rules
 
-- **Data access only through `@lineup/sdk`.** No `@supabase/supabase-js` import in a screen or component. The demo-mode store is local; the live-mode overrides call the SDK. Implement every action in **both** modes.
-- **Design tokens from `@lineup/theme`; domain types from `@lineup/shared`.** Don't redeclare them here.
+- **Data access goes through the backend API** (frontend → backend API → database). Screens call store actions; the live-mode overrides reach the backend. *(Migration in progress: live mode still talks to Supabase directly via `src/backend/*` until those paths move behind the backend's HTTP API.)* Implement every action in **both** demo and live modes.
+- **This app owns its types and tokens.** Domain types live in `src/data/` (`types.ts` → `domain.ts`); Floodlit tokens in `src/theme/` (`floodlit.ts` + `tokens.ts`). No shared `packages/` folder anymore.
 - **Platform splits** via `*.native.ts` / `*.ts` / `*.web.ts` siblings behind a shared interface (see `src/iot/ble`, `src/iot/notify`). Don't branch on `Platform.OS` inside logic.
 - **Design & copy:** Floodlit rules in [docs/CONVENTIONS.md](../../docs/CONVENTIONS.md) — one volt action, "turf" not "pitch", status-as-words, points labelled, reduced-motion honoured.
 - **Social auth + BLE need a development build**, not Expo Go (native modules): `eas build --profile development`.
