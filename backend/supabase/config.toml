@@ -61,8 +61,27 @@ account_sid = "local"
 message_service_sid = "local"
 auth_token = "env(SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN)"
 
+# Email + password, the easiest method for testing and the web console. Local
+# has no SMTP, so confirmations are off and sign-up works instantly; the hosted
+# project turns confirmations on and wires an email sender (dashboard).
 [auth.email]
-enable_signup = false
+enable_signup = true
+enable_confirmations = false
+
+# Social sign-in: Google, and Apple (required by App Store review because we
+# offer Google — see docs/AUTH.md). Real client ids and secrets live only on the
+# hosted project (dashboard → Authentication → Providers); local stays off so
+# `supabase start` never needs them. On device the app gets a native ID token and
+# exchanges it with signInWithIdToken; on web it redirects with signInWithOAuth.
+[auth.external.google]
+enabled = false
+client_id = "env(SUPABASE_AUTH_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_GOOGLE_SECRET)"
+
+[auth.external.apple]
+enabled = false
+client_id = "env(SUPABASE_AUTH_APPLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_APPLE_SECRET)"
 
 # Card photos (public "avatars") and owner ID photos (private "kyc").
 [storage]

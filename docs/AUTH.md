@@ -51,8 +51,10 @@ Magic-link is not in v1 (deferred). If a method is added later, add a row here a
 
 ## Database
 
-- `profiles` row keyed by `id = auth.uid()`, inserted at onboarding, RLS: a user reads/writes only their own; others read the public subset needed for cards/lobbies.
-- A `handle_new_user` trigger may seed a minimal profile shell on sign-up; onboarding fills it. Keep inserts idempotent (`on conflict (id)`), as the current code already does for the `23505` case.
+- `profiles` row keyed by `id = auth.uid()`, inserted at onboarding, RLS: a user reads/writes only their own; others read the public subset needed for cards/lobbies. Phone is never in that public subset — no client, signed in or not, can `select` another person's number (it's set from the verified sign-in and only matched server-side).
+- **Role is set once, at onboarding.** The insert grant carries `role`, but `update (role)` is **revoked** from `authenticated` (migration `20261121000008_auth_identity.sql`), so a player can't promote themselves to owner or referee with a direct write. Role only ever moves up through a server function that checked you earned it: `register_turf` / `claim_turf` / `review_kyc` for owners, the referee-by-number link for referees.
+- A `handle_new_user` trigger may seed a minimal profile shell on sign-up; onboarding fills it. Keep inserts idempotent (`on conflict (id)`), as `sdk.completeOnboarding` does with `upsert({ ignoreDuplicates: true })` and the mobile store does for the `23505` case — and a re-run never rewrites `role`.
+- **Linking keeps one profile.** A linked Google/Apple/email identity is the same `auth.uid()`, so the row never forks. If the phone arrives after sign-up (email-first, then link phone), `sync_my_identity()` backfills the verified number and links a referee a turf added under it; `sdk.syncIdentity` calls it.
 - Consent: store `terms_accepted_at` on the profile at onboarding (already done).
 - All of this must keep `npm run test:db` green — add auth/identity cases there for: a user can't read another's private fields, can't set their own role to something they didn't onboard as, can't write another's KYC.
 

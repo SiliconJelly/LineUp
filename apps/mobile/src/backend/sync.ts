@@ -357,8 +357,12 @@ export function installBackend() {
       void (async () => {
         try {
           const { error } = await db().from('profiles').insert({ id: uid, ...profile, ...consent });
-          if (error?.code === '23505') await update('profiles', profile, { id: uid });
-          else if (error) throw new Error(error.message);
+          if (error?.code === '23505') {
+            // Already onboarded: update the editable card, never the role — role is
+            // set once at onboarding and can't be self-raised (auth migration 008).
+            const editable = Object.fromEntries(Object.entries(profile).filter(([k]) => k !== 'role'));
+            await update('profiles', editable, { id: uid });
+          } else if (error) throw new Error(error.message);
           let next: Session;
           if (choice.role === 'owner') {
             // A new listing is yours straight away and goes live once verified; a listed turf is yours

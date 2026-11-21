@@ -379,6 +379,28 @@ ok('deleting removes the account', (await as('server', `select id from public.pr
 const after = await one('anon', `select side_b, score_b from public.games where id = 'g1'`);
 ok('games keep their score without the player', !after.side_b.includes(p4) && after.score_b === 1, JSON.stringify(after));
 
+/* Auth: role is set once, private fields and KYC stay private, linking stays one profile */
+await fails('a player can’t promote themselves to owner', p1, `update public.profiles set role = 'owner' where id = '${p1}' returning id`, /permission denied/);
+await fails('a player can’t make themselves a referee', p1, `update public.profiles set role = 'referee' where id = '${p1}'`, /permission denied/);
+ok('you still edit your own card', (await as(p1, `update public.profiles set area = 'Dhanmondi' where id = $1 returning area`, [p1]))[0]?.area === 'Dhanmondi');
+// Role still moves to owner through the functions that earned it (register_turf did this for p5 above).
+ok('the server-checked path still makes owners', (await one('server', `select role from public.profiles where id = $1`, [p5])).role === 'owner');
+await fails('nobody reads another’s phone', p2, `select phone from public.profiles where id = '${p1}'`, /permission denied/);
+await fails('nobody writes another’s KYC', p2, `update public.owner_kyc set status = 'verified'`, /permission denied/);
+await fails('nobody inserts a KYC row directly', p2, `insert into public.owner_kyc (turf_id, profile_id, legal_name, nid_number, docs, payout_method, payout_account, payout_name) values ('f-kala', '${p2}', 'Nabil', '1234567890', '{}', 'bKash', '01800000002', 'Nabil')`, /permission denied/);
+
+// Identity linking: sign up one way, add your phone later, stay one profile and pick up a referee invite.
+const late = '00000000-0000-0000-0000-000000000009';
+await db.exec(`insert into auth.users (id, phone) values ('${late}', null)`);
+await as(late, `insert into public.profiles (id, name) values ($1, 'Late Linker')`, [late]);
+ok('an email-first account starts with no phone', (await one('server', `select phone from public.profiles where id = '${late}'`)).phone === null);
+ok('Biplob isn’t linked to anyone yet', (await one('server', `select profile_id from public.referees where id = 'ref-biplob'`)).profile_id === null);
+await db.exec(`update auth.users set phone = '8801552908812' where id = '${late}'`); // links a phone identity later
+await as(late, `select public.sync_my_identity()`);
+ok('linking the phone backfills the profile number', (await one('server', `select phone from public.profiles where id = '${late}'`)).phone === '+8801552908812');
+ok('and links the referee the turf added by that number', (await one('server', `select profile_id from public.referees where id = 'ref-biplob'`)).profile_id === late);
+ok('still one profile for the person', (await as('server', `select id from public.profiles where id = '${late}'`)).length === 1);
+
 /* Overdue sign-off */
 await as(rumi, `insert into public.games (id, booking_id, run_by, format, mode, side_a, side_b) values ('g3', $1, $2, '5-a-side', '{}', $3, '{}')`, [b1, rumi, `{${p1}}`]);
 await as(rumi, `select public.submit_result('g3')`);
