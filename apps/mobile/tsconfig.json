@@ -8,6 +8,12 @@
       ],
       "@/assets/*": [
         "./assets/*"
+      ],
+      "@lineup/shared": [
+        "../../packages/shared/src/index.ts"
+      ],
+      "@lineup/theme": [
+        "../../packages/theme/src/index.ts"
       ]
     }
   },

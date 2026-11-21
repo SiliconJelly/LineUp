@@ -12,9 +12,10 @@ Expo ships breaking changes every SDK release. Before writing any code that touc
 2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v58.0.0/`.
 3. For anything else, fetch https://docs.expo.dev/llms.txt and follow its links to the specific page. Never answer from memory.
 
-## Commands (from this package, or `turbo … --filter=@lineup/mobile`)
+## Commands (run from this package — `cd apps/mobile`; it has its own `node_modules`)
 
 ```bash
+npm install                 # this app's deps only (isolated; no root node_modules)
 npx expo install <package>  # ALWAYS use to add deps — resolves SDK-compatible versions
 npx expo start              # dev server (also serves the api/ routes)
 npx expo lint               # lint

@@ -12,10 +12,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-      # One install at the workspace root; turbo fans the tasks out to the packages.
-      - run: npm ci
-      # typecheck + lint + test:db (154 rules) + test:iot + test:firmware
+      # No root node_modules: each project installs into its own (isolated,
+      # file:-linked — see docs/MONOREPO.md). `ci` uses each project's lockfile.
+      - run: npm run install:all -- ci
+      # typecheck + lint + test:db (166 rules) + test:iot + test:firmware
       - run: npm run check
       # apps/web must keep building (next build runs its own typecheck)
       - run: npm run build

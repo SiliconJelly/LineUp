@@ -8,8 +8,8 @@
     "start": "next start"
   },
   "dependencies": {
-    "@lineup/sdk": "*",
-    "@lineup/theme": "*",
+    "@lineup/sdk": "file:../../packages/sdk",
+    "@lineup/theme": "file:../../packages/theme",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0"

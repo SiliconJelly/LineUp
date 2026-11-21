@@ -14,8 +14,8 @@
     "machine:sim": "node --no-warnings --import ./scripts/ts-hooks.mjs scripts/vm-sim.mjs"
   },
   "dependencies": {
-    "@lineup/shared": "*",
-    "@lineup/theme": "*",
+    "@lineup/shared": "file:../../packages/shared",
+    "@lineup/theme": "file:../../packages/theme",
     "@expo-google-fonts/anek-bangla": "^0.4.1",
     "@expo-google-fonts/big-shoulders-display": "^0.2.3",
     "@expo/vector-icons": "^15.0.2",

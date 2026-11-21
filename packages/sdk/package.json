@@ -8,11 +8,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@lineup/shared": "*",
+    "@lineup/shared": "file:../shared",
     "@supabase/supabase-js": "^2.119.0"
   },
   "devDependencies": {
-    "@lineup/config": "*",
+    "@lineup/config": "file:../config",
     "typescript": "~6.0.3"
   }
 }

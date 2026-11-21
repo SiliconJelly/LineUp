@@ -13,7 +13,7 @@ This is the umbrella guide for everyone and every agent working in the repo. Rea
 
 Full system design, module map and scaling: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
-> **Monorepo in progress.** The repo is being restructured from a single app into the Turborepo layout above. Until the Day-1 move lands ([docs/MONOREPO.md](docs/MONOREPO.md)), the mobile app still lives at the repo root — the mobile rules below and in `apps/mobile/AGENTS.md` apply to it there.
+> **Monorepo layout.** The Day-1 move landed: the app lives at `apps/mobile`, and the repo is the multi-package layout above. Dependencies are **isolated per project** (no npm workspaces, no Turborepo, no root `node_modules`) — see [docs/MONOREPO.md](docs/MONOREPO.md).
 
 ## Start here
 
@@ -44,7 +44,7 @@ Expo ships breaking changes every SDK release — **do not trust training data.*
 2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v58.0.0/`.
 3. For anything else, fetch https://docs.expo.dev/llms.txt and follow its links. Never answer from memory.
 
-- **`npx expo install <package>`** to add deps (resolves SDK-compatible versions) — never `npm/yarn/pnpm add`. This repo uses **npm** (`package-lock.json`).
+- **`npx expo install <package>`** to add deps (resolves SDK-compatible versions) — never `npm/yarn/pnpm add`. This repo uses **npm**, with **isolated installs**: each project has its own `node_modules`/`package-lock.json`, there is no root `node_modules`, and local packages are linked with `file:` deps (`npm run install:all` to install everything; `cd <project> && npm install` for one — never `--prefix` from root). See [docs/MONOREPO.md](docs/MONOREPO.md).
 - **Expo Router** for navigation; routes live in `src/app/`, `api/**/+api.ts` are server routes; the app is role-gated in `_layout.tsx`.
 - **Never create or edit `ios/`/`android/`** — generated (CNG). Configure native behaviour in `app.json` and config plugins.
 - Native-code libraries (BLE, social sign-in) need a **development build**, not Expo Go.

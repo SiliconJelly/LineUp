@@ -3,23 +3,16 @@
   "version": "1.0.0",
   "private": true,
   "packageManager": "npm@10.9.7",
-  "workspaces": [
-    "apps/*",
-    "backend",
-    "packages/*"
-  ],
   "scripts": {
-    "typecheck": "turbo run typecheck",
-    "lint": "turbo run lint",
-    "test:iot": "turbo run test:iot",
-    "test:db": "turbo run test:db",
-    "seed:sql": "npm run seed:sql -w @lineup/backend",
+    "install:all": "node scripts/install-all.mjs",
+    "typecheck": "npm run typecheck --prefix packages/sdk && npm run typecheck --prefix apps/mobile",
+    "lint": "npm run lint --prefix apps/mobile",
+    "test:db": "npm run test:db --prefix backend",
+    "test:iot": "npm run test:iot --prefix apps/mobile",
     "test:firmware": "sh firmware/lineup-vend/test/native/run.sh",
-    "machine:sim": "npm run machine:sim -w @lineup/mobile --",
-    "build": "turbo run build",
+    "seed:sql": "npm run seed:sql --prefix backend",
+    "machine:sim": "npm run machine:sim --prefix apps/mobile --",
+    "build": "npm run build --prefix apps/web",
     "check": "npm run typecheck && npm run lint && npm run test:db && npm run test:iot && npm run test:firmware"
-  },
-  "devDependencies": {
-    "turbo": "^2.11.13"
   }
 }

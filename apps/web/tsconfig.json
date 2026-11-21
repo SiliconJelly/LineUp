@@ -17,6 +17,14 @@
     "isolatedModules": true,
     "jsx": "react-jsx",
     "incremental": true,
+    "paths": {
+      "@lineup/sdk": [
+        "../../packages/sdk/src/index.ts"
+      ],
+      "@lineup/theme": [
+        "../../packages/theme/src/index.ts"
+      ]
+    },
     "plugins": [
       {
         "name": "next"

@@ -1,6 +1,12 @@
 # Monorepo migration (Day 1)
 
-How today's single-app repo becomes the Turborepo layout in [ARCHITECTURE.md](ARCHITECTURE.md#repository-shape-target) without breaking the demo or the test suites. Do this as **one PR**, land it green, then everyone branches off it. Nobody should start module work until this is merged — it moves every path.
+How today's single-app repo becomes the multi-package layout in [ARCHITECTURE.md](ARCHITECTURE.md#repository-shape-target) without breaking the demo or the test suites. Do this as **one PR**, land it green, then everyone branches off it. Nobody should start module work until this is merged — it moves every path.
+
+> **Dependencies: isolated installs, no workspaces (updated Day 2).** The repo does **not** use npm workspaces or Turborepo. Each project (`packages/*`, `apps/mobile`, `apps/web`, `backend`) is a **standalone npm package with its own `node_modules` and `package-lock.json`** — there is no root `node_modules`. Local packages are linked with `file:` deps (e.g. `apps/web` depends on `"@lineup/sdk": "file:../../packages/sdk"`); TypeScript resolves them via `paths` to the package `src`, Metro via `extraNodeModules`, Next via `transpilePackages`.
+>
+> - **Install everything:** `npm run install:all` (runs `npm install` in each project, leaves first). CI uses `npm run install:all -- ci`.
+> - **Install one project:** `cd <project> && npm install` — **never** `npm install --prefix <project>` from the root (npm then adds the root as a spurious `file:..` dep).
+> - **Root scripts don't fan out through turbo** — they delegate with `npm run <script> --prefix <project>` (see root `package.json`). `npm run check` still runs typecheck + lint + `test:db` + `test:iot` + `test:firmware`.
 
 ## Target
 
@@ -17,8 +23,8 @@ lineup/
 │   ├── theme/       ← design tokens (from src/theme/tokens.ts)
 │   └── config/      ← shared eslint + tsconfig base
 ├── docs/            ← already here
-├── turbo.json
-└── package.json     ← workspaces: ["apps/*","backend","packages/*"]
+├── scripts/         ← install-all.mjs (per-project installs, no root node_modules)
+└── package.json     ← root scripts only; no deps, no workspaces (see note above)
 ```
 
 ## Order of operations

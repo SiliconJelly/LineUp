@@ -118,8 +118,8 @@ lineup/
 │   ├── theme/         # Floodlit design tokens (from src/theme/tokens.ts)
 │   └── config/        # shared eslint / tsconfig
 ├── docs/              # this folder
-├── turbo.json
-└── package.json       # npm workspaces + Turborepo
+├── scripts/           # install-all.mjs (per-project installs)
+└── package.json       # root scripts only — no deps, no workspaces; each project installs its own node_modules
 ```
 
 Getting from today's single-app repo to this is [MONOREPO.md](MONOREPO.md) (Day 1 of the [roadmap](ROADMAP.md)).
@@ -132,5 +132,6 @@ Getting from today's single-app repo to this is [MONOREPO.md](MONOREPO.md) (Day 
 | 2 | Turborepo monorepo, npm workspaces | 2026-11-21 | Share types/SDK/theme across app + web + backend from one place |
 | 3 | v1 auth: phone OTP + email/password + Google/Apple | 2026-11-21 | Phone already wired; email eases web+testing; Apple required once Google is offered |
 | 4 | All client data access through `packages/sdk` | 2026-11-21 | Keeps demo/live modes in sync; keeps module boundaries; enables web reuse |
+| 5 | Isolated per-project installs; **supersedes #2** (drop Turborepo + npm workspaces) | 2026-11-21 | Each project owns its `node_modules`/lockfile, no root hoisting; local packages linked with `file:` deps. Root scripts orchestrate with `npm run … --prefix`; install with `npm run install:all`. See [MONOREPO.md](MONOREPO.md). |
 
 Supersede a row with a new dated row; don't edit history.
