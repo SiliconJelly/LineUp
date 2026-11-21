@@ -20,7 +20,7 @@ Auth is the first thing built for app and backend (see [roadmap](ROADMAP.md), Da
 | Google | ✅ wired (native, development build) | later | `@react-native-google-signin/google-signin` on device → ID token → `/idtoken`. Supabase OAuth on web. |
 | Apple | ✅ wired (native, iOS) | later | **Required by App Store review because we offer Google.** `expo-apple-authentication`, with a SHA-256 nonce. |
 
-"Wired" means the app and backend code are done and run in demo. None of them has run against a hosted project yet ([ROADMAP.md](ROADMAP.md#waiting-on-hosted-supabase-days-23-do-together-once-the-env-is-in)).
+"Wired" means the app and backend code are done and run in demo. Email has run against the hosted project through `/api/auth`; phone, Google and Apple wait on their providers ([ROADMAP.md](ROADMAP.md#waiting-on-hosted-supabase-days-23-do-together-once-the-env-is-in)). Setting up each provider and its env vars: [AUTH-SETUP.md](AUTH-SETUP.md).
 
 Magic-link is not in v1 (deferred). If a method is added later, add a row here and a case to `sdk.auth`.
 

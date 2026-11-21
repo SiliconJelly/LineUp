@@ -19,15 +19,17 @@ Owners: **BE** = backend/SQL, **APP** = mobile, **FS** = either/shared. Fill nam
 | Day | State | What's left |
 | --- | --- | --- |
 | **1** | ✅ Done | — (Turborepo/workspaces/`packages/*` were later replaced by isolated per-project installs and the Express backend; see [MONOREPO.md](MONOREPO.md), ARCHITECTURE ADRs #5–#7) |
-| **2** | 🟡 Code done, **hosted setup not done** | Migration 008 (role set once, identity linking), RLS, 12 new `test:db` auth cases (166 green), local auth config, and the backend auth module for all four methods. **Incomplete, deferred until the hosted Supabase env is added:** see "Waiting on hosted Supabase" below. |
+| **2** | 🟡 Code done, **hosted database done, providers not yet** | Migration 008 (role set once, identity linking), RLS, 12 new `test:db` auth cases (166 green), local auth config, and the backend auth module for all four methods. The hosted project (`tawntsqnrfdphflprwpn`) now runs migrations 001–008, and email sign-in → onboarding → role lock → identity sync → sign-out passed through `/api/auth` against it (2026-11-22). **Incomplete:** the phone, Google and Apple providers, which need your credentials (steps 2–3 below). |
 | **3** | 🟡 App done, **not yet run on a device against hosted** | The app signs in by phone, email (sign in / new account / confirm-your-email), Google and Apple, all through `/api/auth`. It works in demo mode too. Onboarding writes the profile through `POST /api/auth/onboarding`. The account screens show the ways to sign in and can add an email to the same account. **Incomplete:** the first end-to-end run on a device build against hosted Supabase. |
 | **4** | ⏭ Next | Can start in demo; its "done when" also needs hosted. |
 
 ### Waiting on hosted Supabase (Days 2–3, do together once the env is in)
 
-1. Create or pick the hosted project; `npx supabase link` then `npx supabase db push` (migrations 001–008); confirm the seed/dev keys you want there.
+Where each credential comes from, step by step: [AUTH-SETUP.md](AUTH-SETUP.md).
+
+1. ✅ Hosted project `tawntsqnrfdphflprwpn`: migrations 001–008 applied (2026-11-22, by SQL Editor, after wiping an unrelated older schema). Demo data loaded **without the drinks-machine keys** (10 turfs, 90 items, 7 referees, 11 machines that can't vend), and the CLI's migration history records 001–008. From now on, new migrations go out with `npx supabase link` + `npx supabase db push`.
 2. Auth → Providers. **Phone:** an SMS provider (Twilio or a BD gateway) with rate limits. **Email:** confirmations on; Site URL plus redirect allowlist (`lineup://`, the web callback). **Google:** add the Web, iOS and Android client ids (Web first), and turn on *Skip nonce check* (the iOS Google SDK adds its own nonce). **Apple:** add the bundle id `com.siliconjelly.lineup` (plus `host.exp.Exponent` to test in Expo Go).
-3. Env. App (`apps/mobile/.env.local`, EAS env): `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_API_BASE`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`. Backend (`backend/.env`): the Supabase URL and keys.
+3. Env. ✅ `backend/.env` and `apps/mobile/.env.local` (Supabase URL and keys). Still to add: the Google ids, and the EAS `development` environment. App (`apps/mobile/.env.local`, EAS env): `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_API_BASE`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`. Backend (`backend/.env`): the Supabase URL and keys.
 4. Make a development build (`eas build --profile development`); Google needs one, it isn't in Expo Go.
 5. On a device, run each method: new user → onboarding → role home. Add an email to a phone account and check it stays one profile. Sign out, and check the session and realtime are cleared.
 6. Write every first-run fix into the auth PR ([HANDOFF.md](HANDOFF.md#first-end-to-end-against-hosted-supabase)).
