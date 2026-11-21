@@ -15,7 +15,7 @@ import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
-const RADII = [3, 6, 12];
+const RADII = [6, 12, 30];
 const AS: { value: Position | 'any'; label: string }[] = [
   { value: 'any', label: 'Anywhere' },
   { value: 'GK', label: 'Keeper' },
@@ -35,7 +35,7 @@ export default function Find() {
   const join = useLineUp((s) => s.joinLobby);
   const openChatWith = useLineUp((s) => s.openChatWith);
   const me = players[ME_ID];
-  const [radiusKm, setRadius] = useState(6);
+  const [radiusKm, setRadius] = useState(30);
   const [as, setAs] = useState<Position | 'any'>(me.position);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [searching, setSearching] = useState(true);
@@ -221,12 +221,12 @@ export default function Find() {
           ) : (
             <Txt v="dim">Every turf nearby is taken tonight. Look a little further.</Txt>
           )}
-          {radiusKm < 12 ? (
+          {radiusKm < 30 ? (
             <Button
               kind="secondary"
-              label="Look within 12 km"
+              label="Look within 30 km"
               onPress={() => {
-                setRadius(12);
+                setRadius(30);
                 research();
               }}
             />

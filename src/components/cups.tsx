@@ -16,7 +16,7 @@ export function PrizeHero({ t, onPress }: { t: Tournament; onPress?: () => void 
   const left = t.maxTeams - t.teamIds.length;
   const body = (
     <View style={styles.hero}>
-      <LinearGradient colors={[tier.gold.from, tier.gold.to, '#5A3D0C']} locations={[0, 0.55, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={[tier.gold.from, tier.gold.to, '#3F5C0B']} locations={[0, 0.55, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       <View style={styles.trophy} aria-hidden>
         <Icon name="trophy" size={120} tint="rgba(43,30,5,0.16)" />
       </View>

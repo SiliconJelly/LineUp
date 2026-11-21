@@ -7,6 +7,9 @@
 - [ ] App Store Connect app; put its id in `eas.json` (`ascAppId`)
 - [ ] Hosted Supabase project: `npx supabase db push`, phone auth on, test OTP numbers for reviewers
 - [ ] SMS provider for Bangladeshi numbers (Supabase Send SMS hook or Twilio)
+- [ ] Sign-in providers in Supabase: Google (Google Cloud OAuth client), Facebook (Meta app with the Facebook Login use case, `email` added), Apple (Services ID and key)
+- [ ] Supabase email template "Change email address" includes `{{ .Token }}` (the app asks for the 6-digit code)
+- [ ] Meta App Review for `user_friends`, then turn on `features.facebookFriends`
 - [ ] EPS merchant account; set `EPS_*` on the server
 - [ ] Deploy API routes: `npx expo export --platform web` then `npx eas-cli@latest deploy`; set `origin` on the `expo-router` plugin
 - [ ] Real support email and company details in `src/data/legal.ts`

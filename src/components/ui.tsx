@@ -25,16 +25,31 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Result } from '@/data/types';
 import { useLineUp } from '@/store/useLineUp';
-import { avatarTint, color, font, grad, radius, size, space } from '@/theme/tokens';
+import { avatarTint, color, font, grad, look, radius, size, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
 import { Art, type ArtKind } from './art';
+import { PHOSPHOR } from './phosphor';
 import { Backdrop } from './backdrop';
+import { frosted, Pane } from './glass';
+import { useTabInset } from './tabinset';
 
 export type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
+/**
+ * One icon set across the app: Phosphor, drawn bold in Light and duotone in
+ * Dark, solid where the name asks for it. Names are the Material ones the
+ * screens already use; the few Phosphor doesn't have fall back to Material.
+ */
 export function Icon({ name, size: s = 22, tint = color.ink }: { name: IconName; size?: number; tint?: string }) {
-  return <MaterialCommunityIcons name={name} size={s} color={tint} aria-hidden />;
+  const p = PHOSPHOR[name];
+  if (!p) return <MaterialCommunityIcons name={name} size={s} color={tint} aria-hidden />;
+  const [Glyph, fixed] = p;
+  return (
+    <View aria-hidden pointerEvents="none" style={{ width: s, height: s }}>
+      <Glyph size={s} color={tint} weight={fixed ?? look.iconWeight} duotoneOpacity={0.28} />
+    </View>
+  );
 }
 
 /** Back, or home when the screen was opened from a link with no history. */
@@ -97,6 +112,7 @@ export function Screen({
   footer,
   children,
   scroll = true,
+  scrollEnabled = true,
   bg,
   glow = 1,
 }: {
@@ -107,12 +123,17 @@ export function Screen({
   footer?: ReactNode;
   children: ReactNode;
   scroll?: boolean;
+  /** Pauses scrolling, while something on the screen is being dragged. */
+  scrollEnabled?: boolean;
   /** A flat colour instead of the moving backdrop, for boards and full-bleed screens. */
   bg?: string;
   /** How strong the backdrop's light is. */
   glow?: number;
 }) {
   const insets = useSafeAreaInsets();
+  // Inside tabs, content scrolls under the bar and stops clear of it.
+  const tabs = useTabInset();
+  const clear = tabs || insets.bottom;
   const top = (
     <>
       {back || right ? (
@@ -138,19 +159,24 @@ export function Screen({
       {bg ? null : <Backdrop intensity={glow} />}
       {scroll ? (
         <ScrollView
-          contentContainerStyle={[pad, { paddingBottom: (footer ? 120 : space.xxxl) + insets.bottom }]}
+          contentContainerStyle={[pad, { paddingBottom: (footer ? 120 : space.xxxl) + clear }]}
           keyboardShouldPersistTaps="handled"
+          scrollEnabled={scrollEnabled}
           showsVerticalScrollIndicator={false}>
           {top}
           {children}
         </ScrollView>
       ) : (
-        <View style={[pad, { flex: 1 }]}>
+        <View style={[pad, { flex: 1, paddingBottom: tabs }]}>
           {top}
           {children}
         </View>
       )}
-      {footer ? <View style={[styles.footer, { paddingBottom: insets.bottom + space.md }]}>{footer}</View> : null}
+      {footer ? (
+        <Pane radius={{ top: look.cardRadius }} style={[styles.footer, { bottom: tabs, paddingBottom: (tabs ? 0 : insets.bottom) + space.md }]}>
+          {footer}
+        </Pane>
+      ) : null}
     </View>
   );
 }
@@ -169,7 +195,7 @@ export function Card({
   style?: StyleProp<ViewStyle>;
   padded?: boolean;
 }) {
-  const base = [styles.card, padded && { padding: space.lg }, style];
+  const base = [styles.card, frosted(), padded && { padding: space.lg }, style];
   if (!onPress) return <View style={base}>{children}</View>;
   return (
     <Pressable
@@ -286,7 +312,8 @@ type ButtonKind = 'primary' | 'secondary' | 'ghost' | 'danger' | 'board' | 'ligh
 
 const buttonPalette = themed<Record<ButtonKind, { bg: string; fg: string; border: string }>>(() => ({
   primary: { bg: color.accent, fg: color.onAccent, border: color.accent },
-  secondary: { bg: color.surface, fg: color.ink, border: color.lineStrong },
+  // A glass capsule in both themes.
+  secondary: { bg: color.glass, fg: color.ink, border: look.edge },
   ghost: { bg: 'transparent', fg: color.accent, border: 'transparent' },
   danger: { bg: color.liveSoft, fg: color.live, border: color.liveSoft },
   board: { bg: color.boardRaised, fg: color.onBoard, border: color.boardLine },
@@ -330,11 +357,18 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         compact && styles.buttonCompact,
-        { backgroundColor: p.bg, borderColor: gradient ? 'transparent' : p.border, opacity: disabled ? 0.4 : pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] },
+        // The capsule dips under your thumb.
+        { borderRadius: pressed ? look.buttonPressedRadius : look.buttonRadius },
+        { backgroundColor: p.bg, borderColor: gradient ? 'transparent' : p.border, opacity: disabled ? 0.4 : pressed ? 0.92 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] },
+        kind === 'secondary' && frosted(),
         gradient && styles.buttonLift,
         style,
       ]}>
-      {gradient ? <LinearGradient colors={grad.action} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: compact ? radius.md : 18 }]} /> : null}
+      {gradient ? <LinearGradient colors={grad.action} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} /> : null}
+      {/* Glass catches the light along its top edge. */}
+      {gradient ? (
+        <LinearGradient pointerEvents="none" colors={[look.shine, 'rgba(255,255,255,0)']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.buttonShine} />
+      ) : null}
       {icon ? <Icon name={icon} size={compact ? 18 : 20} tint={fg} /> : null}
       <Text style={[styles.buttonText, compact && { fontSize: size.label }, { color: fg }]} numberOfLines={1}>
         {label}
@@ -365,7 +399,7 @@ export function IconButton({
         tap();
         onPress();
       }}
-      style={({ pressed }) => [styles.iconButton, filled && styles.iconFilled, pressed && { opacity: 0.6 }]}>
+      style={({ pressed }) => [styles.iconButton, filled && styles.iconFilled, filled && frosted(), pressed && { opacity: 0.6 }]}>
       <Icon name={icon} tint={tint} />
     </Pressable>
   );
@@ -386,9 +420,9 @@ export function Chip({ label, active, onPress, icon }: { label: string; active?:
           : undefined
       }
       hitSlop={4}
-      style={[styles.chip, active && { backgroundColor: color.accent, borderColor: color.accent }]}>
-      {icon ? <Icon name={icon} size={16} tint={active ? color.onAccent : color.inkDim} /> : null}
-      <Text style={[styles.chipText, active && { color: color.onAccent }]}>{label}</Text>
+      style={[styles.chip, frosted(), active && { backgroundColor: look.pick, borderColor: look.pick }]}>
+      {icon ? <Icon name={icon} size={16} tint={active ? look.onPick : color.inkDim} /> : null}
+      <Text style={[styles.chipText, active && { color: look.onPick }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -396,7 +430,7 @@ export function Chip({ label, active, onPress, icon }: { label: string; active?:
 /** Two to four mutually exclusive views. */
 export function Segmented<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <View style={styles.segTrack} accessibilityRole="tablist">
+    <View style={[styles.segTrack, frosted()]} accessibilityRole="tablist">
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -648,20 +682,28 @@ export function Sheet({ open, title, onClose, children, dark }: { open: boolean;
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
         <Pressable accessibilityLabel="Close" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: color.scrim }]} />
-        <View
-          accessibilityViewIsModal
-          style={[styles.sheet, dark && { backgroundColor: color.board }, { paddingBottom: insets.bottom + space.lg, maxHeight: height * 0.85 }]}>
-          <View style={[styles.grabber, dark && { backgroundColor: color.boardLine }]} />
-          <View style={styles.sheetHead}>
-            <Txt v="title" accessibilityRole="header" tint={dark ? color.onBoard : undefined} style={{ flex: 1 }}>
-              {title}
-            </Txt>
-            <IconButton icon="close" label="Close" onPress={onClose} tint={dark ? color.onBoard : color.ink} />
+        <Pane
+          radius={radius.sheet + 4}
+          tone={dark ? color.board : undefined}
+          style={[
+            styles.sheet,
+            // The sheet floats clear of the edges, like a pane lifted off the screen.
+            dark ? { paddingBottom: insets.bottom + space.lg } : { marginHorizontal: space.sm, marginBottom: Math.max(insets.bottom, space.sm), paddingBottom: space.lg },
+            dark && { backgroundColor: color.board, borderWidth: 0 },
+          ]}>
+          <View accessibilityViewIsModal style={{ maxHeight: height * 0.82 - insets.bottom }}>
+            <View style={[styles.grabber, dark && { backgroundColor: color.boardLine }]} />
+            <View style={styles.sheetHead}>
+              <Txt v="title" accessibilityRole="header" tint={dark ? color.onBoard : undefined} style={{ flex: 1 }}>
+                {title}
+              </Txt>
+              <IconButton icon="close" label="Close" onPress={onClose} tint={dark ? color.onBoard : color.ink} />
+            </View>
+            <ScrollView bounces={false} keyboardShouldPersistTaps="handled">
+              {children}
+            </ScrollView>
           </View>
-          <ScrollView bounces={false} keyboardShouldPersistTaps="handled">
-            {children}
-          </ScrollView>
-        </View>
+        </Pane>
       </View>
     </Modal>
   );
@@ -740,34 +782,33 @@ const styles = themed(() => StyleSheet.create({
     gap: space.md,
     paddingHorizontal: space.lg,
     paddingTop: space.md,
-    backgroundColor: color.surface,
     borderTopWidth: 1,
-    borderTopColor: color.line,
-    borderTopLeftRadius: radius.card,
-    borderTopRightRadius: radius.card,
+    borderTopColor: look.blur ? look.edge : color.line,
   },
-  card: { backgroundColor: color.glass, borderRadius: radius.card, borderWidth: 1, borderColor: color.glassLine },
+  card: { backgroundColor: color.glass, borderRadius: look.cardRadius, borderWidth: 1, borderColor: color.glassLine, boxShadow: look.cardShadow },
   sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 60 },
   button: {
-    minHeight: 54,
+    minHeight: look.buttonHeight,
     paddingHorizontal: space.xl,
-    borderRadius: 18,
+    borderRadius: look.buttonRadius,
     borderWidth: 1,
+    overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: space.sm,
   },
-  buttonCompact: { minHeight: 44, paddingHorizontal: space.lg, borderRadius: radius.md },
-  buttonLift: { shadowColor: '#8CC414', shadowOpacity: 0.35, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
+  buttonCompact: { minHeight: 44, paddingHorizontal: space.lg },
+  buttonLift: { boxShadow: look.liftShadow },
+  buttonShine: { position: 'absolute', top: 0, left: 0, right: 0, height: '55%' },
   checkRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 },
   checkBox: { width: 26, height: 26, borderRadius: 8, borderWidth: 2, borderColor: color.lineStrong, alignItems: 'center', justifyContent: 'center', backgroundColor: color.surface },
   stepBar: { flexDirection: 'row', gap: 6 },
   stepSeg: { flex: 1, height: 5, borderRadius: 3 },
   buttonText: { fontFamily: font.bodySemi, fontSize: size.body, lineHeight: 22 },
   iconButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  iconFilled: { backgroundColor: color.glass, borderWidth: 1, borderColor: color.glassLine },
+  iconFilled: { backgroundColor: color.glass, borderWidth: 1, borderColor: color.glassLine, boxShadow: look.cardShadow },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -780,9 +821,10 @@ const styles = themed(() => StyleSheet.create({
     backgroundColor: color.glass,
   },
   chipText: { fontFamily: font.bodyMedium, fontSize: size.label, color: color.ink },
-  segTrack: { flexDirection: 'row', backgroundColor: color.glass, borderRadius: radius.md, padding: 3, borderWidth: 1, borderColor: color.glassLine },
-  segItem: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 10, paddingHorizontal: space.sm },
-  segOn: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.line },
+  segTrack: { flexDirection: 'row', backgroundColor: color.glass, borderRadius: radius.pill, padding: 3, borderWidth: 1, borderColor: color.glassLine },
+  segItem: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, paddingHorizontal: space.sm },
+  // Light: a brighter pane inside the track. Dark: a lime-tinted tonal pill.
+  segOn: look.segOn,
   segText: { fontFamily: font.bodySemi, fontSize: size.label, color: color.inkDim },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.pill, alignSelf: 'flex-start' },
   pillText: { fontFamily: font.bodySemi, fontSize: 12, lineHeight: 18 },
@@ -801,7 +843,7 @@ const styles = themed(() => StyleSheet.create({
   formCell: { width: 22, height: 22, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   tile: { flex: 1, flexBasis: 0, minWidth: 0, padding: space.lg, gap: 2 },
   tileIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginBottom: space.sm },
-  sheet: { backgroundColor: color.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet },
+  sheet: {},
   grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: color.lineStrong, marginTop: space.sm },
   sheetHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.lg, paddingRight: space.sm, paddingTop: space.sm, paddingBottom: space.xs },
   toast: {

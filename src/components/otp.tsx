@@ -171,7 +171,7 @@ const styles = themed(() =>
     },
     code: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.md, backgroundColor: color.surfaceAlt },
     codeText: { fontFamily: font.bodySemi, fontSize: 17, color: color.ink },
-    phoneInput: { flex: 1, minHeight: 64, fontFamily: font.display, fontSize: 30, letterSpacing: 1, color: color.ink, fontVariant: ['tabular-nums'] },
+    phoneInput: { flex: 1, minWidth: 0, minHeight: 64, fontFamily: font.display, fontSize: 30, letterSpacing: 1, color: color.ink, fontVariant: ['tabular-nums'] },
     boxes: { flexDirection: 'row', gap: space.sm, justifyContent: 'center' },
     box: {
       flex: 1,

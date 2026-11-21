@@ -15,7 +15,7 @@ export const backendEnabled = !!(url && key);
 
 export const supabase: SupabaseClient | null = backendEnabled
   ? createClient(url, key, {
-      auth: { storage: authStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
+      auth: { storage: authStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false, flowType: 'pkce' },
     })
   : null;
 

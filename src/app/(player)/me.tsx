@@ -3,14 +3,26 @@ import { router } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { useBook } from '@/booking/useBook';
 import { ShareFrame, shareView } from '@/components/card';
 import { ProfileView } from '@/components/profile';
 import { LegalLinks } from '@/components/legal';
 import { AppearancePicker, WalletPicker } from '@/components/settings';
-import { Button, Icon, IconButton, List, ListRow, Screen, Sheet, tap, Txt } from '@/components/ui';
+import { Button, Chip, Icon, IconButton, List, ListRow, Screen, Sheet, tap, Txt } from '@/components/ui';
+import { VerifySheet } from '@/components/verify';
+import { features } from '@/config/features';
+import type { Position } from '@/data/types';
 import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, KITS, radius, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
+
+const AREAS = ['Dhanmondi', 'Gulshan', 'Banani', 'Mirpur', 'Uttara', 'Mohammadpur', 'Bashundhara'];
+const POSITIONS: { value: Position; label: string }[] = [
+  { value: 'GK', label: 'Keeper' },
+  { value: 'DEF', label: 'Defender' },
+  { value: 'MID', label: 'Midfield' },
+  { value: 'FWD', label: 'Forward' },
+];
 
 export default function Me() {
   const me = useLineUp((s) => s.players[ME_ID]);
@@ -25,6 +37,8 @@ export default function Me() {
   const [sharing, setSharing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const facebook = useBook((s) => s.verified);
+  const [connecting, setConnecting] = useState(false);
   const [photoSheet, setPhotoSheet] = useState(false);
   const frame = useRef<ComponentRef<typeof View>>(null);
   const number = me.number ?? 10;
@@ -138,12 +152,39 @@ export default function Me() {
             <IconButton icon="plus" label="Higher number" filled onPress={() => updateProfile({ number: Math.min(99, number + 1) })} />
           </View>
 
+          <View style={{ gap: space.sm }}>
+            <Txt v="headline">Position</Txt>
+            <View style={styles.choices} accessibilityRole="radiogroup" accessibilityLabel="Position">
+              {POSITIONS.map((p) => (
+                <Chip key={p.value} label={p.label} active={me.position === p.value} onPress={() => updateProfile({ position: p.value })} />
+              ))}
+            </View>
+          </View>
+
+          <View style={{ gap: space.sm }}>
+            <Txt v="headline">Your area</Txt>
+            <Txt v="label">Where distances are measured from when location is off.</Txt>
+            <View style={styles.choices} accessibilityRole="radiogroup" accessibilityLabel="Your area">
+              {AREAS.map((a) => (
+                <Chip key={a} label={a} active={me.area === a} onPress={() => updateProfile({ area: a })} />
+              ))}
+            </View>
+          </View>
+
           <AppearancePicker />
           <WalletPicker />
 
           <List>
             <ListRow title="Phone" right={<Txt v="label">{session?.phone}</Txt>} chevron={false} />
-            <ListRow title="Plays as" right={<Txt v="label">{me.position}, {me.area}</Txt>} chevron={false} />
+            {session?.email ? <ListRow title="Email" right={<Txt v="label">{session.email}</Txt>} chevron={false} /> : null}
+            <ListRow
+              title="Facebook"
+              subtitle={features.facebookFriends ? 'Find friends who play, and invite them' : 'Needed to invite friends'}
+              left={<Icon name="facebook" />}
+              right={<Txt v="label">{facebook ? 'Connected' : 'Connect'}</Txt>}
+              chevron={!facebook || features.facebookFriends}
+              onPress={!facebook || features.facebookFriends ? () => setConnecting(true) : undefined}
+            />
             <ListRow title="Messages" left={<Icon name="message-text-outline" />} onPress={() => { setSettings(false); router.push('/messages'); }} />
           </List>
           <LegalLinks />
@@ -152,7 +193,7 @@ export default function Me() {
           {confirmDelete ? (
             <View style={styles.danger}>
               <Txt v="headline">Delete your account?</Txt>
-              <Txt v="label">Your card, stats, wallet history and memberships on this phone are removed and you’re signed out. Money left in your wallet is refunded to the bKash or Nagad number you topped up from.</Txt>
+              <Txt v="label">Your card, stats, games and memberships are removed and you’re signed out. Any refund already owed to you still reaches the account you paid from.</Txt>
               <View style={{ flexDirection: 'row', gap: space.sm }}>
                 <Button kind="secondary" label="Keep it" style={{ flex: 1 }} onPress={() => setConfirmDelete(false)} />
                 <Button kind="danger" label="Delete" style={{ flex: 1 }} onPress={deleteAccount} />
@@ -163,6 +204,7 @@ export default function Me() {
           )}
         </View>
       </Sheet>
+      <VerifySheet open={connecting} onClose={() => setConnecting(false)} />
     </Screen>
   );
 }
@@ -170,6 +212,7 @@ export default function Me() {
 const styles = themed(() => StyleSheet.create({
   actions: { flexDirection: 'row', gap: space.md, alignSelf: 'stretch' },
   kits: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   kit: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
   kitOn: { borderColor: color.ink },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },

@@ -5,6 +5,7 @@ import {
   AnekBangla_700Bold,
   useFonts,
 } from '@expo-google-fonts/anek-bangla';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { BigShouldersDisplay_600SemiBold, BigShouldersDisplay_800ExtraBold } from '@expo-google-fonts/big-shoulders-display';
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider, usePathname, type ErrorBoundaryProps, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -157,7 +158,8 @@ export default function RootLayout() {
   };
 
   return (
-    <>
+    // Drag-to-move and resize on the owner's schedule need the gesture root.
+    <GestureHandlerRootView style={{ flex: 1 }}>
       {bridge}
       <RealtimeBridge />
       {/* A new theme remounts the screens so every style is rebuilt with the new palette. */}
@@ -184,7 +186,10 @@ export default function RootLayout() {
             <Stack.Screen name="scan" />
             <Stack.Screen name="pass" />
             <Stack.Screen name="memberships" />
-            <Stack.Screen name="shop/[turfId]" options={{ animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="book" options={{ animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="kickoff-new" options={{ animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="squad/[id]" />
+            <Stack.Screen name="invite" />
             <Stack.Screen name="vend/[machineId]" options={{ animation: 'slide_from_bottom' }} />
           </Stack.Protected>
           <Stack.Protected guard={onboarded && role === 'owner'}>
@@ -199,6 +204,9 @@ export default function RootLayout() {
           </Stack.Protected>
           {/* The registration and payment page is public: owners share its link. */}
           <Stack.Screen name="join/[turfId]" />
+          {/* Invite links: a friend's game, or a friend's referral. They work signed out too. */}
+          <Stack.Screen name="j/[code]" />
+          <Stack.Screen name="r/[username]" />
           <Stack.Screen name="payments/return" />
           {/* A machine's QR sticker and NFC tag open this, signed in or not. */}
           <Stack.Screen name="m/[machineId]" />
@@ -210,6 +218,6 @@ export default function RootLayout() {
         <LaunchCurtain />
         </TiltProvider>
       </ThemeProvider>
-    </>
+    </GestureHandlerRootView>
   );
 }

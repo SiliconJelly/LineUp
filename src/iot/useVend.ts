@@ -191,7 +191,7 @@ export function useVend(machineId: string, startOrder?: string) {
 
   /* 2 and 3. Buy one. */
   const buy = useCallback(
-    async (itemId: string, pay: WalletApp | 'points') => {
+    async (itemId: string, pay: WalletApp) => {
       setBusy(true);
       setError(null);
       setOpened(null);
@@ -202,7 +202,7 @@ export function useVend(machineId: string, startOrder?: string) {
         const machine = st.machines[machineId];
         const item = st.shopItems[itemId];
         if (backendEnabled) {
-          const r = await api.startVend({ machine: machineId, item: itemId, method: pay === 'points' ? 'LineUp wallet' : WALLETS[pay].method, nonce: nonce.current ?? undefined });
+          const r = await api.startVend({ machine: machineId, item: itemId, method: WALLETS[pay].method, nonce: nonce.current ?? undefined });
           id = r.order;
           st.putOrder({
             id,
@@ -214,8 +214,8 @@ export function useVend(machineId: string, startOrder?: string) {
             code: r.code,
             at: Date.now(),
             machineId,
-            paidWith: pay === 'points' ? 'points' : 'wallet',
-            method: pay === 'points' ? 'LineUp wallet' : WALLETS[pay].method,
+            paidWith: 'wallet',
+            method: WALLETS[pay].method,
             txn: r.txn ?? undefined,
           });
           setQr(r.qr);
@@ -232,7 +232,7 @@ export function useVend(machineId: string, startOrder?: string) {
           if (o.status === 'awaiting_payment') await carry(o);
         }
         setOrderId(id);
-        if (pay !== 'points') {
+        {
           await askToNotify();
           setOpened(await openWallet(pay));
         }

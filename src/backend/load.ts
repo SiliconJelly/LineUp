@@ -53,7 +53,6 @@ export type Loaded = Pick<
   | 'members'
   | 'payments'
   | 'games'
-  | 'walletTxns'
   | 'referees'
   | 'blocked'
   | 'shopItems'
@@ -89,7 +88,6 @@ export async function loadAll(session: Session): Promise<Loaded> {
     standings,
     lobbies,
     bookings,
-    ledger,
     links,
     chatMembers,
     memberships,
@@ -100,7 +98,7 @@ export async function loadAll(session: Session): Promise<Loaded> {
     kycRows,
     machineRows,
   ] = await Promise.all([
-    sb.from('turfs').select('id, name, area, address, rooftop, formats, price_per_hour, rating, amenities, slot_hours, lat, lng').then(rows<map.TurfRow>),
+    sb.from('turfs').select('id, name, area, address, rooftop, formats, price_per_hour, rate_60, rate_90, rate_120, rating, amenities, slot_hours, lat, lng').then(rows<map.TurfRow>),
     rpc<map.SlotRow[]>('turf_nights', { n: tonight }),
     sb.from('plans').select('id, turf_id, name, kind, price, games, blurb').eq('active', true).then(rows<map.PlanRow>),
     sb.from('referees').select('id, profile_id, name, fee, rating, ratings').then(rows<map.RefereeRow>),
@@ -114,7 +112,6 @@ export async function loadAll(session: Session): Promise<Loaded> {
     sb.from('tournament_standings').select('tournament_id, team_id, p, w, d, l, gf, ga').then(rows<map.StandingRow>),
     sb.from('lobbies').select('*').eq('night', tonight).in('status', ['open', 'booked']).then(rows<map.LobbyRow>),
     sb.from('bookings').select('id, turf_id, night, hour, price, team_id, booked_by, label, referee_id, paid, cancelled_at').gte('night', since).is('cancelled_at', null).then(rows<map.BookingRow>),
-    sb.from('wallet_ledger').select('id, amount, kind, title, method, payment_id, created_at').order('created_at', { ascending: false }).limit(300).then(rows<map.LedgerRow>),
     sb.from('connections').select('requester_id, addressee_id, status').then(rows<{ requester_id: string; addressee_id: string; status: string }>),
     sb.from('chat_members').select('chat_id, profile_id, last_read_at').then(rows<map.ChatMemberRow>),
     sb.from('memberships').select('id, turf_id, plan_id, profile_id, name, phone, joined_at, paid_until, games_this_month').then(rows<map.MembershipRow>),
@@ -127,7 +124,7 @@ export async function loadAll(session: Session): Promise<Loaded> {
       .gte('created_at', new Date(Date.now() - 14 * 86400_000).toISOString())
       .then(rows<map.OrderRow>),
     sb.from('owner_kyc').select('turf_id, legal_name, docs, payout_method, payout_account, payout_name, status, note, submitted_at, reviewed_at').then(rows<map.KycRow>),
-    sb.from('vending_machines').select('id, turf_id, name, firmware, fault, last_seen_at').then(rows<map.MachineRow>),
+    sb.from('vending_machines').select('id, turf_id, name, spot, temp_c, firmware, fault, last_seen_at').then(rows<map.MachineRow>),
   ]);
 
   const bookingIds = bookings.map((b) => b.id);
@@ -256,7 +253,6 @@ export async function loadAll(session: Session): Promise<Loaded> {
     members: Object.fromEntries(memberships.map((m) => [m.id, map.member(m)])),
     payments: Object.fromEntries(payments.map((p) => [p.id, map.payment(p)])),
     games,
-    walletTxns: ledger.map(map.walletTxn),
     blocked: blocks.map((b) => toLocal(b.blocked_id)!),
     referees: Object.fromEntries(
       refs.map((r) => [r.id, map.referee({ ...r, phone: phoneOf.get(r.id), linked: linkedOf.get(r.id) }, refTurfs.filter((x) => x.referee_id === r.id).map((x) => x.turf_id))]),

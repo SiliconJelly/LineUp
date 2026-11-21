@@ -19,11 +19,11 @@ export function BackendBridge() {
   useEffect(() => {
     if (!supabase) return;
     let current: string | null = null;
-    const start = async (uid: string, phone: string) => {
+    const start = async (uid: string, phone: string, email?: string) => {
       if (current === uid) return;
       current = uid;
       realtime.disconnect();
-      await begin(uid, phone);
+      await begin(uid, phone, email);
       realtime.connect();
     };
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
@@ -34,7 +34,7 @@ export function BackendBridge() {
         end();
       } else if (user && (event === 'INITIAL_SESSION' || event === 'SIGNED_IN')) {
         // Supabase asks that no other auth call runs inside this callback.
-        setTimeout(() => void start(user.id, e164(user.phone ?? '')), 0);
+        setTimeout(() => void start(user.id, user.phone ? e164(user.phone) : '', user.email), 0);
       }
     });
     const app = AppState.addEventListener('change', (s) => {

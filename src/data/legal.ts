@@ -96,7 +96,7 @@ export const terms: LegalSection[] = [
     heading: 'Bookings and payments',
     body: [
       'Turfs set their own prices. What you pay for a slot, membership or cup entry goes to the turf.',
-      'Online payments are processed by EPS. You can cancel a booking before kick-off; anything you paid online comes back to your LineUp balance. Cash paid at the desk is between you and the turf.',
+      'Online payments are processed by EPS. A booked game cancelled 48 hours or more before kick-off is refunded to the account each player paid from, less a ৳50 fee per player. Cancelled later, nothing is refunded: what each player paid becomes credit at that turf for 30 days. Either way the team can book there a day before anyone else for 30 days. A game that never fills, or that the turf cancels, is refunded in full. Money a single player pays to join a game is not refunded if they cancel or don’t turn up. Cash paid at the desk is between you and the turf.',
       'Each turf’s own rules apply there.',
     ],
   },

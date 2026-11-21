@@ -74,7 +74,7 @@ export function Matchday({ booking }: { booking: Booking }) {
       <LinearGradient colors={['rgba(198,244,50,0.16)', 'rgba(198,244,50,0)']} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 0.6 }} style={StyleSheet.absoluteFill} />
       <View style={styles.top}>
         <View style={styles.liveRow}>
-          <View style={[styles.dot, { backgroundColor: live ? color.live : here ? '#4ADE9A' : '#C6F432' }]} />
+          <View style={[styles.dot, { backgroundColor: live ? color.live : here ? '#FFFFFF' : '#C6F432' }]} />
           <Txt v="label" tint={color.onBoard} numberOfLines={1} style={{ flexShrink: 1 }}>
             {live ? 'Live' : here ? 'Checked in' : 'Matchday'} at {turf.name}
           </Txt>
@@ -165,17 +165,17 @@ export function RefuelCard({ turfId }: { turfId: string }) {
       accessibilityLabel={`${item.name}, ${item.detail}, ৳${item.price}. Scan to buy with ${wallet} or points`}
       onPress={go}
       style={({ pressed }) => [styles.refuel, pressed && { transform: [{ scale: 0.98 }] }]}>
-      <LinearGradient colors={['#1D3A8A', '#0B1530']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={['#262B26', '#050605']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       <View style={styles.refuelGlow} />
       <View style={styles.can}>
         <Art kind={item.art} size={150} tone={item.tone} />
       </View>
       <View style={{ flex: 1, gap: space.xs, paddingVertical: space.lg, paddingRight: space.lg }}>
-        <Txt v="caption" tint="#C9D6FF">
+        <Txt v="caption" tint="#BCC3B8">
           Refuel at the machine
         </Txt>
         <Txt style={styles.refuelName}>{item.name}</Txt>
-        <Txt v="label" tint="#DCE4FF">
+        <Txt v="label" tint="#E6EAE2">
           {item.detail}
         </Txt>
         <Txt style={styles.refuelPrice}>৳{item.price}</Txt>
@@ -185,7 +185,7 @@ export function RefuelCard({ turfId }: { turfId: string }) {
             Scan to buy
           </Txt>
         </View>
-        <Txt v="caption" tint="#C9D6FF">
+        <Txt v="caption" tint="#BCC3B8">
           {wallet} or points. {item.stock} left
         </Txt>
       </View>

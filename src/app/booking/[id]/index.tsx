@@ -1,3 +1,4 @@
+import { features } from '@/config/features';
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -205,13 +206,15 @@ export default function BookingScreen() {
         </Card>
       )}
 
-      <RefereeRow
-        turfId={booking.turfId}
-        refereeId={booking.refereeId}
-        canAssign={isOwner}
-        slot={{ bookingId: booking.id, date: booking.date, hour: booking.hour }}
-        onAssign={(id) => assignReferee(booking.id, id)}
-      />
+      {features.referees ? (
+        <RefereeRow
+          turfId={booking.turfId}
+          refereeId={booking.refereeId}
+          canAssign={isOwner}
+          slot={{ bookingId: booking.id, date: booking.date, hour: booking.hour }}
+          onAssign={(id) => assignReferee(booking.id, id)}
+        />
+      ) : null}
 
       <Section
         title={`Who’s here, ${here.length} of ${booking.rosterIds.length}`}

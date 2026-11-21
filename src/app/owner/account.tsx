@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { features } from '@/config/features';
 import { useState } from 'react';
 import { Share, StyleSheet, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
@@ -8,9 +8,8 @@ import { Art } from '@/components/art';
 import { KycBanner } from '@/components/earnings';
 import { LegalLinks } from '@/components/legal';
 import { AppearancePicker } from '@/components/settings';
-import { shareJoinLink } from '@/components/share';
 import { Avatar, Button, Card, Chip, Field, Icon, IconButton, List, ListRow, Pill, Screen, Section, Sheet, taka, tap, Txt } from '@/components/ui';
-import { joinUrl, memberStatus } from '@/data/business';
+import { ratesOf, minutesLabel, SLOT_MINUTES } from '@/booking/rules';
 import type { Referee, ShopOrder } from '@/data/types';
 import { useNow } from '@/hooks/useNow';
 import { useOwner } from '@/hooks/useOwner';
@@ -19,27 +18,12 @@ import { useLineUp } from '@/store/useLineUp';
 import { themed } from '@/theme/scheme';
 import { color, font, radius, space } from '@/theme/tokens';
 
-/** − ৳3,200 + in steps of ৳100. */
-function Price({ value, label, onChange }: { value: number; label: string; onChange: (v: number) => void }) {
-  return (
-    <View style={styles.stepper}>
-      <IconButton icon="minus" label={`Lower ${label}`} filled onPress={() => onChange(Math.max(100, value - 100))} />
-      <Txt accessibilityLiveRegion="polite" style={styles.price}>
-        {taka(value)}
-      </Txt>
-      <IconButton icon="plus" label={`Raise ${label}`} filled onPress={() => onChange(value + 100)} />
-    </View>
-  );
-}
-
 export default function TurfSettings() {
   const session = useLineUp((s) => s.session);
   const signOut = useLineUp((s) => s.signOut);
   const deleteAccount = useLineUp((s) => s.deleteAccount);
   const toast = useLineUp((s) => s.showToast);
   const referees = useLineUp((s) => s.referees);
-  const setTurfPrice = useLineUp((s) => s.setTurfPrice);
-  const setPlanPrice = useLineUp((s) => s.setPlanPrice);
   const addReferee = useLineUp((s) => s.addReferee);
   const removeReferee = useLineUp((s) => s.removeReferee);
   const kyc = useLineUp((s) => s.kyc[s.session?.turfId ?? '']);
@@ -55,7 +39,7 @@ export default function TurfSettings() {
   const [vmName, setVmName] = useState('');
   const [vmError, setVmError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Referee | null>(null);
-  const { turf, plans, turfId, members } = useOwner();
+  const { turf, turfId } = useOwner();
   const now = useNow(60_000);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
@@ -65,8 +49,8 @@ export default function TurfSettings() {
   const [confirm, setConfirm] = useState(false);
   if (!turf) return null;
 
+  const rates = ratesOf(turf);
   const staff = Object.values(referees).filter((r) => r.turfIds.includes(turfId));
-  const overdue = members.filter((m) => memberStatus(m, now) === 'overdue').length;
 
   const items = Object.values(shopItems).filter((i) => i.turfId === turfId && i.kind === 'rental');
   const open = Object.values(orders)
@@ -124,29 +108,27 @@ export default function TurfSettings() {
         </List>
       ) : null}
 
-      <Section title="Prices">
-        <Card style={{ gap: space.md }}>
-          <View style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <Txt v="headline">Slot, an hour</Txt>
-              <Txt v="caption">New bookings use this price</Txt>
-            </View>
-            <Price value={turf.pricePerHour} label="slot price" onChange={(v) => setTurfPrice(turf.id, v)} />
-          </View>
-          {plans.map((p) => (
-            <View key={p.id} style={[styles.row, styles.rule]}>
-              <View style={{ flex: 1 }}>
-                <Txt v="headline">{p.name}</Txt>
-                <Txt v="caption" numberOfLines={2}>
-                  {p.blurb}
-                </Txt>
+      <Section title="Prices per slot">
+        <Card padded={false}>
+          {SLOT_MINUTES.map((m, i) => (
+            <View key={m} style={[styles.rate, i > 0 && styles.rule]} accessible accessibilityLabel={`${minutesLabel(m)}, ${taka(rates[m])}`}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Txt v="headline">{minutesLabel(m)}</Txt>
+                <Txt v="caption">{`${taka(Math.round((rates[m] * 60) / m))} an hour${m === 90 ? ', the usual game' : ''}`}</Txt>
               </View>
-              <Price value={p.price} label={`${p.name} price`} onChange={(v) => setPlanPrice(p.id, v)} />
+              <Txt style={styles.price}>{taka(rates[m])}</Txt>
             </View>
           ))}
         </Card>
+        <View style={[styles.row, { gap: space.sm, alignItems: 'flex-start' }]}>
+          <Icon name="lock-outline" size={16} tint={color.inkFaint} />
+          <Txt v="caption" style={{ flex: 1 }}>
+            Agreed with LineUp when you joined, and fixed. Players see these prices when they book, and walk-ins on your Schedule use them. To change them, talk to your LineUp contact.
+          </Txt>
+        </View>
       </Section>
 
+      {features.referees ? (
       <Section title="Referee phones" action={{ label: 'Add', onPress: () => setAdding(true) }}>
         <Txt v="label">A number you add here opens the referee view when that person signs in. Nothing else for them to set up.</Txt>
         {staff.length ? (
@@ -174,6 +156,7 @@ export default function TurfSettings() {
           </Card>
         )}
       </Section>
+      ) : null}
 
       <Section title="Drinks machines" action={{ label: 'Pair', onPress: () => setPairing(true) }}>
         <Txt v="label">
@@ -276,20 +259,6 @@ export default function TurfSettings() {
         </List>
       </Section>
 
-      <Section title="Members">
-        <List>
-          <ListRow
-            left={<Icon name="card-account-details-outline" />}
-            title={`${members.length} members`}
-            subtitle={overdue ? `${overdue} overdue` : 'Everyone is paid up'}
-            right={overdue ? <Pill label={`${overdue} overdue`} tone="live" /> : undefined}
-            onPress={() => router.push('/owner/members')}
-          />
-          <ListRow left={<Icon name="share-variant" />} title="Share your sign-up page" subtitle={joinUrl(turfId)} onPress={() => shareJoinLink(turfId, turf.name, toast)} />
-          <ListRow left={<Icon name="eye-outline" />} title="Preview it" subtitle="What players see when they join" onPress={() => router.push({ pathname: '/join/[turfId]', params: { turfId } })} />
-        </List>
-      </Section>
-
       <Section title="Desk Bangla QR">
         <Card style={{ alignItems: 'center', gap: space.md }}>
           <View style={styles.qr} accessible accessibilityRole="image" accessibilityLabel={`Bangla QR code for ${turf.name}`}>
@@ -303,7 +272,7 @@ export default function TurfSettings() {
           <ListRow
             left={<Icon name="shield-lock-outline" />}
             title="Payments by EPS"
-            subtitle="Bookings, memberships and desk payments settle to your EPS merchant account"
+            subtitle="Bookings and desk payments settle to your EPS merchant account"
             right={<Pill label="Test mode" tone="warn" />}
             chevron={false}
           />
@@ -321,7 +290,7 @@ export default function TurfSettings() {
         {confirm ? (
           <View style={styles.danger}>
             <Txt v="headline">Delete your account?</Txt>
-            <Txt v="label">You’re signed out and this phone forgets your turf. Bookings, members and payments stay with the turf for its records.</Txt>
+            <Txt v="label">You’re signed out and this phone forgets your turf. Bookings and payments stay with the turf for its records.</Txt>
             <View style={{ flexDirection: 'row', gap: space.sm }}>
               <Button kind="secondary" label="Keep it" style={{ flex: 1 }} onPress={() => setConfirm(false)} />
               <Button kind="danger" label="Delete" style={{ flex: 1 }} onPress={deleteAccount} />
@@ -406,7 +375,8 @@ export default function TurfSettings() {
 const styles = themed(() =>
   StyleSheet.create({
     row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-    rule: { borderTopWidth: 1, borderTopColor: color.line, paddingTop: space.md },
+    rule: { borderTopWidth: 1, borderTopColor: color.line },
+    rate: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md },
     stepper: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
     price: { minWidth: 76, textAlign: 'center', fontFamily: font.display, fontSize: 20, color: color.ink },
     qr: { padding: space.lg, borderRadius: radius.md, backgroundColor: color.onBoard },

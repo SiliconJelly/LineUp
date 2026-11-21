@@ -6,6 +6,22 @@ import type { Format, Lobby, Player, Position, Team, Turf } from './types';
 
 export const areaCoords = (area: string): LatLng => AREA_COORDS[area] ?? AREA_COORDS.Dhanmondi;
 
+/** How far around you LineUp looks for turfs and games. */
+export const NEARBY_KM = 30;
+
+/** The neighbourhood a spot is in, near enough: the closest one we know. */
+export const nearestArea = (p: LatLng) =>
+  Object.entries(AREA_COORDS)
+    .map(([name, c]) => ({ name, m: distanceM(p, c) }))
+    .sort((a, b) => a.m - b.m)[0].name;
+
+/** Turfs within reach of a spot, nearest first. */
+export const turfsNear = (turfs: Record<string, Turf>, here: LatLng, km = NEARBY_KM) =>
+  Object.values(turfs)
+    .map((turf) => ({ turf, m: distanceM(here, turf.coords) }))
+    .filter((t) => t.m / 1000 <= km)
+    .sort((a, b) => a.m - b.m);
+
 export const outsideDhaka = (p: LatLng) => distanceM(p, DHAKA_CENTRE) / 1000 > DHAKA_RADIUS_KM;
 
 const hash = (s: string) => [...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);

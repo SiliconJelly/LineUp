@@ -14,4 +14,4 @@ export const methodIcon: Record<PayMethod, IconName> = {
 };
 
 /** How a wallet payment shows up on the turf's books. */
-export const asPayMethod = (m: import('@/data/types').WalletMethod): PayMethod => (m === 'Wallet' ? 'LineUp wallet' : m);
+export const asPayMethod = (m: import('@/data/types').WalletMethod): PayMethod => (m === 'Credit' ? 'LineUp wallet' : m);

@@ -20,6 +20,8 @@ export type ArtKind =
   | 'ballOrbit'
   /** A real product photo: the Red Bull can sold in turf machines. */
   | 'redbull'
+  /** A real product photo: Monster Energy Ultra, 355 ml. */
+  | 'monster'
   | 'coin'
   | 'cone'
   | 'can'
@@ -88,19 +90,19 @@ function Body({ kind, id, tone }: { kind: ArtKind; id: string; tone: (typeof viv
         <>
           <Defs>
             <LinearGradient id={`${id}r`} x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor="#FFE9A8" />
-              <Stop offset="1" stopColor="#E08A00" />
+              <Stop offset="0" stopColor="#EDFFA3" />
+              <Stop offset="1" stopColor="#8FC410" />
             </LinearGradient>
             <LinearGradient id={`${id}i`} x1="1" y1="1" x2="0" y2="0">
-              <Stop offset="0" stopColor="#FFE08A" />
-              <Stop offset="1" stopColor="#F5A200" />
+              <Stop offset="0" stopColor="#DBFF5C" />
+              <Stop offset="1" stopColor="#A6E01B" />
             </LinearGradient>
           </Defs>
           <Shadow id={id} rx={26} />
-          <Ellipse cx={52} cy={52} rx={38} ry={40} fill="#B86E00" />
+          <Ellipse cx={52} cy={52} rx={38} ry={40} fill="#4E7A0A" />
           <Ellipse cx={50} cy={48} rx={38} ry={40} fill={`url(#${id}r)`} />
           <Ellipse cx={50} cy={48} rx={29} ry={31} fill={`url(#${id}i)`} />
-          <SvgText x={50} y={62} fontSize={40} fontWeight="800" fill="#8A5200" textAnchor="middle">
+          <SvgText x={50} y={62} fontSize={40} fontWeight="800" fill="#2F4A05" textAnchor="middle">
             P
           </SvgText>
           <Path d="M22 36 Q30 16 52 12" stroke="#FFFFFF" strokeOpacity={0.75} strokeWidth={4} strokeLinecap="round" fill="none" />
@@ -111,16 +113,16 @@ function Body({ kind, id, tone }: { kind: ArtKind; id: string; tone: (typeof viv
         <>
           <Defs>
             <LinearGradient id={`${id}f`} x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0" stopColor="#FFB067" />
-              <Stop offset="0.6" stopColor="#F2600C" />
-              <Stop offset="1" stopColor="#B83F00" />
+              <Stop offset="0" stopColor="#E4FF73" />
+              <Stop offset="0.6" stopColor="#A6E01B" />
+              <Stop offset="1" stopColor="#6F9C0E" />
             </LinearGradient>
           </Defs>
           <Shadow id={id} y={93} rx={34} />
-          <Rect x={14} y={80} width={72} height={10} rx={4} fill="#9A3412" />
+          <Rect x={14} y={80} width={72} height={10} rx={4} fill="#2A2F2A" />
           <Polygon points="50,8 78,82 22,82" fill={fill} />
-          <Polygon points="40.9,32 59.1,32 62.5,41 37.5,41" fill="#FFFFFF" />
-          <Polygon points="33.3,52 66.7,52 70.1,61 29.9,61" fill="#FFFFFF" />
+          <Polygon points="40.9,32 59.1,32 62.5,41 37.5,41" fill="#090A09" />
+          <Polygon points="33.3,52 66.7,52 70.1,61 29.9,61" fill="#090A09" />
           <Polygon points="50,8 36,82 22,82" fill="#FFFFFF" opacity={0.18} />
         </>
       );
@@ -267,14 +269,14 @@ function Body({ kind, id, tone }: { kind: ArtKind; id: string; tone: (typeof viv
         <>
           <Defs>
             <LinearGradient id={`${id}f`} x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor="#FFE9A8" />
-              <Stop offset="1" stopColor="#D08700" />
+              <Stop offset="0" stopColor="#EDFFA3" />
+              <Stop offset="1" stopColor="#93CC12" />
             </LinearGradient>
           </Defs>
           <Shadow id={id} rx={26} />
           <Path d="M26 14 H74 V36 Q74 58 50 62 Q26 58 26 36 Z" fill={fill} />
-          <Path d="M26 20 H14 Q12 40 30 44 M74 20 H86 Q88 40 70 44" stroke="#E0A100" strokeWidth={5} fill="none" />
-          <Rect x={44} y={60} width={12} height={14} fill="#D08700" />
+          <Path d="M26 20 H14 Q12 40 30 44 M74 20 H86 Q88 40 70 44" stroke="#A6E01B" strokeWidth={5} fill="none" />
+          <Rect x={44} y={60} width={12} height={14} fill="#93CC12" />
           <Rect x={30} y={74} width={40} height={12} rx={3} fill={tone.to} />
           <Path d="M34 20 Q34 44 48 54" stroke="#FFFFFF" strokeOpacity={0.6} strokeWidth={4} fill="none" strokeLinecap="round" />
         </>
@@ -353,7 +355,10 @@ function Body({ kind, id, tone }: { kind: ArtKind; id: string; tone: (typeof viv
   }
 }
 
-const REDBULL = require('../../assets/images/products/redbull.webp');
+const PHOTOS = {
+  redbull: { src: require('../../assets/images/products/redbull.webp'), ratio: 457 / 714 },
+  monster: { src: require('../../assets/images/products/monster-ultra.webp'), ratio: 448 / 714 },
+};
 
 export function Art({ kind, size = 64, tone = 'volt' }: { kind: ArtKind; size?: number; tone?: Vivid }) {
   const id = `a${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
@@ -362,12 +367,14 @@ export function Art({ kind, size = 64, tone = 'volt' }: { kind: ArtKind; size?: 
     const light = tone === 'volt' || tone === 'sun';
     return <Ball3D size={size} orbit={kind === 'ballOrbit'} ring={light ? '#0B0D0C' : '#C6F432'} glint={light ? '#46560F' : '#F2FFB8'} />;
   }
-  if (kind === 'redbull')
+  if (kind === 'redbull' || kind === 'monster') {
+    const p = PHOTOS[kind];
     return (
       <View aria-hidden pointerEvents="none" style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-        <Image source={REDBULL} style={{ width: size * 0.64, height: size }} contentFit="contain" />
+        <Image source={p.src} style={{ width: size * p.ratio, height: size }} contentFit="contain" />
       </View>
     );
+  }
   const glossy = kind !== 'coin' && kind !== 'whistle';
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100" aria-hidden pointerEvents="none">

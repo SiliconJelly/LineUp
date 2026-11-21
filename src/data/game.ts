@@ -2,7 +2,7 @@ import type { Booking, Game, GameEvent, GameMode, Match, MatchEvent, Player, Pla
 
 /** Pickup convention: one side wears the bibs. */
 export const SIDE_NAME: Record<Side, string> = { A: 'Bibs', B: 'Shirts' };
-export const SIDE_KIT: Record<Side, string> = { A: '#FF9F43', B: '#EEF2E6' };
+export const SIDE_KIT: Record<Side, string> = { A: '#C6F432', B: '#EEF2E6' };
 export const other = (s: Side): Side => (s === 'A' ? 'B' : 'A');
 
 /** Bibs and Shirts for pickup games, the team's short name for a cup fixture. */

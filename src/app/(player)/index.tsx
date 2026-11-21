@@ -1,25 +1,27 @@
+import { features } from '@/config/features';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
+import { useShallow } from 'zustand/react/shallow';
+import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { backendEnabled } from '@/backend/client';
 import { useKit } from '@/components/actions';
-import { Art } from '@/components/art';
 import { PlayerCard } from '@/components/card';
 import { prizePool } from '@/components/cups';
 import { Floodlight } from '@/components/glow';
 import { Matchday, RefuelCard } from '@/components/matchday';
-import { GameRow } from '@/components/nearby';
+import { CreditPill, GameCard } from '@/components/booking';
 import { Tile } from '@/components/tile';
-import { Avatar, Button, Card, firstName, FormStrip, greeting, hourLabel, Icon, IconButton, List, Screen, Section, taka, Txt } from '@/components/ui';
+import { Avatar, Button, firstName, FormStrip, greeting, hourLabel, Icon, IconButton, Screen, Section, taka, Txt } from '@/components/ui';
 import { useAtTurf } from '@/hooks/useAtTurf';
 import { checkinWindow, clockMs, mmss, nightKey, periodMs, score, SIDE_NAME } from '@/data/game';
-import { lobbyOpen, metres, slotOver } from '@/data/nearby';
+import { nightLabel, paidCount, seats } from '@/booking/rules';
+import { creditBalance, myGames, referralProgress, useBook } from '@/booking/useBook';
 import { playerCard, positionName } from '@/data/rating';
-import type { Booking, Game } from '@/data/types';
-import { useHere } from '@/hooks/useHere';
+import type { Booking, Game, SlotGame } from '@/data/types';
 import { useNow } from '@/hooks/useNow';
-import { ME_ID, useLineUp, walletBalance } from '@/store/useLineUp';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, font, radius, space, tier } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
@@ -46,15 +48,8 @@ function Steps({ done }: { done: number }) {
 function NextUp({ booking, live, now }: { booking?: Booking; live?: Game; now: number }) {
   const turf = useLineUp((s) => (booking ? s.turfs[booking.turfId] : undefined));
 
-  if (!booking || !turf) {
-    return (
-      <Card style={{ gap: space.md }}>
-        <Txt v="headline">No game booked tonight</Txt>
-        <Txt v="dim">Join a game that’s short of players, or start one at a free turf and we’ll fill it.</Txt>
-        <Button icon="lightning-bolt" label="Find me a game" onPress={() => router.push('/find')} />
-      </Card>
-    );
-  }
+  // Nothing booked the old way: the Book a pitch widget above covers it.
+  if (!booking || !turf) return null;
 
   if (live) {
     const s = score(live);
@@ -145,6 +140,49 @@ function NextUp({ booking, live, now }: { booking?: Booking; live?: Game; now: n
   );
 }
 
+/**
+ * The big widget on Home. With nothing booked it's Book a pitch, with your
+ * sign-up bonus on it. Once you have a game it becomes that game: filling up,
+ * then booked.
+ */
+function PitchWidget({ game, credit }: { game?: SlotGame; credit: number }) {
+  const turf = useLineUp((s) => (game ? s.turfs[game.turfId] : undefined));
+  if (!game || !turf) {
+    return (
+      <Tile
+        tone="volt"
+        art="ballOrbit"
+        size="lg"
+        title="Book a pitch"
+        caption="Pick a slot, send the link. Everyone pays their own share."
+        badge={credit > 0 ? `৳${credit} sign-up bonus` : undefined}
+        hint="Opens the slots at turfs near you"
+        onPress={() => router.push('/book')}
+      />
+    );
+  }
+  const when = `${nightLabel(game.date)}, ${hourLabel(game.hour)}`;
+  const booked = game.status === 'confirmed';
+  const paid = paidCount(game);
+  const open = seats(game) - game.spots.length;
+  return (
+    <Tile
+      tone="volt"
+      art={booked ? 'pin' : 'ballOrbit'}
+      size="lg"
+      title={booked ? `${when} at ${turf.name}` : `Filling: ${turf.name}`}
+      caption={
+        booked
+          ? `Booked. ${game.perSide}-a-side, ${game.minutes === 90 ? '1½ hours' : '1 hour'}, all ${seats(game)} paid.`
+          : `${when}. ${paid} of ${seats(game)} paid${open ? `, ${open} spots open` : ''}.`
+      }
+      badge={booked ? 'Booked' : game.kind === 'kickoff' ? 'Kickoff' : 'Held for you'}
+      hint="Opens your game"
+      onPress={() => router.push({ pathname: '/squad/[id]', params: { id: game.id } })}
+    />
+  );
+}
+
 function InboxButton() {
   const unread = useLineUp((s) => Object.values(s.chats).reduce((n, c) => n + c.unread, 0));
   return (
@@ -165,14 +203,14 @@ export default function Home() {
   const me = useLineUp((s) => s.players[ME_ID]);
   const bookings = useLineUp((s) => s.bookings);
   const games = useLineUp((s) => s.games);
-  const lobbies = useLineUp((s) => s.lobbies);
   const turfs = useLineUp((s) => s.turfs);
   const tournaments = useLineUp((s) => s.tournaments);
-  const balance = useLineUp(walletBalance);
+  const slotGames = useBook((s) => s.games);
+  const credit = useBook(creditBalance);
+  const ref = useBook(useShallow(referralProgress));
   const kit = useKit();
   const live = Object.values(games).find((g) => g.status !== 'finished' && g.refereeId === ME_ID);
   const now = useNow(live ? 1000 : 30_000);
-  const here = useHere();
   const at = useAtTurf(now);
   const atTurf = at ? turfs[at.turfId] : undefined;
   const machines = useLineUp((s) => s.machines);
@@ -187,11 +225,12 @@ export default function Home() {
   const turfNow = matchday?.turfId ?? at?.turfId;
   const machineHere = turfNow ? Object.values(machines).find((m) => m.turfId === turfNow) : undefined;
   const card = playerCard(me, games);
-  const yours = lobbies.filter((l) => l.joinedIds.includes(ME_ID) && !slotOver(l.hour, now) && !(l.hostId === ME_ID && l.status === 'booked'));
-  const near = lobbies
-    .filter((l) => lobbyOpen(l, now) && !l.joinedIds.includes(ME_ID))
-    .sort((a, b) => metres(here.coords, turfs[a.turfId].coords) - metres(here.coords, turfs[b.turfId].coords))
-    .slice(0, 6);
+  const upcoming = myGames(slotGames).slice(0, 3);
+  // An invite link opened before signing in: join it now.
+  const pending = useBook((s) => s.pendingInvite);
+  useEffect(() => {
+    if (pending) router.push({ pathname: '/j/[code]', params: { code: pending } });
+  }, [pending]);
   const cup = Object.values(tournaments)
     .filter((t) => t.status === 'registering')
     .sort((a, b) => prizePool(b) - prizePool(a))[0];
@@ -217,7 +256,6 @@ export default function Home() {
         <>
           <Matchday booking={matchday} />
           <RefuelCard turfId={matchday.turfId} />
-          <Tile tone="carbon" art="boot" size="sm" title="Rent gear" caption="Boots, kits, balls from the desk" onPress={() => router.push({ pathname: '/shop/[turfId]', params: { turfId: matchday.turfId } })} />
         </>
       ) : null}
 
@@ -234,14 +272,7 @@ export default function Home() {
             </Txt>
           </View>
           <FormStrip form={card.form} />
-          <Pressable accessibilityRole="button" accessibilityLabel={`${balance} points. Opens your points`} onPress={() => router.push('/wallet')} style={styles.balance}>
-            <Art kind="coin" size={26} />
-            <Txt v="headline" style={{ fontFamily: font.display, fontSize: 22, lineHeight: 26 }}>
-              {balance.toLocaleString('en-IN')}
-            </Txt>
-            <Txt v="caption">points</Txt>
-            <Icon name="chevron-right" size={18} tint={color.inkFaint} />
-          </Pressable>
+          <CreditPill />
         </View>
       </View>
 
@@ -254,23 +285,13 @@ export default function Home() {
             </Txt>
           </View>
           <RefuelCard turfId={atTurf.id} />
-          <Tile tone="carbon" art="boot" size="sm" title="Rent gear" caption="Boots, kits, balls from the desk" onPress={() => router.push({ pathname: '/shop/[turfId]', params: { turfId: atTurf.id } })} />
         </View>
       ) : null}
 
       <View style={{ gap: space.md }}>
-        <Tile
-          tone="volt"
-          art="ballOrbit"
-          size="lg"
-          title="Find me a game"
-          caption={near.length ? `${near.length} near you need players tonight` : 'We’ll match you to the closest game'}
-          badge={near.length ? `${near.length} open now` : undefined}
-          hint="Matches you to the closest game that needs a player"
-          onPress={() => router.push('/find')}
-        />
+        <PitchWidget game={upcoming[0]} credit={credit} />
         <View style={{ flexDirection: 'row', gap: space.md }}>
-          <Tile tone="carbon" art="pin" size="sm" title="Book a turf" caption="Find a slot at your local area" onPress={() => router.push({ pathname: '/play', params: { tab: 'pitches' } })} style={{ flex: 1 }} />
+          <Tile tone="carbon" art="whistle" size="sm" title="Kickoff" caption="Bring your team, we add the rest" onPress={() => router.push('/kickoff')} style={{ flex: 1 }} />
           <Tile
             tone="ocean"
             art="redbull"
@@ -286,17 +307,39 @@ export default function Home() {
 
       {matchday ? null : <NextUp booking={next} live={live} now={now} />}
 
-      {yours.length ? (
-        <Section title="Your open games">
-          <List inset={space.lg + 64 + space.md}>
-            {yours.map((l) => (
-              <GameRow key={l.id} lobby={l} from={here.coords} now={now} />
+      {upcoming.length > 1 ? (
+        <Section title="More games">
+          <View style={{ gap: space.sm }}>
+            {upcoming.slice(1).map((g) => (
+              <GameCard key={g.id} game={g} />
             ))}
-          </List>
+          </View>
         </Section>
       ) : null}
 
-      {cup ? (
+      {!ref.done ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Invite friends. ${ref.joined} of ${ref.goal} joined. ${ref.goal - ref.joined} more for ৳50 off`}
+          onPress={() => router.push('/invite')}
+          style={({ pressed }) => [styles.invite, pressed && { transform: [{ scale: 0.985 }] }]}>
+          <View style={styles.inviteIcon}>
+            <Icon name="account-multiple-plus" size={22} tint={color.onAccent} />
+          </View>
+          <View style={{ flex: 1, gap: 6 }}>
+            <Txt v="headline">Bring {ref.goal - ref.joined} more friends, get ৳50 off</Txt>
+            <View style={styles.inviteBar}>
+              <View style={[styles.inviteFill, { width: `${(ref.joined / ref.goal) * 100}%` }]} />
+            </View>
+            <Txt v="caption">
+              {ref.joined} of {ref.goal} joined from your link
+            </Txt>
+          </View>
+          <Icon name="chevron-right" tint={color.inkFaint} />
+        </Pressable>
+      ) : null}
+
+      {features.cups && cup ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${cup.name}. ${taka(prizePool(cup))} prize money. Opens the cup`}
@@ -324,18 +367,10 @@ const styles = themed(() => StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.sm },
   hero: { flexDirection: 'row', alignItems: 'center', gap: space.xl, paddingVertical: space.lg, marginHorizontal: -space.lg, paddingHorizontal: space.lg },
   ovr: { fontFamily: font.display, fontSize: 64, lineHeight: 66, color: color.ink },
-  balance: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    alignSelf: 'flex-start',
-    minHeight: 44,
-    paddingHorizontal: space.md,
-    borderRadius: radius.pill,
-    backgroundColor: color.glass,
-    borderWidth: 1,
-    borderColor: color.glassLine,
-  },
+  invite: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.card, backgroundColor: color.glass, borderWidth: 1, borderColor: color.glassLine },
+  inviteIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center' },
+  inviteBar: { height: 6, borderRadius: 3, backgroundColor: color.surfaceAlt, overflow: 'hidden' },
+  inviteFill: { height: '100%', borderRadius: 3, backgroundColor: color.accent },
   atTurf: { gap: space.md, padding: space.md, borderRadius: radius.tile, backgroundColor: color.glass, borderWidth: 1.5, borderColor: color.go },
   hereDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.go },
   board: { backgroundColor: color.board, borderRadius: radius.card, padding: space.lg, gap: space.lg, borderWidth: 1, borderColor: color.boardLine },

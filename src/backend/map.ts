@@ -1,5 +1,5 @@
 import { nightKey } from '@/data/game';
-import type { Booking, Chat, EventDetail, Format, Game, GameEvent, GameEventType, GameMode, Kyc, Lobby, Match, Member, Payment, PayMethod, Plan, Player, PlayerStats, Position, Referee, ShopItem, ShopOrder, Side, Team, Tournament, Turf, VendingMachine, WalletMethod, WalletTxn } from '@/data/types';
+import type { Booking, Chat, EventDetail, Format, Game, GameEvent, GameEventType, GameMode, Kyc, Lobby, Match, Member, Payment, PayMethod, Plan, Player, PlayerStats, Position, Referee, ShopItem, ShopOrder, Side, Team, Tournament, Turf, VendingMachine } from '@/data/types';
 
 import { localEventId, localIds, toLocal } from './ids';
 
@@ -39,6 +39,9 @@ export type TurfRow = {
   rooftop: boolean;
   formats: Format[];
   price_per_hour: number;
+  rate_60?: number | null;
+  rate_90?: number | null;
+  rate_120?: number | null;
   rating: number;
   amenities: string[];
   slot_hours: number[];
@@ -201,6 +204,7 @@ export function turf(r: TurfRow, slots: SlotRow[], mine: Set<number>): Turf {
     rooftop: r.rooftop,
     formats: r.formats,
     pricePerHour: r.price_per_hour,
+    rates: r.rate_60 && r.rate_90 && r.rate_120 ? { 60: r.rate_60, 90: r.rate_90, 120: r.rate_120 } : undefined,
     rating: Number(r.rating),
     amenities: r.amenities,
     slots: [...r.slot_hours]
@@ -447,22 +451,6 @@ export function payment(r: PaymentRow): Payment {
   };
 }
 
-const WALLET_KINDS: WalletTxn['kind'][] = ['topup', 'booking', 'membership', 'entry', 'qr', 'prize', 'split', 'shop', 'refund'];
-const WALLET_METHODS: WalletMethod[] = ['bKash', 'Nagad', 'Rocket', 'Card', 'Bank', 'Bangla QR', 'Wallet'];
-
-export function walletTxn(r: LedgerRow): WalletTxn {
-  return {
-    id: r.id,
-    amount: r.amount,
-    title: r.title,
-    // A refund lands like a top-up: money back in.
-    kind: WALLET_KINDS.includes(r.kind as WalletTxn['kind']) ? (r.kind as WalletTxn['kind']) : 'topup',
-    method: WALLET_METHODS.includes(r.method as WalletMethod) ? (r.method as WalletMethod) : 'Wallet',
-    at: ms(r.created_at)!,
-    ref: r.payment_id ?? undefined,
-  };
-}
-
 export function chat(r: ChatRow, members: ChatMemberRow[], messages: MessageRow[], me: string): Chat {
   const others = members.filter((m) => m.chat_id === r.id && m.profile_id !== me);
   const read = members.find((m) => m.chat_id === r.id && m.profile_id === me)?.last_read_at ?? '';
@@ -543,14 +531,14 @@ export function shopOrder(r: OrderRow): ShopOrder {
     at: ms(r.created_at)!,
     machineId: r.machine_id ?? undefined,
     paidWith: r.paid_with,
-    method: r.paid_with === 'points' ? 'LineUp wallet' : (pay?.method ?? undefined),
+    method: pay?.method ?? undefined,
     txn: pay?.merchant_txn_id ?? undefined,
   };
 }
 
-export type MachineRow = { id: string; turf_id: string; name: string; firmware: string | null; fault: string | null; last_seen_at: string | null };
+export type MachineRow = { id: string; turf_id: string; name: string; spot: string | null; temp_c: number | null; firmware: string | null; fault: string | null; last_seen_at: string | null };
 export function machine(r: MachineRow): VendingMachine {
-  return { id: r.id, turfId: r.turf_id, name: r.name, firmware: r.firmware ?? undefined, fault: r.fault ?? undefined, lastSeen: ms(r.last_seen_at) };
+  return { id: r.id, turfId: r.turf_id, name: r.name, spot: r.spot ?? undefined, tempC: r.temp_c ?? undefined, firmware: r.firmware ?? undefined, fault: r.fault ?? undefined, lastSeen: ms(r.last_seen_at) };
 }
 
 export type KycRow = {

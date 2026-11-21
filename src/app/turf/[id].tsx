@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { placeLine, spotsWord } from '@/components/nearby';
-import { Button, Card, Chip, goBack, hourLabel, Icon, IconButton, Screen, Section, taka, tap, Txt } from '@/components/ui';
+import { Button, Card, Chip, hourLabel, Icon, IconButton, Screen, Section, taka, tap, Txt } from '@/components/ui';
 import { freeSlots, lobbyOpen, metres, slotJoinable, spotsLeft } from '@/data/nearby';
 import { useHere } from '@/hooks/useHere';
 import { useNow } from '@/hooks/useNow';
@@ -16,10 +16,8 @@ export default function TurfDetail() {
   const turf = useLineUp((s) => s.turfs[id]);
   const lobbies = useLineUp((s) => s.lobbies);
   const session = useLineUp((s) => s.session);
-  const book = useLineUp((s) => s.bookSlot);
   const here = useHere();
   const now = useNow(30_000);
-  const toast = useLineUp((s) => s.showToast);
   const [hour, setHour] = useState<number | null>(null);
   const [split, setSplit] = useState(10);
 
@@ -47,14 +45,13 @@ export default function TurfDetail() {
             <Txt v="caption">{hour != null ? `${hourLabel(hour)} to ${hourLabel((hour + 1) % 24)}, ${taka(Math.ceil(turf.pricePerHour / split))} each` : 'Pick a slot'}</Txt>
           </View>
           <Button
-            label="Book slot"
+            label="Book this slot"
             disabled={hour == null}
             onPress={() => {
               if (hour == null) return;
-              book(turf.id, hour);
-              tap('success');
-              toast(`Booked ${hourLabel(hour)} at ${turf.name}`);
-              goBack();
+              tap();
+              // Booking happens in shares on Book a pitch, with this turf and hour already picked.
+              router.push({ pathname: '/book', params: { turfId: turf.id, hour: String(hour) } });
             }}
           />
         </>

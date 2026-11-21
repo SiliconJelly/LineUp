@@ -8,10 +8,10 @@ import { paymentsConfig } from './config';
 
 /**
  * What's being paid for, in the database's terms. The server prices it
- * itself: a booking's slot fee, a plan, a cup's entry fee. Only top-ups and
+ * itself: a booking's slot fee, a plan, a cup's entry fee. Only desk
  * desk payments carry an amount, within limits the server sets.
  */
-export type Order = { purpose: 'booking' | 'membership' | 'entry' | 'desk' | 'topup'; ref?: string };
+export type Order = { purpose: 'share' | 'booking' | 'membership' | 'entry' | 'desk'; ref?: string };
 
 export type CheckoutRequest = {
   amount: number;

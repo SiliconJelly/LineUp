@@ -7,26 +7,24 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { backendEnabled } from '@/backend/client';
 import { refereeInvite, type RefereeInvite } from '@/backend/sync';
+import { claimUsername, confirmEmailCode, confirmPhoneCode, sendEmailCode, sendPhoneCode, signupNeeds, usernameFree, validEmail, type SignupNeeds } from '@/auth/social';
+import { suggestUsername, usernameProblem, WELCOME_CREDIT } from '@/booking/rules';
+import { useBook } from '@/booking/useBook';
 import { Art } from '@/components/art';
 import { Backdrop, Float } from '@/components/backdrop';
-import { PlayerCard } from '@/components/card';
 import { HeroCluster } from '@/components/hero';
+import { OtpBoxes, PhoneField, prettyPhone, ResendTimer, validPhone, type OtpState } from '@/components/otp';
 import { Tile } from '@/components/tile';
-import { Button, Card, Checkbox, Chip, Field, Icon, IconButton, StepBar, taka, tap, Txt, type IconName } from '@/components/ui';
-import { areaCoords } from '@/data/nearby';
-import type { Format, PayoutMethod, Position } from '@/data/types';
+import { Button, Card, Checkbox, Chip, Field, Icon, IconButton, StepBar, taka, tap, Txt } from '@/components/ui';
+import { features } from '@/config/features';
+import { areaCoords, NEARBY_KM, nearestArea, turfsNear } from '@/data/nearby';
+import type { Format, PayoutMethod } from '@/data/types';
 import { locateMe } from '@/hooks/useHere';
 import { ME_ID, useLineUp, type KycInput, type NewTurf } from '@/store/useLineUp';
 import { themed } from '@/theme/scheme';
 import { color, font, KITS, radius, space, spring } from '@/theme/tokens';
 
 const AREAS = ['Dhanmondi', 'Gulshan', 'Banani', 'Mirpur', 'Uttara', 'Mohammadpur', 'Bashundhara'];
-const POSITIONS: { value: Position; label: string; icon: IconName }[] = [
-  { value: 'GK', label: 'Keeper', icon: 'hand-back-left-outline' },
-  { value: 'DEF', label: 'Defender', icon: 'shield-outline' },
-  { value: 'MID', label: 'Midfield', icon: 'swap-horizontal' },
-  { value: 'FWD', label: 'Forward', icon: 'soccer' },
-];
 const FORMATS: Format[] = ['5-a-side', '6-a-side', '7-a-side'];
 const PAYOUTS: { value: PayoutMethod; tone: 'berry' | 'ember' | 'violet' | 'ocean'; caption: string }[] = [
   { value: 'bKash', tone: 'berry', caption: 'Mobile wallet' },
@@ -35,7 +33,7 @@ const PAYOUTS: { value: PayoutMethod; tone: 'berry' | 'ember' | 'violet' | 'ocea
   { value: 'Bank', tone: 'ocean', caption: 'Bank account' },
 ];
 
-type Step = 'role' | 'name' | 'style' | 'turf' | 'newTurf' | 'verify' | 'payout' | 'review' | 'referee';
+type Step = 'email' | 'role' | 'name' | 'phone' | 'username' | 'nearby' | 'turf' | 'newTurf' | 'verify' | 'payout' | 'review' | 'referee';
 type Docs = KycInput['docs'];
 
 const phoneKey = (p: string) => p.replace(/\D/g, '').slice(-10);
@@ -104,11 +102,409 @@ function Stepper({ value, onChange, label }: { value: number; onChange: (v: numb
 }
 
 /**
- * Setting up after the code: who you are and what you'll do. Players are
- * playing in two screens. Owners name their turf, show their ID and say
+ * The player's last step: one permission, then the turfs. Allow location and
+ * every turf within 30 km is listed, nearest first. Say no, or be out of
+ * town, and you pick an area instead. Nothing else is asked.
+ */
+function Nearby({ name, onDone }: { name: string; onDone: (area: string) => void }) {
+  const turfs = useLineUp((s) => s.turfs);
+  const gps = useLineUp((s) => s.here);
+  const [state, setState] = useState<'ask' | 'asking' | 'found' | 'manual'>('ask');
+  const [why, setWhy] = useState<'denied' | 'away' | 'error' | 'skip'>('skip');
+  const [picked, setPicked] = useState('Dhanmondi');
+  const found = state === 'found' && !!gps;
+  const area = found ? nearestArea(gps.coords) : picked;
+  const near = turfsNear(turfs, found ? gps.coords : areaCoords(picked));
+
+  const ask = async () => {
+    tap();
+    setState('asking');
+    const res = await locateMe();
+    if (res === 'ok') return setState('found');
+    setWhy(res);
+    setState('manual');
+  };
+
+  if (state === 'ask' || state === 'asking') {
+    return (
+      <Stage
+        art={
+          <Float depth={1.2} rotate={-8} style={{ alignSelf: 'flex-start' }}>
+            <Art kind="pin" size={96} tone="volt" />
+          </Float>
+        }
+        title={`Turfs near you, ${name.split(' ')[0]}`}
+        body={`Allow location and LineUp lists every turf and open game within ${NEARBY_KM} km. It’s only used while the app is open.`}
+        footer={
+          <>
+            <Button label={state === 'asking' ? 'Finding you…' : 'Use my location'} icon="crosshairs-gps" disabled={state === 'asking'} onPress={ask} />
+            <Button
+              kind="ghost"
+              label="Pick my area instead"
+              onPress={() => {
+                setWhy('skip');
+                setState('manual');
+              }}
+            />
+          </>
+        }>
+        <Card style={{ gap: space.md }}>
+          {[
+            { icon: 'map-marker-radius-outline' as const, text: `Turfs and games within ${NEARBY_KM} km, nearest first` },
+            { icon: 'map-marker-check-outline' as const, text: 'Check in by walking up to the turf' },
+            { icon: 'lock-outline' as const, text: 'Other players never see where you are' },
+          ].map((p) => (
+            <View key={p.text} style={styles.perk}>
+              <View style={styles.perkIcon}>
+                <Icon name={p.icon} size={18} tint={color.accent} />
+              </View>
+              <Txt v="body" style={{ flex: 1 }}>
+                {p.text}
+              </Txt>
+            </View>
+          ))}
+        </Card>
+      </Stage>
+    );
+  }
+
+  const reason =
+    why === 'denied'
+      ? 'Location is off, so pick the area you play in. You can turn it on later in Settings.'
+      : why === 'away'
+        ? 'LineUp is in Dhaka for now. Pick the area you’ll play in.'
+        : why === 'error'
+          ? 'We couldn’t find you just now. Pick the area you play in.'
+          : 'Pick the area you play in. Turfs are listed from the middle of it.';
+  return (
+    <Stage
+      title={near.length ? `${near.length} ${near.length === 1 ? 'turf' : 'turfs'} within ${NEARBY_KM} km` : `No turfs within ${NEARBY_KM} km yet`}
+      body={found ? `You’re near ${area}. Nearest first.` : reason}
+      footer={<Button label="Start playing" icon="soccer" onPress={() => onDone(area)} />}>
+      {!found ? (
+        <View style={styles.wrapRow} accessibilityRole="radiogroup" accessibilityLabel="Your area">
+          {AREAS.map((a) => (
+            <Chip key={a} label={a} active={picked === a} onPress={() => setPicked(a)} />
+          ))}
+        </View>
+      ) : null}
+      <View style={{ gap: space.sm }}>
+        {near.slice(0, 4).map(({ turf, m }, i) => (
+          <Animated.View key={turf.id} entering={FadeInRight.delay(i * 50).springify().damping(spring.step.damping).stiffness(spring.step.stiffness)}>
+            <View style={styles.turfRow} accessible accessibilityLabel={`${turf.name}, ${turf.area}, ${(m / 1000).toFixed(1)} kilometres away, ${taka(turf.pricePerHour)} an hour`}>
+              <View style={styles.turfIcon}>
+                <Icon name={turf.rooftop ? 'office-building-outline' : 'soccer-field'} size={22} tint={color.accent} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Txt v="headline" numberOfLines={1}>
+                  {turf.name}
+                </Txt>
+                <Txt v="caption">
+                  {turf.area}, {(m / 1000).toFixed(1)} km away
+                </Txt>
+              </View>
+              <Txt v="label" tint={color.ink} style={{ fontFamily: font.bodySemi }}>
+                {taka(turf.pricePerHour)}
+              </Txt>
+            </View>
+          </Animated.View>
+        ))}
+        {near.length > 4 ? <Txt v="caption">And {near.length - 4} more on the Play tab.</Txt> : null}
+      </View>
+    </Stage>
+  );
+}
+
+/**
+ * Setting up after the code: who you are and what you'll do. Players give
+ * a name and their location, and they're in. Owners name their turf, show their ID and say
  * where to be paid, then wait a day at most. Referees don't sign up at all:
  * the turf adds their number, and signing in with it is enough.
  */
+/**
+ * Your username is your whole profile name: no real name, email or phone.
+ * Checked as you type. A friend's username here makes you friends and counts
+ * towards their bonus.
+ */
+function UsernameStep({ onDone }: { onDone: (handle: string) => void }) {
+  const me = useLineUp((s) => s.players[ME_ID]);
+  const referred = useBook((s) => s.referredBy);
+  const claimLocal = useBook((s) => s.claimUsername);
+  const [handle, setHandle] = useState(() => (me?.handle && !usernameProblem(me.handle) ? me.handle : suggestUsername(me?.name ?? '')));
+  const [ref, setRef] = useState(referred ?? '');
+  const [check, setCheck] = useState<{ h: string; free: boolean | null } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const shape = usernameProblem(handle);
+  const state: 'idle' | 'checking' | 'free' | 'taken' = shape ? 'idle' : check?.h !== handle ? 'checking' : check.free == null ? 'idle' : check.free ? 'free' : 'taken';
+
+  useEffect(() => {
+    if (shape) return;
+    const t = setTimeout(() => {
+      usernameFree(handle)
+        .then((free) => setCheck({ h: handle, free }))
+        .catch(() => setCheck({ h: handle, free: null }));
+    }, 350);
+    return () => clearTimeout(t);
+  }, [handle, shape]);
+
+  const submit = async () => {
+    if (shape) return setError(shape);
+    if (state === 'taken') return setError(`@${handle} is taken. Try another.`);
+    setBusy(true);
+    setError(null);
+    try {
+      const h = await claimUsername(handle, ref.trim() || null);
+      claimLocal(h, ref.trim() || null);
+      tap('success');
+      onDone(h);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t save that username.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Stage
+      art={
+        <Float depth={1} rotate={10} style={{ alignSelf: 'flex-start' }}>
+          <Art kind="shirt" size={84} tone="volt" />
+        </Float>
+      }
+      title="Pick a username"
+      body="It’s your name on LineUp: on your card, the scoreboard and invites. Friends find you by it."
+      footer={<Button label={busy ? 'Saving…' : 'Continue'} icon="arrow-right" disabled={busy || !!shape || state === 'taken' || state === 'checking'} onPress={submit} />}>
+      <View style={[styles.bigInput, styles.handleRow, (error || state === 'taken') && { borderColor: color.live }]}>
+        <Txt style={styles.at}>@</Txt>
+        <TextInput
+          value={handle}
+          onChangeText={(t) => {
+            setHandle(t.toLowerCase().replace(/[^a-z0-9_.]/g, '').slice(0, 20));
+            setError(null);
+          }}
+          placeholder="rafi.10"
+          placeholderTextColor={color.inkFaint}
+          autoFocus
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="username-new"
+          textContentType="username"
+          accessibilityLabel="Username"
+          onSubmitEditing={submit}
+          style={styles.handleInput}
+        />
+        {state === 'checking' ? <Icon name="timer-sand" size={20} tint={color.inkFaint} /> : state === 'free' ? <Icon name="check-circle" size={22} tint={color.go} /> : state === 'taken' ? <Icon name="close-circle" size={22} tint={color.live} /> : null}
+      </View>
+      <Txt v="label" tint={error || state === 'taken' ? color.live : state === 'free' ? color.go : undefined} accessibilityLiveRegion="polite">
+        {error ?? (state === 'taken' ? `@${handle} is taken.` : state === 'free' ? `@${handle} is yours.` : shape ?? '3 to 20 letters, numbers, dots or underscores.')}
+      </Txt>
+      <Field
+        label="Invited by a friend? (optional)"
+        value={ref}
+        onChangeText={(t) => setRef(t.toLowerCase().replace(/[^a-z0-9_.]/g, ''))}
+        autoCapitalize="none"
+        autoCorrect={false}
+        placeholder="Their username"
+        helper={`You both become friends. You get ৳${WELCOME_CREDIT} off your first game either way.`}
+      />
+    </Stage>
+  );
+}
+
+/**
+ * Every account confirms a mobile number by SMS: Google, Facebook and Apple
+ * don't give us one. It keeps one person to one account, and for owners the
+ * turf's listed number gets them approved straight away.
+ */
+function PhoneStep({ onDone }: { onDone: (e164: string) => void }) {
+  const [digits, setDigits] = useState('');
+  const [sent, setSent] = useState(false);
+  const [code, setCode] = useState('');
+  const [otp, setOtp] = useState<OtpState>('idle');
+  const [nonce, setNonce] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const e164 = `+880${digits}`;
+
+  const send = async () => {
+    if (!validPhone(digits)) return setError('Enter an 11-digit Bangladesh mobile number, like 017 1234 5678.');
+    setBusy(true);
+    setError(null);
+    const r = await sendPhoneCode(e164);
+    setBusy(false);
+    if (r.error) return setError(r.error);
+    setSent(true);
+  };
+
+  const confirm = async (c: string) => {
+    setOtp('busy');
+    setError(null);
+    const r = await confirmPhoneCode(e164, c);
+    if (r.error) {
+      setOtp('error');
+      tap('heavy');
+      return setError(r.error);
+    }
+    setOtp('ok');
+    tap('success');
+    onDone(e164);
+  };
+
+  return (
+    <Stage
+      art={
+        <Float depth={1} rotate={-8} style={{ alignSelf: 'flex-start' }}>
+          <Art kind="shield" size={84} tone="teal" />
+        </Float>
+      }
+      title={sent ? 'Enter the code' : 'Your mobile number'}
+      body={
+        sent
+          ? `Sent to ${prettyPhone(digits)}.`
+          : 'Every LineUp account has one. We text you a code, and other players never see it. Running a turf? Use the number listed for it and you’re approved straight away.'
+      }
+      footer={sent ? <Button kind="ghost" label="Change number" onPress={() => { setSent(false); setCode(''); setOtp('idle'); setError(null); }} /> : <Button label={busy ? 'Sending…' : 'Send code'} icon="message-processing-outline" disabled={busy || !validPhone(digits)} onPress={send} />}>
+      {sent ? (
+        <>
+          <OtpBoxes
+            value={code}
+            state={otp}
+            onChange={(c) => {
+              setCode(c);
+              if (otp === 'error') setOtp('idle');
+              if (c.length === 6) void confirm(c);
+            }}
+          />
+          <ResendTimer
+            nonce={nonce}
+            onResend={() => {
+              setCode('');
+              setNonce((n) => n + 1);
+              void sendPhoneCode(e164);
+            }}
+          />
+        </>
+      ) : (
+        <PhoneField
+          value={digits}
+          onChange={(d) => {
+            setDigits(d);
+            setError(null);
+          }}
+          onSubmit={send}
+          error={!!error}
+          autoFocus
+        />
+      )}
+      {error ? (
+        <Txt v="label" tint={color.live} accessibilityRole="alert">
+          {error}
+        </Txt>
+      ) : null}
+    </Stage>
+  );
+}
+
+/** An email, when the sign-in didn't bring one (a Facebook account made with a phone number). */
+function EmailStep({ onDone }: { onDone: (email: string) => void }) {
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState(false);
+  const [code, setCode] = useState('');
+  const [otp, setOtp] = useState<OtpState>('idle');
+  const [nonce, setNonce] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const send = async () => {
+    if (!validEmail(email)) return setError('Enter an email like name@gmail.com.');
+    setBusy(true);
+    setError(null);
+    const r = await sendEmailCode(email);
+    setBusy(false);
+    if (r.error) return setError(r.error);
+    setSent(true);
+  };
+
+  const confirm = async (c: string) => {
+    setOtp('busy');
+    setError(null);
+    const r = await confirmEmailCode(email, c);
+    if (r.error) {
+      setOtp('error');
+      tap('heavy');
+      return setError(r.error);
+    }
+    setOtp('ok');
+    tap('success');
+    onDone(email.trim().toLowerCase());
+  };
+
+  return (
+    <Stage
+      art={
+        <Float depth={1} rotate={8} style={{ alignSelf: 'flex-start' }}>
+          <Art kind="pin" size={84} tone="teal" />
+        </Float>
+      }
+      title={sent ? 'Check your email' : 'Your email'}
+      body={sent ? `We sent a 6-digit code to ${email.trim().toLowerCase()}.` : 'Your sign-in didn’t share one. Receipts and refunds go here. We never show it to anyone.'}
+      footer={
+        sent ? (
+          <Button kind="ghost" label="Change email" onPress={() => { setSent(false); setCode(''); setOtp('idle'); setError(null); }} />
+        ) : (
+          <Button label={busy ? 'Sending…' : 'Send code'} icon="email-outline" disabled={busy || !validEmail(email)} onPress={send} />
+        )
+      }>
+      {sent ? (
+        <>
+          <OtpBoxes
+            value={code}
+            state={otp}
+            onChange={(c) => {
+              setCode(c);
+              if (otp === 'error') setOtp('idle');
+              if (c.length === 6) void confirm(c);
+            }}
+          />
+          <ResendTimer
+            nonce={nonce}
+            onResend={() => {
+              setCode('');
+              setNonce((n) => n + 1);
+              void sendEmailCode(email);
+            }}
+          />
+        </>
+      ) : (
+        <TextInput
+          value={email}
+          onChangeText={(t) => {
+            setEmail(t.trim());
+            setError(null);
+          }}
+          placeholder="name@gmail.com"
+          placeholderTextColor={color.inkFaint}
+          autoFocus
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          keyboardType="email-address"
+          textContentType="emailAddress"
+          accessibilityLabel="Email"
+          onSubmitEditing={send}
+          style={[styles.bigInput, error ? { borderColor: color.live } : null]}
+        />
+      )}
+      {error ? (
+        <Txt v="label" tint={color.live} accessibilityRole="alert">
+          {error}
+        </Txt>
+      ) : null}
+    </Stage>
+  );
+}
+
 export default function Onboarding() {
   const insets = useSafeAreaInsets();
   const finish = useLineUp((s) => s.finishOnboarding);
@@ -117,7 +513,6 @@ export default function Onboarding() {
   const referees = useLineUp((s) => s.referees);
   const phone = useLineUp((s) => s.session?.phone ?? '');
   const base = useLineUp((s) => s.players[ME_ID]);
-  const games = useLineUp((s) => s.games);
 
   // Did a turf already add this number as a referee?
   const local = Object.values(referees).find((r) => phoneKey(r.phone) === phoneKey(phone));
@@ -129,20 +524,29 @@ export default function Onboarding() {
       .then(setRemoteInvite)
       .catch(() => setRemoteInvite(null));
   }, []);
-  const invite = backendEnabled ? remoteInvite : localInvite;
+  // Referees signing in to their own view comes in version 2; until then everyone here plays or runs a turf.
+  const invite = features.referees ? (backendEnabled ? remoteInvite : localInvite) : null;
 
+  // Every account confirms a mobile number, and an email if the sign-in didn't bring one. First, before anything else.
+  const email = useLineUp((s) => s.session?.email);
+  const [needs, setNeeds] = useState<SignupNeeds | null>(null);
+  useEffect(() => {
+    signupNeeds({ phone, email })
+      .then(setNeeds)
+      .catch(() => setNeeds({ phone: true, email: true }));
+    // Only on arriving: the steps below mark each one done.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [step, setStep] = useState<Step | null>(null);
   const [dir, setDir] = useState<1 | -1>(1);
   const [history, setHistory] = useState<Step[]>([]);
-  const current: Step = step ?? (invite ? 'referee' : 'role');
+  const afterContact: Step = invite ? 'referee' : 'role';
+  const current: Step = step ?? (needs?.email ? 'email' : needs?.phone ? 'phone' : afterContact);
 
   const [role, setRole] = useState<'player' | 'owner'>('player');
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   // Player
-  const [area, setArea] = useState('Dhanmondi');
-  const [position, setPosition] = useState<Position>('MID');
-  const [kit, setKit] = useState<string>(KITS[0].hex);
   // Owner
   const [query, setQuery] = useState('');
   const [turfId, setTurfId] = useState<string | null>(null);
@@ -168,8 +572,9 @@ export default function Onboarding() {
     if (prev) setStep(prev);
   };
 
-  const ownerFlow: Step[] = ['role', 'name', 'turf', 'verify', 'payout', 'review'];
-  const playerFlow: Step[] = ['role', 'name', 'style'];
+  const contact: Step[] = [...(needs?.email ? (['email'] as const) : []), ...(needs?.phone ? (['phone'] as const) : [])];
+  const ownerFlow: Step[] = [...contact, 'role', 'name', 'turf', 'verify', 'payout', 'review'];
+  const playerFlow: Step[] = [...contact, 'role', 'username', 'nearby'];
   const flow = role === 'owner' ? ownerFlow : playerFlow;
   const at = Math.max(0, flow.indexOf(current === 'newTurf' ? 'turf' : current));
 
@@ -261,7 +666,7 @@ export default function Onboarding() {
         <Stage
           title="How will you use LineUp?"
           body="Pick one. You can sign out and switch any time."
-          footer={<Button kind="ghost" label="Use a different number" onPress={signOut} />}>
+          footer={<Button kind="ghost" label="Sign out" onPress={signOut} />}>
           <View style={{ gap: space.md }} accessibilityRole="radiogroup">
             <Tile
               tone="volt"
@@ -270,10 +675,10 @@ export default function Onboarding() {
               role="radio"
               selected={role === 'player' && !!step}
               title="I play"
-              caption="Find games near you, pay with points, build your player card"
+              caption="Book with friends, join a Kickoff, and a player card that grows"
               onPress={() => {
                 setRole('player');
-                go('name');
+                go('username');
               }}
             />
             <Tile
@@ -283,19 +688,21 @@ export default function Onboarding() {
               role="radio"
               selected={role === 'owner' && !!step}
               title="I run a turf"
-              caption="Bookings, earnings, payouts and your referees in one place"
+              caption={features.referees ? 'Bookings, earnings, payouts and your referees in one place' : 'Bookings, earnings and payouts in one place'}
               onPress={() => {
                 setRole('owner');
                 go('name');
               }}
             />
           </View>
-          <View style={styles.note}>
-            <Icon name="whistle-outline" size={20} tint={color.inkDim} />
-            <Txt v="label" style={{ flex: 1 }}>
-              Referee? Ask your turf to add this number. Sign in again and the referee view opens by itself.
-            </Txt>
-          </View>
+          {features.referees ? (
+            <View style={styles.note}>
+              <Icon name="whistle-outline" size={20} tint={color.inkDim} />
+              <Txt v="label" style={{ flex: 1 }}>
+                Referee? Ask your turf to add this number. Sign in again and the referee view opens by itself.
+              </Txt>
+            </View>
+          ) : null}
         </Stage>
       );
       break;
@@ -310,7 +717,7 @@ export default function Onboarding() {
           }
           title={role === 'owner' ? 'Your full name' : 'What should teammates call you?'}
           body={role === 'owner' ? 'As it is on your national ID. Players see your turf’s name, not yours.' : 'It goes on your player card and the scoreboard.'}
-          footer={<Button label="Continue" icon="arrow-right" onPress={() => needName() && go(role === 'owner' ? 'turf' : 'style')} />}>
+          footer={<Button label="Continue" icon="arrow-right" onPress={() => needName() && go(role === 'owner' ? 'turf' : 'nearby')} />}>
           <TextInput
             value={name}
             onChangeText={(t) => {
@@ -324,7 +731,7 @@ export default function Onboarding() {
             autoComplete="name"
             textContentType="name"
             accessibilityLabel="Your name"
-            onSubmitEditing={() => needName() && go(role === 'owner' ? 'turf' : 'style')}
+            onSubmitEditing={() => needName() && go(role === 'owner' ? 'turf' : 'nearby')}
             style={[styles.bigInput, error ? { borderColor: color.live } : null]}
           />
           {error ? (
@@ -336,79 +743,52 @@ export default function Onboarding() {
       );
       break;
 
-    case 'style':
+    case 'email':
       content = (
-        <Stage
-          title="Make it yours"
-          body="Your kit colour lights your card and home. Change anything later."
-          footer={
-            <Button
-              label="Start playing"
-              icon="soccer"
-              onPress={() => {
-                tap('success');
-                finish({ role: 'player', name: name.trim(), profile: { area, position, availability: ['Thu', 'Fri'], kit, number: base.number ?? 10 } });
-              }}
-            />
-          }>
-          <View style={{ alignItems: 'center' }}>
-            <Float depth={0.8} bob={6}>
-              <PlayerCard player={{ ...base, name: name.trim() || 'Your name', position, area, kit }} games={games} width={176} compact />
-            </Float>
-          </View>
-          <View style={styles.kits} accessibilityRole="radiogroup" accessibilityLabel="Kit colour">
-            {KITS.map((k) => (
-              <Pressable
-                key={k.id}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: kit === k.hex }}
-                accessibilityLabel={k.name}
-                onPress={() => {
-                  tap();
-                  setKit(k.hex);
-                }}
-                hitSlop={4}
-                style={[styles.kit, { backgroundColor: k.hex }, kit === k.hex && styles.kitOn]}
-              />
-            ))}
-          </View>
-          <View style={{ gap: space.sm }}>
-            <Txt v="label" tint={color.ink}>
-              Where you play
-            </Txt>
-            <View style={styles.positions} accessibilityRole="radiogroup">
-              {POSITIONS.map((p) => {
-                const on = position === p.value;
-                return (
-                  <Pressable
-                    key={p.value}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: on }}
-                    onPress={() => {
-                      tap();
-                      setPosition(p.value);
-                    }}
-                    style={[styles.position, on && { backgroundColor: color.accent, borderColor: color.accent }]}>
-                    <Icon name={p.icon} size={22} tint={on ? color.onAccent : color.inkDim} />
-                    <Txt v="label" tint={on ? color.onAccent : color.ink}>
-                      {p.label}
-                    </Txt>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-          <View style={{ gap: space.sm }}>
-            <Txt v="label" tint={color.ink}>
-              Your area
-            </Txt>
-            <View style={styles.wrapRow}>
-              {AREAS.map((a) => (
-                <Chip key={a} label={a} active={area === a} onPress={() => setArea(a)} />
-              ))}
-            </View>
-          </View>
-        </Stage>
+        <EmailStep
+          onDone={(e) => {
+            const session = useLineUp.getState().session;
+            if (session) useLineUp.setState({ session: { ...session, email: e } });
+            go(needs?.phone ? 'phone' : afterContact);
+          }}
+        />
+      );
+      break;
+
+    case 'phone':
+      content = (
+        <PhoneStep
+          onDone={(e164) => {
+            const session = useLineUp.getState().session;
+            if (session) useLineUp.setState({ session: { ...session, phone: e164 } });
+            if (!account) setAccount(`0${e164.slice(-10)}`);
+            go(afterContact);
+          }}
+        />
+      );
+      break;
+
+    case 'username':
+      content = (
+        <UsernameStep
+          onDone={(handle) => {
+            setName(handle);
+            go('nearby');
+          }}
+        />
+      );
+      break;
+
+    case 'nearby':
+      content = (
+        <Nearby
+          name={name.trim()}
+          onDone={(area) => {
+            tap('success');
+            // Kit, number, position and the rest have sensible defaults; Settings changes them.
+            finish({ role: 'player', name: name.trim(), profile: { area, position: 'MID', availability: ['Thu', 'Fri'], kit: KITS[0].hex, number: base.number ?? 10 } });
+          }}
+        />
       );
       break;
 
@@ -716,7 +1096,10 @@ export default function Onboarding() {
     }
   }
 
-  if (backendEnabled && remoteInvite === undefined) return <View style={{ flex: 1, backgroundColor: color.bg }}><Backdrop /></View>;
+  if (features.referees && backendEnabled && remoteInvite === undefined) return <View style={{ flex: 1, backgroundColor: color.bg }}><Backdrop /></View>;
+
+  // Until we know whether a number or email is still owed, show nothing to tap.
+  if (!needs) content = <Stage title="One moment" body="Checking your account…" />;
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: color.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -746,6 +1129,9 @@ const styles = themed(() =>
   StyleSheet.create({
     wrap: { flex: 1, paddingHorizontal: space.lg, gap: space.lg, width: '100%', maxWidth: 560, alignSelf: 'center' },
     top: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 },
+    handleRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+    at: { fontFamily: font.bodyBold, fontSize: 28, color: color.inkFaint },
+    handleInput: { flex: 1, minWidth: 0, fontFamily: font.bodyBold, fontSize: 28, color: color.ink, paddingVertical: 0 },
     bigInput: {
       minHeight: 68,
       borderRadius: radius.card,
@@ -760,11 +1146,6 @@ const styles = themed(() =>
     note: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.card, backgroundColor: color.glass, borderWidth: 1, borderColor: color.glassLine },
     perk: { flexDirection: 'row', alignItems: 'center', gap: space.md },
     perkIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: color.accentSoft, alignItems: 'center', justifyContent: 'center' },
-    kits: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, justifyContent: 'center' },
-    kit: { width: 40, height: 40, borderRadius: 20, borderWidth: 3, borderColor: 'transparent' },
-    kitOn: { borderColor: color.ink, transform: [{ scale: 1.12 }] },
-    positions: { flexDirection: 'row', gap: space.sm },
-    position: { flex: 1, minHeight: 72, alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: radius.md + 2, borderWidth: 1, borderColor: color.glassLine, backgroundColor: color.glass },
     wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
     turfRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.card, borderWidth: 1.5, borderColor: color.glassLine, backgroundColor: color.glass },
     turfIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: color.accentSoft, alignItems: 'center', justifyContent: 'center' },

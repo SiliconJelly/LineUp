@@ -61,13 +61,17 @@ export function Tile({
 }) {
   const t = vivid[tone];
   const press = usePressScale();
+  // White tiles take dark rings and a dark tag; lime and black take white ones.
+  const white = t.from === '#FFFFFF';
+  const mark = white ? '#090A09' : '#FFFFFF';
+  const pick = t.ink === '#090A09' ? '#090A09' : '#C6F432';
   const body = (
-    <Animated.View style={[styles.tile, { minHeight: heights[size] }, selected && styles.selected, press.style]}>
+    <Animated.View style={[styles.tile, { minHeight: heights[size] }, selected && { borderWidth: 3, borderColor: pick }, press.style]}>
       <LinearGradient colors={[t.from, t.to]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
       {/* Two quiet rings: depth without another colour. */}
       <Svg style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden>
-        <Circle cx="92%" cy="8%" r={heights[size] * 0.62} fill="none" stroke="#FFFFFF" strokeOpacity={0.16} strokeWidth={18} />
-        <Circle cx="96%" cy="0%" r={heights[size] * 0.3} fill="#FFFFFF" fillOpacity={0.1} />
+        <Circle cx="92%" cy="8%" r={heights[size] * 0.62} fill="none" stroke={mark} strokeOpacity={white ? 0.05 : 0.16} strokeWidth={18} />
+        <Circle cx="96%" cy="0%" r={heights[size] * 0.3} fill={mark} fillOpacity={white ? 0.04 : 0.1} />
       </Svg>
       {art ? (
         <Float depth={0.55} bob={0} rotate={-8} style={[styles.art, { width: artSizes[size], height: artSizes[size] }]}>
@@ -75,7 +79,7 @@ export function Tile({
         </Float>
       ) : null}
       {badge ? (
-        <View style={styles.badge}>
+        <View style={[styles.badge, { backgroundColor: t.ink === '#FFFFFF' ? 'rgba(255,255,255,0.18)' : 'rgba(9,10,9,0.1)' }]}>
           <Text style={[styles.badgeText, { color: t.ink }]}>{badge}</Text>
         </View>
       ) : null}
@@ -92,8 +96,8 @@ export function Tile({
       </View>
       {children}
       {selected ? (
-        <View style={styles.check}>
-          <Icon name="check-bold" size={16} tint={t.to} />
+        <View style={[styles.check, { backgroundColor: pick }]}>
+          <Icon name="check-bold" size={16} tint={pick === '#090A09' ? '#FFFFFF' : '#090A09'} />
         </View>
       ) : null}
     </Animated.View>
@@ -118,8 +122,7 @@ export function Tile({
 }
 
 const styles = StyleSheet.create({
-  tile: { borderRadius: radius.tile, padding: space.lg, overflow: 'hidden', gap: space.xs },
-  selected: { borderWidth: 3, borderColor: '#FFFFFF' },
+  tile: { borderRadius: radius.tile, padding: space.lg, overflow: 'hidden', gap: space.xs, borderWidth: 1, borderColor: 'rgba(128, 134, 124, 0.22)' },
   art: { position: 'absolute', top: -6, right: -4 },
   badge: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.22)' },
   badgeText: { fontFamily: font.bodySemi, fontSize: 12, lineHeight: 18 },

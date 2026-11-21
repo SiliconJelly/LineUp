@@ -135,7 +135,6 @@ const blank = (name = ''): Partial<State> => ({
   members: {},
   payments: {},
   games: {},
-  walletTxns: [],
   referees: {},
   blocked: [],
   shopItems: {},
@@ -145,10 +144,10 @@ const blank = (name = ''): Partial<State> => ({
 });
 
 /** Signed in (or still signed in from last time): find out who this is and load their world. */
-export async function begin(uid: string, phone: string) {
+export async function begin(uid: string, phone: string, email?: string) {
   setMe(uid);
   try {
-    const session = await loadSession(phone);
+    const session = { ...(await loadSession(phone)), email: email || undefined };
     useLineUp.setState({ ...blank(session.name), session, themePref: useLineUp.getState().themePref });
     if (session.userId) await refresh();
     else useSync.setState({ ready: true, error: null });
@@ -161,7 +160,7 @@ export async function begin(uid: string, phone: string) {
 export function reloadSession() {
   const uid = myUid();
   const session = useLineUp.getState().session;
-  return uid && session ? begin(uid, session.phone) : Promise.resolve();
+  return uid && session ? begin(uid, session.phone, session.email) : Promise.resolve();
 }
 
 /** Signed out, here or on another device. */
@@ -189,17 +188,6 @@ export async function verifyCode(digits: string, token: string) {
   // BackendBridge hears the sign-in and loads everything.
 }
 
-/**
- * A points top-up by Bangla QR: the server records it as pending at the
- * amount asked and gives back the reference that goes in the QR. Your bank or
- * wallet app pays it; the acquirer's notification settles it on the server.
- */
-export async function startQrTopUp(amount: number) {
-  const r = await rpc<{ payment_id: string; merchant_txn_id: string; amount: number }[]>('start_payment', { purpose: 'topup', ref: null, method: 'Bangla QR', asked: amount });
-  const row = Array.isArray(r) ? r[0] : null;
-  if (!row) throw new Error('Couldn’t start the top-up.');
-  return { id: row.payment_id, txn: row.merchant_txn_id, amount: row.amount };
-}
 
 /** Where a payment you started has got to. */
 export async function paymentStatus(id: string): Promise<'pending' | 'paid' | 'failed' | string> {
@@ -310,7 +298,8 @@ let installed = false;
  * or reloaded and the reason shows as a toast.
  */
 export function installBackend() {
-  if (installed || !supabase) return;
+  // Not while the dev server renders pages: there's no storage there, and the app installs it on load.
+  if (installed || !supabase || typeof window === 'undefined') return;
   installed = true;
   const auth = supabase.auth;
   const orig = useLineUp.getState();
@@ -486,26 +475,6 @@ export function installBackend() {
     },
 
     /* At the turf */
-    buyAtTurf: (turfId, lines) => {
-      const r = orig.buyAtTurf(turfId, lines);
-      if ('error' in r) return r;
-      const here = st().here?.coords;
-      server(async () => {
-        const rows = await rpc<{ order_id: string; code: string; total: number }[]>('buy_at_turf', {
-          t: turfId,
-          lines: lines.map((l) => ({ item_id: l.itemId, qty: l.qty, size: l.size ?? null })),
-          lat: here?.lat ?? null,
-          lng: here?.lng ?? null,
-        });
-        const row = rows[0];
-        if (!row) return;
-        // Keep the phone's id so the open receipt stays put; show the code the turf will check.
-        alias(r.id, row.order_id);
-        useLineUp.setState((s) => (s.orders[r.id] ? { orders: { ...s.orders, [r.id]: { ...s.orders[r.id], code: row.code, total: row.total } } } : s));
-        refreshSoon();
-      });
-      return r;
-    },
     markOrder: (orderId, status) => {
       orig.markOrder(orderId, status);
       server(() => rpc('mark_order', { o: serverId(orderId), next: status }));
@@ -645,8 +614,3 @@ export function installBackend() {
   });
 }
 
-/** Pay from your LineUp balance at the server's price. */
-export async function payWithWallet(purpose: string, ref: string | null, amount?: number) {
-  await rpc('pay_with_wallet', { purpose, ref: ref && serverId(ref), asked: amount ?? null });
-  await refresh();
-}

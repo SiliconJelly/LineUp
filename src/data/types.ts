@@ -60,6 +60,10 @@ export interface Team {
   wants?: Position[];
 }
 
+/** Slot lengths a turf sells, in minutes. */
+export type SlotMinutes = 60 | 90 | 120;
+export type SlotRates = Record<SlotMinutes, number>;
+
 export interface Turf {
   id: string;
   name: string;
@@ -68,6 +72,11 @@ export interface Turf {
   rooftop: boolean;
   formats: Format[];
   pricePerHour: number;
+  /**
+   * What a slot costs, by length in minutes. Agreed with LineUp when the turf
+   * joins and fixed after that: owners see it, only LineUp changes it.
+   */
+  rates?: SlotRates;
   rating: number;
   amenities: string[];
   /** Slots for tonight, by start hour (24h). */
@@ -291,6 +300,8 @@ export interface Session {
   userId: string;
   role: Role;
   phone: string;
+  /** Confirmed at sign-up, from Google, Facebook or Apple, or typed in and confirmed by a code. */
+  email?: string;
   name: string;
   /** The turf an owner runs. */
   turfId?: string;
@@ -339,26 +350,120 @@ export interface Payment {
   at: number;
 }
 
-/* ---------- Wallet ---------- */
+/* ---------- Paying ---------- */
 
-/** How money came in or went out. EPS covers wallets, cards, banks and Bangla QR. */
-export type WalletMethod = 'bKash' | 'Nagad' | 'Rocket' | 'Card' | 'Bank' | 'Bangla QR' | 'Wallet';
+/** How a payment was made: the gateway's wallets, cards and banks, or LineUp credit. */
+export type WalletMethod = 'bKash' | 'Nagad' | 'Rocket' | 'Card' | 'Bank' | 'Bangla QR' | 'Credit';
 
-export interface WalletTxn {
+/* ---------- Booking in shares ---------- */
+
+/** Squad: you and friends fill the pitch. Kickoff: your team brings all but two a side, LineUp adds solo players. */
+export type BookKind = 'squad' | 'kickoff';
+
+/** One player's place in a game, and their share of the pitch. */
+export interface Spot {
+  playerId: string;
+  side: Side;
+  via: 'host' | 'friend' | 'team' | 'solo';
+  teamId?: string;
+  /** When their share was paid. */
+  paidAt?: number;
+  /** Taka of LineUp credit that went towards it. */
+  credit?: number;
+  /** A solo player LineUp added pays by then, or the spot goes to the next one. */
+  payBy?: number;
+  /** Where they play and the number on their back. LineUp deals these out; the organiser and the player can change them. */
+  position?: Position;
+  shirt?: number;
+}
+
+/** A pitch booked in equal shares: held until everyone pays, then confirmed. */
+export interface SlotGame {
   id: string;
-  /** Positive is money in, negative is money out, in taka. */
+  turfId: string;
+  /** The night it's for, YYYY-MM-DD. A 1am slot belongs to the night before. */
+  date: string;
+  hour: number;
+  minutes: 60 | 90;
+  perSide: number;
+  kind: BookKind;
+  status: 'forming' | 'confirmed' | 'cancelled';
+  /** The whole pitch, and each player's equal share of it. */
+  price: number;
+  share: number;
+  hostId: string;
+  teamId?: string;
+  /** The team that took on a Kickoff. */
+  teamB?: string;
+  /** The slot is let go then, unless every share is in. */
+  holdUntil?: number;
+  /** What each side wears, as hex. */
+  kits?: { A: string; B: string };
+  /** Invite links: one for a squad, one per side for a Kickoff. */
+  invites: { code: string; side?: Side }[];
+  spots: Spot[];
+  /** Players in it, for an open Kickoff whose roster you can't see yet. */
+  playerCount?: number;
+  createdAt: number;
+}
+
+/** Taka off future shares. LineUp pays it; the turf always gets the full share. */
+export interface Credit {
+  id: string;
   amount: number;
+  kind: 'welcome' | 'referral' | 'kickoff' | 'spent' | 'returned' | 'revoked' | 'reschedule' | 'expired';
   title: string;
-  kind: 'topup' | 'booking' | 'membership' | 'entry' | 'qr' | 'prize' | 'split' | 'shop' | 'refund';
-  method: WalletMethod;
   at: number;
-  /** EPS transaction id, when the money moved through the gateway. */
-  ref?: string;
+  gameId?: string;
+  /** Reschedule credit: spendable only at this turf, while your pass there lasts. */
+  turfId?: string;
+}
+
+/** 30 days after your team cancels a booked game: priority at that turf, and its reschedule credit. */
+export interface ReschedulePass {
+  turfId: string;
+  until: number;
+}
+
+/** A player with no team waiting for a Kickoff spot. */
+export interface SoloRequest {
+  id: string;
+  date: string;
+  hourFrom: number;
+  hourTo: number;
+  position?: Position;
+  /** How far they'll travel, in km. LineUp picks the pitch. */
+  km?: number;
+  status: 'waiting' | 'matched' | 'cancelled';
+  gameId?: string;
+  at: number;
+}
+
+/** Time a turf can't sell: from its Google calendar, or blocked in the app. */
+export interface TurfBlock {
+  id: string;
+  turfId: string;
+  startsAt: number;
+  endsAt: number;
+  title: string;
+  source: 'owner' | 'calendar';
+  /** A walk-in sold at the desk, or time not for sale. Blocks by default. */
+  kind?: 'block' | 'walkin';
+  /** What a walk-in pays: the turf's rate for its length. */
+  price?: number;
+}
+
+/** The Google calendar LineUp keeps for a turf. */
+export interface TurfCalendar {
+  turfId: string;
+  shareWith: string;
+  calendarId: string;
+  syncedAt?: number;
 }
 
 /* ---------- At the turf: rentals and drinks ---------- */
 
-/** Something a turf rents out at the desk, or sells from its Bangla QR vending machine. Priced in points (1 point is ৳1). */
+/** Something a turf rents out at the desk, or sells from its Bangla QR vending machine. Priced in taka. */
 export interface ShopItem {
   id: string;
   turfId: string;
@@ -370,7 +475,7 @@ export interface ShopItem {
   /** How many are free right now. Rentals come back, drinks don't. */
   stock: number;
   /** Which art to draw for it. */
-  art: 'boot' | 'shirt' | 'ball' | 'gloves' | 'bib' | 'can' | 'bottle' | 'cone' | 'redbull';
+  art: 'boot' | 'shirt' | 'ball' | 'gloves' | 'bib' | 'can' | 'bottle' | 'cone' | 'redbull' | 'monster';
   /** Tile colour. */
   tone: 'volt' | 'carbon' | 'violet' | 'ocean' | 'teal' | 'coral' | 'berry' | 'turf' | 'ember' | 'sun';
   /** Boot and kit sizes the player picks from. */
@@ -397,7 +502,7 @@ export interface ShopOrder {
   /**
    * Rentals: paid, then handed over at the desk, then returned.
    * Machine drinks: waiting for the wallet app, paid, dropping, then dispensed;
-   * or failed (money back as points) or cancelled before paying.
+   * or failed (money owed back) or cancelled before paying.
    */
   status: 'awaiting_payment' | 'paid' | 'dispensing' | 'dispensed' | 'failed' | 'cancelled' | 'collected' | 'returned' | 'refunded';
   /** Four digits the desk or the machine checks. */
@@ -421,6 +526,10 @@ export interface VendingMachine {
   id: string;
   turfId: string;
   name: string;
+  /** Exactly where it stands at the turf: "Pitch-side, by the home bench". */
+  spot?: string;
+  /** Inside temperature the machine last reported, in °C. */
+  tempC?: number;
   firmware?: string;
   /** Last time it reached the server. Over two minutes ago means offline. */
   lastSeen?: number;

@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { backendEnabled, problem } from '@/backend/client';
-import { payWithWallet, refresh } from '@/backend/sync';
-import type { WalletMethod, WalletTxn } from '@/data/types';
+import { refresh } from '@/backend/sync';
+import type { WalletMethod } from '@/data/types';
 import { checkout, confirmTest, type Order } from '@/payments/checkout';
-import { useLineUp, walletBalance } from '@/store/useLineUp';
+import { useLineUp } from '@/store/useLineUp';
 import { themed } from '@/theme/scheme';
 import { color, font, radius, space } from '@/theme/tokens';
 
@@ -18,20 +18,17 @@ export const methodIcons: Record<WalletMethod, IconName> = {
   Card: 'credit-card-outline',
   Bank: 'bank-outline',
   'Bangla QR': 'qrcode',
-  Wallet: 'wallet-outline',
+  Credit: 'tag-outline',
 };
-
-/** An order id when the caller didn't give one: what it's for and when. */
-const orderIdFor = (kind: string) => `${kind}-${Date.now()}`;
 
 const TEST_METHODS: WalletMethod[] = ['bKash', 'Nagad', 'Rocket', 'Card', 'Bank', 'Bangla QR'];
 
-type Phase = { k: 'choose' } | { k: 'working' } | { k: 'test'; txn?: string } | { k: 'done'; method: WalletMethod } | { k: 'error'; message: string };
+type Phase = { k: 'ready' } | { k: 'working' } | { k: 'test'; txn?: string } | { k: 'done'; method: WalletMethod; paid: number; off: number } | { k: 'error'; message: string };
 
 /**
- * One way to pay everywhere in LineUp: from your balance, or through EPS
- * (bKash, Nagad, Rocket, cards, banks and Bangla QR). Top-ups only use EPS.
- * Records the money movement in the wallet, then calls `onPaid`.
+ * One way to pay in LineUp: the gateway's secure checkout (bKash, Nagad,
+ * Rocket, cards, banks, Bangla QR). There's no balance to pay from. A
+ * discount, when there is one, is shown and already taken off `amount`.
  */
 export function PaySheet({
   open,
@@ -41,121 +38,73 @@ export function PaySheet({
   kind,
   orderId,
   onPaid,
-  amountOptions,
   order,
+  discount = 0,
 }: {
   open: boolean;
   onClose: () => void;
+  /** What's charged, after any discount. */
   amount: number;
   /** What it's for, as the receipt will say it. */
   title: string;
-  kind: WalletTxn['kind'];
-  /** Your order id. Made up from the kind and time if you leave it out. */
+  kind: 'share' | 'booking' | 'membership' | 'entry' | 'qr';
   orderId?: string;
   /** Runs once the money is confirmed. */
   onPaid: (p: { method: WalletMethod; ref?: string }) => void;
-  /** For top-ups: amounts to pick from. */
-  amountOptions?: number[];
   /**
-   * What the server charges for, when the app has a backend: it looks the price
-   * up itself. A function runs first, to make the membership or cup entry
-   * that's being paid for.
+   * What the server charges for, when the app has a backend: it looks the
+   * price up itself. A function runs first, to make what's being paid for.
    */
   order?: Order | (() => Promise<Order>);
+  /** Taka of credit taken off the price, shown on the receipt. */
+  discount?: number;
 }) {
-  const [chosen, setChosen] = useState<number | null>(null);
-  const amt = chosen ?? amount;
-  const balance = useLineUp(walletBalance);
   const me = useLineUp((s) => s.session);
-  const topUp = useLineUp((s) => s.topUp);
-  const spend = useLineUp((s) => s.spend);
-  const isTopUp = kind === 'topup';
-  const canWallet = !isTopUp && balance >= amt;
-  const [source, setSource] = useState<'wallet' | 'eps' | null>(null);
-  const [phase, setPhase] = useState<Phase>({ k: 'choose' });
-  const pick = source ?? (canWallet ? 'wallet' : 'eps');
+  const [phase, setPhase] = useState<Phase>({ k: 'ready' });
 
   const close = () => {
-    setPhase({ k: 'choose' });
-    setSource(null);
-    setChosen(null);
+    setPhase({ k: 'ready' });
     onClose();
   };
 
-  /** Money arrived through EPS: top-ups stay in the wallet, purchases pass straight through. */
-  const settleEps = (method: WalletMethod, ref: string) => {
-    if (backendEnabled) {
-      // The server recorded it when EPS confirmed; fetch the new balance and records.
-      void refresh();
-    } else {
-      topUp(amt, method, ref);
-      if (!isTopUp) spend(amt, title, kind, method);
-    }
+  const settled = (method: WalletMethod, ref: string) => {
+    if (backendEnabled) void refresh();
     tap('success');
-    setPhase({ k: 'done', method });
+    // What was paid, kept as it was: the credit is spent the moment this lands.
+    setPhase({ k: 'done', method, paid: amount, off: discount });
     onPaid({ method, ref });
   };
 
-  /** What the server is being asked to charge for, made first if it doesn't exist yet. */
-  const resolveOrder = async (): Promise<Order | undefined> => (typeof order === 'function' ? order() : order);
-
   const pay = async () => {
-    if (backendEnabled) return payLive();
-    if (pick === 'wallet') {
-      if (!spend(amt, title, kind)) return setPhase({ k: 'error', message: `Your balance is ${taka(balance)}. Top up or pay with EPS.` });
-      tap('success');
-      setPhase({ k: 'done', method: 'Wallet' });
-      onPaid({ method: 'Wallet' });
-      return;
-    }
-    setPhase({ k: 'working' });
-    const r = await checkout({ amount: amt, purpose: title, orderId: orderId ?? orderIdFor(kind), customer: { name: me?.name ?? '', phone: me?.phone ?? '' } });
-    if (r.kind === 'test') setPhase({ k: 'test' });
-    else if (r.kind === 'paid') settleEps(r.method, r.ref);
-    else if (r.kind === 'cancelled') setPhase({ k: 'choose' });
-    else setPhase({ k: 'error', message: r.message });
-  };
-
-  /** With a backend: the server prices it, takes it from the balance or settles it with EPS. */
-  const payLive = async () => {
     setPhase({ k: 'working' });
     try {
-      const o = await resolveOrder();
-      if (!o) throw new Error('This can’t be paid for in the app yet.');
-      if (pick === 'wallet') {
-        await payWithWallet(o.purpose, o.ref ?? null, o.purpose === 'desk' ? amt : undefined);
-        tap('success');
-        setPhase({ k: 'done', method: 'Wallet' });
-        onPaid({ method: 'Wallet' });
-        return;
-      }
-      const r = await checkout({ amount: amt, purpose: title, orderId: orderId ?? orderIdFor(kind), customer: { name: me?.name ?? '', phone: me?.phone ?? '' }, order: o });
+      const o = typeof order === 'function' ? await order() : order;
+      if (backendEnabled && !o) throw new Error('This can’t be paid for in the app yet.');
+      const r = await checkout({ amount, purpose: title, orderId: orderId ?? `${kind}-${Date.now()}`, customer: { name: me?.name ?? 'LineUp player', phone: '' }, order: o });
       if (r.kind === 'test') setPhase({ k: 'test', txn: r.txn });
-      else if (r.kind === 'paid') settleEps(r.method, r.ref);
-      else if (r.kind === 'cancelled') setPhase({ k: 'choose' });
+      else if (r.kind === 'paid') settled(r.method, r.ref);
+      else if (r.kind === 'cancelled') setPhase({ k: 'ready' });
       else setPhase({ k: 'error', message: r.message });
     } catch (e) {
       setPhase({ k: 'error', message: problem(e) });
     }
   };
 
-  /** Test mode on a development server: the server marks it paid, as EPS would. */
+  /** Test mode on a development server: marked paid, as the gateway would. */
   const testPay = (m: WalletMethod) => {
     setPhase({ k: 'working' });
     if (backendEnabled && phase.k === 'test' && phase.txn) {
       const txn = phase.txn;
       confirmTest(txn)
-        .then(() => settleEps(m, txn))
+        .then(() => settled(m, txn))
         .catch((e) => setPhase({ k: 'error', message: problem(e) }));
       return;
     }
-    setTimeout(() => settleEps(m, `TEST-${Date.now().toString().slice(-8)}`), 1100);
+    setTimeout(() => settled(m, `TEST-${Date.now().toString().slice(-8)}`), 900);
   };
 
-  const sheetTitle = phase.k === 'done' ? (isTopUp ? 'Money added' : 'Paid') : isTopUp ? `Top up ${taka(amt)}` : `Pay ${taka(amt)}`;
-
   return (
-    <Sheet open={open} title={sheetTitle} onClose={close}>
+    <Sheet open={open} title={phase.k === 'done' ? 'Paid' : `Pay ${taka(amount)}`} onClose={close}>
       <View style={styles.body}>
         {phase.k === 'done' ? (
           <View style={styles.centre}>
@@ -163,10 +112,11 @@ export function PaySheet({
               <Icon name="check" size={30} tint={color.onAccent} />
             </View>
             <Txt v="title" style={{ fontFamily: font.display, fontSize: 40, lineHeight: 44 }}>
-              {taka(amt)}
+              {taka(phase.paid)}
             </Txt>
             <Txt v="dim" style={{ textAlign: 'center' }}>
-              {isTopUp ? `Added with ${phase.method}. Your balance is ${taka(balance)}.` : `${title}. Paid with ${phase.method === 'Wallet' ? 'your LineUp balance' : phase.method}.`}
+              {title}. Paid with {phase.method}
+              {phase.off ? `, ${taka(phase.off)} off with your credit` : ''}.
             </Txt>
             <Button label="Done" style={{ alignSelf: 'stretch' }} onPress={close} />
           </View>
@@ -180,7 +130,7 @@ export function PaySheet({
             <View style={styles.testBanner} accessibilityRole="alert">
               <Icon name="flask-outline" size={18} tint={color.warn} />
               <Txt v="label" tint={color.warn} style={{ flex: 1 }}>
-                Test mode. EPS isn’t connected on this server yet, so no money moves. Pick how you’d pay.
+                Test mode. The payment gateway isn’t connected here, so no money moves. Pick how you’d pay.
               </Txt>
             </View>
             <View style={styles.grid}>
@@ -188,7 +138,7 @@ export function PaySheet({
                 <Pressable
                   key={m}
                   accessibilityRole="button"
-                  accessibilityLabel={`Pay ${taka(amt)} with ${m}, test mode`}
+                  accessibilityLabel={`Pay ${taka(amount)} with ${m}, test mode`}
                   onPress={() => testPay(m)}
                   style={({ pressed }) => [styles.method, pressed && { backgroundColor: color.surfaceAlt }]}>
                   <Icon name={methodIcons[m]} tint={color.ink} />
@@ -198,55 +148,46 @@ export function PaySheet({
                 </Pressable>
               ))}
             </View>
-            <Button kind="ghost" label="Back" onPress={() => setPhase({ k: 'choose' })} />
+            <Button kind="ghost" label="Back" onPress={() => setPhase({ k: 'ready' })} />
           </View>
         ) : (
           <View style={{ gap: space.md }}>
-            {amountOptions ? (
-              <View style={styles.amounts} accessibilityRole="radiogroup" accessibilityLabel="Amount">
-                {amountOptions.map((a) => (
-                  <Pressable
-                    key={a}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: a === amt }}
-                    onPress={() => {
-                      tap();
-                      setChosen(a);
-                    }}
-                    style={[styles.amount, a === amt && { borderColor: color.accent, backgroundColor: color.accentSoft }]}>
-                    <Txt v="headline" style={{ fontFamily: font.display, fontSize: 22 }} tint={a === amt ? color.accent : color.ink}>
-                      {taka(a)}
-                    </Txt>
-                  </Pressable>
-                ))}
+            <View style={styles.receipt}>
+              <Txt v="dim" style={{ flex: 1 }}>
+                {title}
+              </Txt>
+              <Txt v="headline" style={styles.num}>
+                {taka(amount + discount)}
+              </Txt>
+            </View>
+            {discount ? (
+              <View style={styles.receipt}>
+                <View style={styles.row}>
+                  <Icon name="tag-outline" size={16} tint={color.accent} />
+                  <Txt v="label" tint={color.ink}>
+                    Your credit
+                  </Txt>
+                </View>
+                <Txt v="headline" tint={color.go} style={styles.num}>
+                  −{taka(discount)}
+                </Txt>
               </View>
             ) : null}
-            <Txt v="dim">{title}</Txt>
-            <View style={{ gap: space.sm }} accessibilityRole="radiogroup">
-              {!isTopUp ? (
-                <Option
-                  icon="wallet-outline"
-                  title="LineUp balance"
-                  body={canWallet ? `${taka(balance)} available` : `${taka(balance)} available. Top up ${taka(amt - balance)} more to use it`}
-                  selected={pick === 'wallet'}
-                  disabled={!canWallet}
-                  onPress={() => setSource('wallet')}
-                />
-              ) : null}
-              <Option
-                icon="shield-lock-outline"
-                title="bKash, Nagad, card or bank"
-                body="Secure checkout by EPS. Rocket and Bangla QR too."
-                selected={pick === 'eps'}
-                onPress={() => setSource('eps')}
-              />
+            <View style={styles.option}>
+              <View style={styles.optionIcon}>
+                <Icon name="shield-lock-outline" tint={color.ink} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Txt v="headline">bKash, Nagad, card or bank</Txt>
+                <Txt v="label">Secure checkout. Rocket and Bangla QR too.</Txt>
+              </View>
             </View>
             {phase.k === 'error' ? (
               <Txt v="label" tint={color.live} accessibilityRole="alert">
                 {phase.message}
               </Txt>
             ) : null}
-            <Button icon={pick === 'wallet' ? 'check' : 'lock-outline'} label={`${isTopUp ? 'Add' : 'Pay'} ${taka(amt)}`} onPress={pay} />
+            <Button icon="lock-outline" label={`Pay ${taka(amount)}`} onPress={pay} />
           </View>
         )}
       </View>
@@ -254,49 +195,18 @@ export function PaySheet({
   );
 }
 
-function Option({ icon, title, body, selected, disabled, onPress }: { icon: IconName; title: string; body: string; selected: boolean; disabled?: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityState={{ selected, disabled }}
-      accessibilityLabel={`${title}. ${body}`}
-      disabled={disabled}
-      onPress={() => {
-        tap();
-        onPress();
-      }}
-      style={[styles.option, selected && { borderColor: color.accent, backgroundColor: color.accentSoft }, disabled && { opacity: 0.5 }]}>
-      <View style={styles.optionIcon}>
-        <Icon name={icon} tint={selected ? color.accent : color.ink} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Txt v="headline">{title}</Txt>
-        <Txt v="label">{body}</Txt>
-      </View>
-      <Icon name={selected ? 'radiobox-marked' : 'radiobox-blank'} tint={selected ? color.accent : color.lineStrong} />
-    </Pressable>
-  );
-}
-
-const styles = themed(() => StyleSheet.create({
-  body: { padding: space.lg, gap: space.md },
-  centre: { alignItems: 'center', gap: space.md },
-  tick: { width: 56, height: 56, borderRadius: 28, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center' },
-  testBanner: { flexDirection: 'row', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: color.warnSoft },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  amounts: { flexDirection: 'row', gap: space.sm },
-  amount: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, borderWidth: 1.5, borderColor: color.line },
-  method: {
-    width: '31.5%',
-    minHeight: 72,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: color.line,
-    backgroundColor: color.surface,
-  },
-  option: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1.5, borderColor: color.line },
-  optionIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
-}));
+const styles = themed(() =>
+  StyleSheet.create({
+    body: { padding: space.lg, gap: space.md },
+    centre: { alignItems: 'center', gap: space.md },
+    tick: { width: 56, height: 56, borderRadius: 28, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center' },
+    testBanner: { flexDirection: 'row', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: color.warnSoft },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+    method: { width: '31.5%', minHeight: 72, alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface },
+    receipt: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+    row: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
+    num: { fontVariant: ['tabular-nums'] },
+    option: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1.5, borderColor: color.accent, backgroundColor: color.accentSoft },
+    optionIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  }),
+);

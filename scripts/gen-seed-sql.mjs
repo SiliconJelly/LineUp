@@ -31,8 +31,8 @@ sql += refs.flatMap((r) => r.turfIds.map((t) => `  (${q(r.id)}, ${q(t)})`)).join
 // Dev keys are derived from the id so the firmware, the simulator and the tests
 // agree without sharing secrets. Real machines get random keys at the factory.
 sql += `-- One vending machine per demo turf, already paired. Keys here are for development only.
-insert into public.vending_machines (id, turf_id, name, firmware, last_seen_at)
-select 'vm-' || substr(t.id, 3), t.id, 'Drinks machine', '1.0.0', now() from public.turfs t
+insert into public.vending_machines (id, turf_id, name, spot, temp_c, firmware, last_seen_at)
+select 'vm-' || substr(t.id, 3), t.id, 'Drinks machine', 'Pitch-side, by the home bench', 4, '1.0.0', now() from public.turfs t
 on conflict (id) do nothing;
 insert into public.machine_keys (machine_id, secret)
 select id, encode(sha256(convert_to('lineup-dev:' || id, 'UTF8')), 'hex') from public.vending_machines
@@ -56,9 +56,7 @@ from public.turfs t cross join (values
   ('r3', 'rental', 'Keeper gloves', 'One pair, sizes 8 to 10', 80, 4, 'gloves', 'coral', '{8,9,10}'::text[], null, null),
   ('r4', 'rental', 'Bibs, set of 7', 'Two colours to pick sides', 60, 4, 'bib', 'ember', '{}'::text[], null, null),
   ('d0', 'drink', 'Red Bull', '250 ml can, ice cold', 310, 18, 'redbull', 'ocean', '{}'::text[], 'Machine 1', 'A1'),
-  ('d1', 'drink', 'Electrolyte', '500 ml, lemon', 70, 12, 'bottle', 'sun', '{}'::text[], 'Machine 1', 'A2'),
-  ('d2', 'drink', 'Mineral water', '500 ml bottle', 30, 24, 'bottle', 'ocean', '{}'::text[], 'Machine 1', 'B1'),
-  ('d3', 'drink', 'Cola', '250 ml can', 60, 12, 'can', 'coral', '{}'::text[], 'Machine 1', 'B2')
+  ('d1', 'drink', 'Monster Energy Ultra', '355 ml can, zero sugar', 410, 14, 'monster', 'carbon', '{}'::text[], 'Machine 1', 'A2')
 ) as c(k, kind, name, detail, price, stock, art, tone, sizes, machine, slot)
 on conflict (id) do nothing;
 `;

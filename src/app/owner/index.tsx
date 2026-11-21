@@ -1,3 +1,4 @@
+import { features } from '@/config/features';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -84,14 +85,18 @@ export default function ThisWeek() {
       />
 
       <View style={{ flexDirection: 'row', gap: space.sm }}>
-        <Metric icon="soccer" value={s.matches} label="Matches" tint="#3F6B00" />
-        <Metric icon="clock-alert-outline" value={taka(s.owed)} label="Unpaid" tint={s.owed ? '#C2410C' : '#15803D'} />
-        <Metric icon="shopping-outline" value={taka(shop)} label="Rentals, drinks" tint="#B8237A" />
+        <Metric icon="soccer" value={s.matches} label="Matches" tint={color.accent} />
+        <Metric icon="clock-alert-outline" value={taka(s.owed)} label="Unpaid" tint={s.owed ? color.live : color.accent} />
+        <Metric icon="shopping-outline" value={taka(shop)} label="Rentals, drinks" tint={color.ink} />
       </View>
 
       <View style={{ flexDirection: 'row', gap: space.md }}>
         <Tile tone="ocean" art="card" size="sm" title="Statements" caption="Every taka, by night" onPress={() => router.push('/owner/statements')} style={{ flex: 1 }} />
-        <Tile tone="teal" art="whistle" size="sm" title="Referees" caption={`${taka(s.refFees)} in fees`} onPress={() => router.push('/owner/account')} style={{ flex: 1 }} />
+        {features.referees ? (
+          <Tile tone="teal" art="whistle" size="sm" title="Referees" caption={`${taka(s.refFees)} in fees`} onPress={() => router.push('/owner/account')} style={{ flex: 1 }} />
+        ) : (
+          <Tile tone="teal" art="store" size="sm" title="Your turf" caption="Prices, slots, machines" onPress={() => router.push('/owner/account')} style={{ flex: 1 }} />
+        )}
       </View>
 
       {s.unpaid.length ? (
@@ -148,15 +153,15 @@ export default function ThisWeek() {
                   key={sl.hour}
                   left={<Txt v="headline" style={styles.time}>{hourLabel(sl.hour)}</Txt>}
                   title={b.label}
-                  subtitle={ref ? `Referee ${ref.name.split(' ')[0]}` : 'No referee yet'}
+                  subtitle={features.referees ? (ref ? `Referee ${ref.name.split(' ')[0]}` : 'No referee yet') : undefined}
                   right={live ? <LiveTag /> : <Pill label={b.paid ? 'Paid' : 'Unpaid'} tone={b.paid ? 'go' : 'warn'} />}
-                  label={`${hourLabel(sl.hour)}, ${b.label}. ${b.paid ? 'Paid' : 'Unpaid'}. ${ref ? `Referee ${ref.name}` : 'No referee'}. Opens the booking`}
+                  label={`${hourLabel(sl.hour)}, ${b.label}. ${b.paid ? 'Paid' : 'Unpaid'}. ${features.referees ? (ref ? `Referee ${ref.name}. ` : 'No referee. ') : ''}Opens the booking`}
                   onPress={() => router.push({ pathname: '/booking/[id]', params: { id: b.id } })}
                 />
               );
             })}
           </List>
-          <Txt v="caption">Tap a booking to take payment, assign a referee or check players in.</Txt>
+          <Txt v="caption">{features.referees ? 'Tap a booking to take payment, assign a referee or check players in.' : 'Tap a booking to take payment or check players in.'}</Txt>
         </Section>
       ) : null}
     </Screen>

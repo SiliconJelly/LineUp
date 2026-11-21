@@ -10,7 +10,7 @@ import { font } from '@/theme/tokens';
 import { Art } from './art';
 import { LineUpMark } from './brand';
 
-export type MachineScreen = { k: 'idle' } | { k: 'qr'; value: string; amount: number; wallet: string } | { k: 'drop'; item?: ShopItem } | { k: 'done'; item?: ShopItem };
+export type MachineScreen = { k: 'idle'; link?: string } | { k: 'qr'; value: string; amount: number; wallet: string } | { k: 'drop'; item?: ShopItem } | { k: 'done'; item?: ShopItem };
 
 /**
  * A LineUp drinks machine, drawn: black body, volt edge, a screen and a
@@ -41,7 +41,7 @@ export function MachineArt({ width = 220, screen }: { width?: number; screen: Ma
           <View style={styles.screenTop}>
             <LineUpMark size={width * 0.06} />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <View style={[styles.dot, { backgroundColor: screen.k === 'drop' ? '#FFB547' : '#4ADE9A' }]} />
+              <View style={[styles.dot, { backgroundColor: screen.k === 'drop' ? '#FFFFFF' : '#C6F432' }]} />
               <Text style={[styles.tiny, { fontSize: Math.max(8, width * 0.045) }]}>{screen.k === 'drop' ? 'Dropping' : screen.k === 'qr' ? 'Waiting' : 'Ready'}</Text>
             </View>
           </View>
@@ -53,6 +53,13 @@ export function MachineArt({ width = 220, screen }: { width?: number; screen: Ma
                 <Animated.View style={[styles.scanLine, { top: width * 0.03, width: qrSize }, scanStyle]} />
               </View>
               <Text style={[styles.amount, { fontSize: Math.max(12, width * 0.085) }]}>৳{screen.amount}</Text>
+            </View>
+          ) : screen.k === 'idle' && screen.link ? (
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: width * 0.03 }}>
+              <View style={[styles.qr, { padding: width * 0.018, borderRadius: width * 0.03 }]}>
+                <QRCode value={screen.link} size={width * 0.3} color="#0B0D0C" backgroundColor="#FFFFFF" />
+              </View>
+              <Text style={[styles.screenTitle, { fontSize: Math.max(9, width * 0.055) }]}>Scan to link</Text>
             </View>
           ) : (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: width * 0.03 }}>

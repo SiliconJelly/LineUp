@@ -20,6 +20,7 @@ import {
   teamSpot,
   travel,
   turfState,
+  NEARBY_KM,
 } from '@/data/nearby';
 import { locateMe, useHere, useWatchLocation, type Here } from '@/hooks/useHere';
 import { useNow } from '@/hooks/useNow';
@@ -28,7 +29,7 @@ import { color, font, radius, size, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
 type Tab = 'games' | 'pitches' | 'teams' | 'players';
-const ZOOMS = [1.5, 3, 6, 12];
+const ZOOMS = [3, 6, 12, 30];
 const SUGGESTIONS = ['Keeper', 'Banani', '5-a-side', 'Competitive'];
 
 function InboxButton() {
@@ -199,13 +200,14 @@ export default function Play() {
   ]);
   const [picked, setTab] = useState<Tab | null>(null);
   const tab = picked ?? params.tab ?? 'games';
+  // The map starts close enough to read; the lists under it always cover the full 30 km.
   const [zoom, setZoom] = useState(1);
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const radiusKm = ZOOMS[zoom];
   const away = (at: { lat: number; lng: number }) => metres(here.coords, at);
-  const within = (m: number) => m / 1000 <= radiusKm;
+  const within = (m: number) => m / 1000 <= NEARBY_KM;
   const byDistance = <T extends { m: number }>(a: T, b: T) => a.m - b.m;
 
   const games = lobbies
@@ -255,7 +257,8 @@ export default function Play() {
     teams: teamList.filter((x) => within(x.m)),
     players: people.filter((x) => within(x.m)),
   };
-  const zoomOut = zoom < ZOOMS.length - 1 ? <Button kind="secondary" label={`Look within ${ZOOMS[zoom + 1]} km`} onPress={() => setZoom(zoom + 1)} /> : undefined;
+  // Lists already look as far as LineUp goes, so there's nowhere further to offer.
+  const zoomOut = undefined;
 
   return (
     <Screen>
@@ -400,7 +403,7 @@ export default function Play() {
           />
 
           {tab === 'games' ? (
-            <ListBlock title="Games with space" radiusKm={radiusKm} count={near.games.length}>
+            <ListBlock title="Games with space" radiusKm={NEARBY_KM} count={near.games.length}>
               {near.games.length ? (
                 <List inset={space.lg + 64 + space.md}>
                   {near.games.map(({ l }) => (
@@ -408,23 +411,23 @@ export default function Play() {
                   ))}
                 </List>
               ) : (
-                <Empty icon="soccer" title={`No games with space within ${radiusKm} km`} body="Look further, or start one at a free turf and we’ll fill it." action={zoomOut ?? <Button kind="secondary" label="See free turfs" onPress={() => setTab('pitches')} />} />
+                <Empty icon="soccer" title={`No games with space within ${NEARBY_KM} km`} body="Look further, or start one at a free turf and we’ll fill it." action={zoomOut ?? <Button kind="secondary" label="See free turfs" onPress={() => setTab('pitches')} />} />
               )}
             </ListBlock>
           ) : null}
 
           {tab === 'pitches' ? (
-            <ListBlock title="Free turfs" radiusKm={radiusKm} count={near.pitches.length} hint="Tap a time to start an open game. We’ll ask players nearby and book it when it fills.">
+            <ListBlock title="Free turfs" radiusKm={NEARBY_KM} count={near.pitches.length} hint="Tap a time to start an open game. We’ll ask players nearby and book it when it fills.">
               {near.pitches.length ? (
                 near.pitches.map(({ t }) => <PitchCard key={t.id} turf={t} from={here.coords} now={now} />)
               ) : (
-                <Empty icon="soccer-field" title={`Every turf within ${radiusKm} km is taken`} body="Slots free up when bookings fall through. Look a little further for now." action={zoomOut} />
+                <Empty icon="soccer-field" title={`Every turf within ${NEARBY_KM} km is taken`} body="Slots free up when bookings fall through. Look a little further for now." action={zoomOut} />
               )}
             </ListBlock>
           ) : null}
 
           {tab === 'teams' ? (
-            <ListBlock title="Teams with space" radiusKm={radiusKm} count={near.teams.length} hint="Regular sides looking for players. Asking sends the captain a message.">
+            <ListBlock title="Teams with space" radiusKm={NEARBY_KM} count={near.teams.length} hint="Regular sides looking for players. Asking sends the captain a message.">
               {near.teams.length ? (
                 <List inset={space.lg + 44 + space.md}>
                   {near.teams.map(({ t }) => (
@@ -432,13 +435,13 @@ export default function Play() {
                   ))}
                 </List>
               ) : (
-                <Empty icon="shield-account-outline" title={`No teams with space within ${radiusKm} km`} body="Teams post open spots when someone leaves. Look further or check back tomorrow." action={zoomOut} />
+                <Empty icon="shield-account-outline" title={`No teams with space within ${NEARBY_KM} km`} body="Teams post open spots when someone leaves. Look further or check back tomorrow." action={zoomOut} />
               )}
             </ListBlock>
           ) : null}
 
           {tab === 'players' ? (
-            <ListBlock title="Players near you" radiusKm={radiusKm} count={near.players.length}>
+            <ListBlock title="Players near you" radiusKm={NEARBY_KM} count={near.players.length}>
               <Card onPress={() => router.push('/meet')} label="Meet players one by one. Swipe through people who fit your game" style={styles.meet}>
                 <View style={[styles.findIcon, { backgroundColor: color.accentSoft }]}>
                   <Icon name="cards-outline" size={22} tint={color.accent} />
@@ -456,7 +459,7 @@ export default function Play() {
                   ))}
                 </List>
               ) : (
-                <Empty icon="account-search-outline" title={`Nobody within ${radiusKm} km yet`} body="Look further, or open a game so people nearby can find you." action={zoomOut} />
+                <Empty icon="account-search-outline" title={`Nobody within ${NEARBY_KM} km yet`} body="Look further, or open a game so people nearby can find you." action={zoomOut} />
               )}
             </ListBlock>
           ) : null}

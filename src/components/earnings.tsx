@@ -83,12 +83,12 @@ export function MoneyCard({
   );
 }
 
-/** A small number on a coloured disc: matches, owed, shop. */
+/** A small number under an icon: matches, owed, shop. */
 export function Metric({ icon, value, label, tint }: { icon: Parameters<typeof Icon>[0]['name']; value: string | number; label: string; tint: string }) {
   return (
     <View style={styles.metric} accessible accessibilityLabel={`${label}: ${value}`}>
-      <View style={[styles.metricIcon, { backgroundColor: tint }]}>
-        <Icon name={icon} size={18} tint="#FFFFFF" />
+      <View style={[styles.metricIcon, { backgroundColor: color.surfaceAlt }]}>
+        <Icon name={icon} size={18} tint={tint} />
       </View>
       <Txt v="numeral" numberOfLines={1} style={{ fontSize: 24, lineHeight: 28 }}>
         {value}

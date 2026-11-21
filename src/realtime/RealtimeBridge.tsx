@@ -1,3 +1,4 @@
+import { features } from '@/config/features';
 import { useEffect } from 'react';
 
 import { hourLabel } from '@/components/ui';
@@ -20,7 +21,7 @@ export function RealtimeBridge() {
         case 'match.event': {
           s.applyMatchEvent(e.matchId, e.event);
           // Goal alerts are for signed-in players following the match.
-          if (e.event.type === 'goal' && s.session?.role === 'player') {
+          if (features.cups && e.event.type === 'goal' && s.session?.role === 'player') {
             const m = useLineUp.getState().matches[e.matchId];
             const home = s.teams[m.homeId]?.short;
             const away = s.teams[m.awayId]?.short;

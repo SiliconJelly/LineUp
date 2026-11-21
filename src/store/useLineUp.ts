@@ -29,7 +29,6 @@ import type {
   Referee,
   Session,
   ShopItem,
-  ShopLine,
   ShopOrder,
   Side,
   Team,
@@ -37,8 +36,6 @@ import type {
   Turf,
   VendingMachine,
   WalletApp,
-  WalletMethod,
-  WalletTxn,
 } from '@/data/types';
 
 export const ME_ID = seed.ME_ID;
@@ -78,8 +75,6 @@ export interface State {
   teamRequests: string[];
   /** Your last GPS fix, when you've allowed location. Not saved. */
   here: { coords: LatLng; accuracy?: number } | null;
-  /** LineUp wallet history. The balance is the sum. */
-  walletTxns: WalletTxn[];
   /** Appearance: follow the phone, or always dark or light. */
   themePref: ThemePref;
   /** Moving light and floating objects. The phone's reduced-motion setting turns them off too. */
@@ -90,7 +85,7 @@ export interface State {
   kyc: Record<string, Kyc>;
   /** Rentals and drinks at each turf, with stock. */
   shopItems: Record<string, ShopItem>;
-  /** Rentals and drinks: bought with points, or from a machine with a wallet app. */
+  /** Drinks from a machine, paid in a wallet or bank app. */
   orders: Record<string, ShopOrder>;
   /** Drinks machines, by id. */
   machines: Record<string, VendingMachine>;
@@ -131,9 +126,6 @@ export interface State {
   requestTeam: (teamId: string) => void;
 
   // wallet, memberships, profile
-  topUp: (amount: number, method: WalletMethod, ref?: string) => void;
-  /** Pays from the wallet. Returns false when the balance is too low. */
-  spend: (amount: number, title: string, kind: WalletTxn['kind'], method?: WalletMethod) => boolean;
   updateProfile: (p: Partial<Pick<Player, 'kit' | 'number' | 'area' | 'position' | 'availability' | 'photo'>>) => void;
   /** Removes everything this phone saved about you and signs out. */
   deleteAccount: () => void;
@@ -155,8 +147,6 @@ export interface State {
   submitKyc: (k: Omit<Kyc, 'status' | 'submittedAt'>) => void;
 
   // at the turf
-  /** Pays for rentals and drinks with points. Returns the order id, or a reason it couldn't. */
-  buyAtTurf: (turfId: string, lines: ShopLine[]) => { id: string } | { error: string };
   /** The machine dropped the drinks, or the desk handed the rentals over or got them back. */
   markOrder: (orderId: string, status: ShopOrder['status']) => void;
   setItemStock: (itemId: string, stock: number) => void;
@@ -166,8 +156,8 @@ export interface State {
    * the order waiting while the machine shows its Bangla QR. The drink is held
    * either way. Returns the order, or why it couldn't.
    */
-  startVend: (machineId: string, itemId: string, pay: WalletApp | 'points') => { id: string } | { error: string };
-  /** A vend moved on: paid, dropping, dropped, failed (money back as points) or cancelled (drink back on sale). */
+  startVend: (machineId: string, itemId: string, pay: WalletApp) => { id: string } | { error: string };
+  /** A vend moved on: paid, dropping, dropped, failed (money owed back) or cancelled (drink back on sale). */
   vendUpdate: (orderId: string, status: ShopOrder['status']) => void;
   /** An order as the server has it. */
   putOrder: (order: ShopOrder) => void;
@@ -241,7 +231,6 @@ let paySeq = 0;
 
 /** The id games and check-ins are recorded under. */
 export const currentUserId = (s: Pick<State, 'session'>) => s.session?.userId ?? ME_ID;
-export const walletBalance = (s: Pick<State, 'walletTxns'>) => s.walletTxns.reduce((n, t) => n + t.amount, 0);
 
 /** Apply what a player told us at sign-up to their profile. */
 const withProfile = (players: Record<string, Player>, session: Session | null) => {
@@ -324,7 +313,6 @@ export const useLineUp = create<State>()(
   referees: byId(seed.referees),
   teamRequests: [],
   here: null,
-  walletTxns: seed.walletTxns,
   blocked: [],
   themePref: 'system',
   motionPref: 'on',
@@ -585,15 +573,6 @@ export const useLineUp = create<State>()(
 
   requestTeam: (teamId) => set((s) => ({ teamRequests: [...new Set([...s.teamRequests, teamId])] })),
 
-  topUp: (amount, method, ref) =>
-    set((s) => ({ walletTxns: [{ id: `w${Date.now()}-${paySeq++}`, amount, title: 'Top up', kind: 'topup', method, at: Date.now(), ref }, ...s.walletTxns] })),
-
-  spend: (amount, title, kind, method = 'Wallet') => {
-    if (walletBalance(get()) < amount) return false;
-    set((s) => ({ walletTxns: [{ id: `w${Date.now()}-${paySeq++}`, amount: -amount, title, kind, method, at: Date.now() }, ...s.walletTxns] }));
-    return true;
-  },
-
   updateProfile: (p) =>
     set((s) => {
       const session = s.session && s.session.role === 'player' ? { ...s.session, profile: { ...s.session.profile!, ...p } } : s.session;
@@ -625,7 +604,6 @@ export const useLineUp = create<State>()(
       seen: [],
       teamRequests: [],
       registeredTournaments: [],
-      walletTxns: [],
       blocked: [],
       members: SEED.members,
       payments: SEED.payments,
@@ -896,29 +874,6 @@ export const useLineUp = create<State>()(
     approveLater(k.turfId);
   },
 
-  buyAtTurf: (turfId, lines) => {
-    const s = get();
-    const items = lines.map((l) => ({ l, item: s.shopItems[l.itemId] }));
-    for (const { l, item } of items) {
-      if (!item || item.turfId !== turfId) return { error: 'That isn’t sold here.' };
-      if (item.stock < l.qty) return { error: item.stock ? `Only ${item.stock} ${item.name.toLowerCase()} left.` : `${item.name} just ran out.` };
-    }
-    const total = items.reduce((n, { l, item }) => n + item.price * l.qty, 0);
-    if (walletBalance(s) < total) return { error: `You need ${total - walletBalance(s)} more points.` };
-    const now = Date.now();
-    const id = `o${now}`;
-    const code = String(1000 + Math.floor(Math.random() * 9000));
-    const shopItems = { ...s.shopItems };
-    for (const { l, item } of items) shopItems[item.id] = { ...item, stock: item.stock - l.qty };
-    const title = `${s.turfs[turfId]?.name ?? 'Turf'}: ${items.map(({ l, item }) => `${l.qty > 1 ? `${l.qty} × ` : ''}${item.name}`).join(', ')}`;
-    set({
-      shopItems,
-      orders: { ...s.orders, [id]: { id, turfId, playerId: ME_ID, lines, total, status: 'paid', code, at: now } },
-      walletTxns: [{ id: `w${now}-${paySeq++}`, amount: -total, title, kind: 'shop', method: 'Wallet', at: now }, ...s.walletTxns],
-    });
-    return { id };
-  },
-
   markOrder: (orderId, status) =>
     set((s) => {
       const o = s.orders[orderId];
@@ -945,7 +900,6 @@ export const useLineUp = create<State>()(
     if (m.fault) return { error: `This machine needs a look from the turf: ${m.fault}.` };
     if (!item || item.machineId !== machineId) return { error: 'That isn’t in this machine.' };
     if (item.stock < 1) return { error: `${item.name} just ran out.` };
-    if (pay === 'points' && walletBalance(s) < item.price) return { error: `You need ${item.price - walletBalance(s)} more points.` };
     const now = Date.now();
     const id = `v${now}`;
     const code = String(1000 + Math.floor(Math.random() * 9000));
@@ -958,27 +912,22 @@ export const useLineUp = create<State>()(
         const back = shopItems[o.lines[0]?.itemId];
         if (back) shopItems[back.id] = { ...back, stock: back.stock + 1 };
       }
-    const method: PayMethod = pay === 'points' ? 'LineUp wallet' : pay === 'bkash' ? 'bKash' : pay === 'nagad' ? 'Nagad' : pay === 'rocket' ? 'Rocket' : 'Bangla QR';
+    const method: PayMethod = pay === 'bkash' ? 'bKash' : pay === 'nagad' ? 'Nagad' : pay === 'rocket' ? 'Rocket' : 'Bangla QR';
     orders[id] = {
       id,
       turfId: m.turfId,
       playerId: ME_ID,
       lines: [{ itemId, qty: 1 }],
       total: item.price,
-      status: pay === 'points' ? 'paid' : 'awaiting_payment',
+      status: 'awaiting_payment',
       code,
       at: now,
       machineId,
-      paidWith: pay === 'points' ? 'points' : 'wallet',
+      paidWith: 'wallet',
       method,
       txn: `${new Date(now).toISOString().replace(/\D/g, '').slice(2, 14)}${String(now % 10000000).padStart(7, '0')}`,
     };
-    const title = `${s.turfs[m.turfId]?.name ?? 'Turf'}: ${item.name}`;
-    set({
-      orders,
-      shopItems,
-      walletTxns: pay === 'points' ? [{ id: `w${now}-${paySeq++}`, amount: -item.price, title, kind: 'shop', method: 'Wallet', at: now }, ...s.walletTxns] : s.walletTxns,
-    });
+    set({ orders, shopItems });
     return { id };
   },
 
@@ -989,15 +938,12 @@ export const useLineUp = create<State>()(
       const done = o.status === 'dispensed' || o.status === 'failed' || o.status === 'cancelled';
       if (done) return s;
       const shopItems = { ...s.shopItems };
-      let walletTxns = s.walletTxns;
-      const now = Date.now();
       if (status === 'cancelled' && o.status === 'awaiting_payment') {
         const it = shopItems[o.lines[0]?.itemId];
         if (it) shopItems[it.id] = { ...it, stock: it.stock + 1 };
       }
-      if (status === 'failed' && (o.status === 'paid' || o.status === 'dispensing'))
-        walletTxns = [{ id: `w${now}-${paySeq++}`, amount: o.total, title: 'The machine couldn’t drop your drink', kind: 'refund', method: 'Wallet', at: now }, ...walletTxns];
-      return { orders: { ...s.orders, [orderId]: { ...o, status } }, shopItems, walletTxns };
+      // A drink the machine couldn't drop is refunded through the gateway.
+      return { orders: { ...s.orders, [orderId]: { ...o, status } }, shopItems };
     }),
 
   putOrder: (order) => set((s) => ({ orders: { ...s.orders, [order.id]: { ...s.orders[order.id], ...order } } })),
@@ -1044,7 +990,6 @@ export const useLineUp = create<State>()(
         chats: s.chats,
         connections: s.connections,
         seen: s.seen,
-        walletTxns: s.walletTxns,
         registeredTournaments: s.registeredTournaments,
         themePref: s.themePref,
         motionPref: s.motionPref,
@@ -1068,7 +1013,6 @@ export const useLineUp = create<State>()(
           chats = {},
           connections,
           seen = [],
-          walletTxns,
           registeredTournaments = [],
           themePref = 'system',
           motionPref = 'on',
@@ -1096,7 +1040,6 @@ export const useLineUp = create<State>()(
             | 'chats'
             | 'connections'
             | 'seen'
-            | 'walletTxns'
             | 'registeredTournaments'
             | 'themePref'
             | 'motionPref'
@@ -1136,7 +1079,6 @@ export const useLineUp = create<State>()(
           chats: { ...current.chats, ...chats },
           connections: connections ?? current.connections,
           seen,
-          walletTxns: walletTxns ?? current.walletTxns,
           registeredTournaments,
           themePref,
           motionPref,
