@@ -8,7 +8,7 @@ This is the umbrella guide for everyone and every agent working in the repo. Rea
 
 - **`apps/mobile`** — Expo SDK 58 app (iOS + Android + web-preview). The flagship. → [apps/mobile/AGENTS.md](apps/mobile/AGENTS.md)
 - **`apps/web`** — Next.js, built last; scaffold only this week. → [apps/web/AGENTS.md](apps/web/AGENTS.md)
-- **`backend`** — Supabase-native (Postgres + RLS + Auth + Storage + Realtime + Edge Functions). This *is* the server; no separate API process. → [backend/AGENTS.md](backend/AGENTS.md)
+- **`backend`** — the backend, two layers in one folder: an **Express 5 API server** (`backend/src`, modular services) that apps + web call, in front of the **Supabase data layer** (`backend/supabase`: Postgres + RLS + Auth + Storage + Realtime). The server verifies the Supabase JWT and keeps authz/money in the tested SQL functions (`test:db`). Deployable anywhere (Vercel). → [backend/AGENTS.md](backend/AGENTS.md)
 - **`packages`** — `shared` (types+zod), `sdk` (the only client data path), `theme` (Floodlit tokens), `config`.
 
 Full system design, module map and scaling: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.

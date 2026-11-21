@@ -2,11 +2,33 @@
   "name": "@lineup/backend",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
+  "main": "src/server.ts",
   "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit",
+    "test": "node --import tsx --test \"src/**/*.test.ts\"",
     "test:db": "node tests/database.test.mjs",
     "seed:sql": "node scripts/gen-seed-sql.mjs ../apps/mobile/src/data/seed.ts supabase/seed.sql"
   },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.119.0",
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.2.1",
+    "helmet": "^8.1.0",
+    "pino": "^9.5.0",
+    "pino-http": "^10.3.0",
+    "zod": "^4.1.13"
+  },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.15"
+    "@electric-sql/pglite": "^0.5.15",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "~6.0.3"
   }
 }

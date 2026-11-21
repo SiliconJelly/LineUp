@@ -108,7 +108,9 @@ lineup/
 ├── apps/
 │   ├── mobile/        # Expo app (today's src/ lives here). Its own AGENTS.md.
 │   └── web/           # Next.js, built last. Its own AGENTS.md.
-├── backend/           # Supabase project + tests. Its own AGENTS.md.
+├── backend/           # the backend: Express API server + Supabase. Its own AGENTS.md.
+│   ├── src/           # Express 5 API server (modular services), run with tsx
+│   ├── api/           # serverless entry (Vercel) + vercel.json
 │   ├── supabase/      # migrations, functions (edge), seed.sql, config.toml
 │   ├── tests/         # PGlite RLS/money tests (npm run test:db)
 │   └── MODULES.md     # the module registry above, kept current
@@ -133,5 +135,6 @@ Getting from today's single-app repo to this is [MONOREPO.md](MONOREPO.md) (Day 
 | 3 | v1 auth: phone OTP + email/password + Google/Apple | 2026-11-21 | Phone already wired; email eases web+testing; Apple required once Google is offered |
 | 4 | All client data access through `packages/sdk` | 2026-11-21 | Keeps demo/live modes in sync; keeps module boundaries; enables web reuse |
 | 5 | Isolated per-project installs; **supersedes #2** (drop Turborepo + npm workspaces) | 2026-11-21 | Each project owns its `node_modules`/lockfile, no root hoisting; local packages linked with `file:` deps. Root scripts orchestrate with `npm run … --prefix`; install with `npm run install:all`. See [MONOREPO.md](MONOREPO.md). |
+| 6 | Add an Express API tier **inside `backend/`** (`backend/src`); **revises #1** (no longer "no Node API tier") | 2026-11-21 | A unified, deployable (Vercel) HTTP backend apps + web call, business logic in modular services. It lives in `backend/` alongside the Supabase data layer it fronts (`backend/supabase`): verifies the Supabase JWT, keeps authz/money in the tested SQL functions (RLS retained, `test:db` still the source of truth) rather than re-deriving them in JS. First slice: the EPS payments routes moved off Expo Router into `backend/src/modules/payments`. |
 
 Supersede a row with a new dated row; don't edit history.
