@@ -16,8 +16,12 @@ async function inChunks<T>(ids: string[], fetch: (chunk: string[]) => PromiseLik
 
 const uniq = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))];
 
+/** How someone signed in: their verified number ('' if none) and email, if any. */
+export type Who = { phone: string; email?: string };
+
 /** What the signed-in person's session is, from their profile and the turf or referee record behind it. */
-export async function loadSession(phone: string): Promise<Session> {
+export async function loadSession(who: Who): Promise<Session> {
+  const { phone, email } = who;
   const uid = myUid();
   const sb = db();
   const [profile, staff, ref] = await Promise.all([
@@ -26,15 +30,15 @@ export async function loadSession(phone: string): Promise<Session> {
     sb.from('referees').select('id').eq('profile_id', uid).maybeSingle(),
   ]);
   const p = profile.data as { role: Session['role']; name: string } | null;
-  if (!p) return { userId: '', role: 'player', phone, name: '' };
+  if (!p) return { userId: '', role: 'player', phone, email, name: '' };
   if (p.role === 'owner') {
     const turfId = (staff.data?.[0] as { turf_id: string } | undefined)?.turf_id;
-    return { userId: turfId ? `owner-${turfId}` : 'owner-pending', role: 'owner', phone, name: p.name, turfId };
+    return { userId: turfId ? `owner-${turfId}` : 'owner-pending', role: 'owner', phone, email, name: p.name, turfId };
   }
   if (p.role === 'referee') {
-    return { userId: (ref.data as { id: string } | null)?.id ?? 'ref-pending', role: 'referee', phone, name: p.name };
+    return { userId: (ref.data as { id: string } | null)?.id ?? 'ref-pending', role: 'referee', phone, email, name: p.name };
   }
-  return { userId: ME_ID, role: 'player', phone, name: p.name };
+  return { userId: ME_ID, role: 'player', phone, email, name: p.name };
 }
 
 export type Loaded = Pick<

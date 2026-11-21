@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 
+import { signOutHere } from '@/auth';
 import { nightKey } from '@/data/game';
 import { ME_ID } from '@/data/seed';
 import type { Game, Player, Session } from '@/data/types';
@@ -8,7 +9,7 @@ import { useLineUp, type State } from '@/store/useLineUp';
 import { api } from './api';
 import { db, problem, rpc, supabase } from './client';
 import { myUid, remoteEventId, remoteIds, setMe, toRemote } from './ids';
-import { loadAll, loadSession, type Loaded } from './load';
+import { loadAll, loadSession, type Loaded, type Who } from './load';
 
 /* ---------- Status the screens can show ---------- */
 
@@ -146,10 +147,10 @@ const blank = (name = ''): Partial<State> => ({
 });
 
 /** Signed in (or still signed in from last time): find out who this is and load their world. */
-export async function begin(uid: string, phone: string) {
+export async function begin(uid: string, who: Who) {
   setMe(uid);
   try {
-    const session = await loadSession(phone);
+    const session = await loadSession(who);
     useLineUp.setState({ ...blank(session.name), session, themePref: useLineUp.getState().themePref });
     if (session.userId) await refresh();
     else useSync.setState({ ready: true, error: null });
@@ -162,7 +163,7 @@ export async function begin(uid: string, phone: string) {
 export function reloadSession() {
   const uid = myUid();
   const session = useLineUp.getState().session;
-  return uid && session ? begin(uid, session.phone) : Promise.resolve();
+  return uid && session ? begin(uid, { phone: session.phone, email: session.email }) : Promise.resolve();
 }
 
 /** Signed out, here or on another device. */
@@ -175,38 +176,10 @@ export function end() {
 }
 
 /* ---------- Sign in ---------- */
+// Signing in and out, by every method, lives in src/auth and goes through /api/auth.
 
-/** +880 and the 10 digits after the leading 0. */
-export const e164 = (digits: string) => `+880${digits.replace(/\D/g, '').slice(-10)}`;
-
-type SignedIn = { session: { access_token: string; refresh_token: string }; user: { id: string } };
-
-/** Texts a sign-in code, through the backend (POST /api/auth/otp, rate-limited there). */
-export async function sendCode(digits: string) {
-  await api('/api/auth/otp', { body: { phone: e164(digits) }, token: null });
-}
-
-/**
- * Signs in with the texted code, through the backend. The session it returns
- * is kept by supabase-js on this phone (storage, refresh), so the rest of the
- * live mode, still calling Supabase directly until it moves behind the
- * backend, runs as this person. BackendBridge hears the sign-in and loads everything.
- */
-export async function verifyCode(digits: string, token: string) {
-  const r = await api<SignedIn>('/api/auth/otp/verify', { body: { phone: e164(digits), code: token }, token: null });
-  const { error } = await db().auth.setSession({ access_token: r.session.access_token, refresh_token: r.session.refresh_token });
-  if (error) throw new Error(problem(error));
-}
-
-/**
- * Signs out on this phone: the backend revokes this session's refresh token,
- * then the stored session is dropped (supabase-js's local sign-out, which
- * also tells BackendBridge). Signing out never fails from the person's side.
- */
-async function signOutHere() {
-  await api('/api/auth/signout').catch(() => {});
-  await supabase?.auth.signOut({ scope: 'local' }).catch(() => {});
-}
+/** A Supabase user's verified number as +8801XXXXXXXXX (Supabase keeps it without the +), or '' when they have none. */
+export const e164 = (phone: string | null | undefined) => (phone ? `+880${phone.replace(/\D/g, '').slice(-10)}` : '');
 
 /**
  * A points top-up by Bangla QR: the server records it as pending at the
@@ -366,21 +339,21 @@ export function installBackend() {
       const uid = myUid();
       const session = st().session;
       if (!uid || !session) return;
-      const agreed = st().agreedAt;
-      const consent = { terms_accepted_at: new Date(agreed ?? Date.now()).toISOString() };
       const profile =
         choice.role === 'player'
           ? { role: 'player', name: choice.name, area: choice.profile.area, position: choice.profile.position, availability: choice.profile.availability, kit: choice.profile.kit ?? null, number: choice.profile.number ?? null }
           : { role: choice.role, name: choice.name };
       void (async () => {
         try {
-          const { error } = await db().from('profiles').insert({ id: uid, ...profile, ...consent });
-          if (error?.code === '23505') {
-            // Already onboarded: update the editable card, never the role — role is
+          // The backend creates the profile as you, under RLS, and stamps when you
+          // agreed to the terms (POST /api/auth/onboarding; you ticked the box to sign in).
+          const { created } = await api<{ created: boolean }>('/api/auth/onboarding', { body: profile });
+          if (!created) {
+            // Already onboarded: update the editable card, never the role. Role is
             // set once at onboarding and can't be self-raised (auth migration 008).
             const editable = Object.fromEntries(Object.entries(profile).filter(([k]) => k !== 'role'));
             await update('profiles', editable, { id: uid });
-          } else if (error) throw new Error(error.message);
+          }
           let next: Session;
           if (choice.role === 'owner') {
             // A new listing is yours straight away and goes live once verified; a listed turf is yours
@@ -420,10 +393,10 @@ export function installBackend() {
             next = { ...session, name: choice.name, role: 'owner', userId: approved && turfId ? `owner-${turfId}` : 'owner-pending', turfId: approved ? turfId : undefined };
           } else if (choice.role === 'referee') {
             // Creating the profile linked the referee the turf added under this number.
-            next = await loadSession(session.phone);
+            next = await loadSession({ phone: session.phone, email: session.email });
             if (next.userId === 'ref-pending') st().showToast(`Ask your turf to add ${session.phone} as a referee. Your matches show up here once they do.`);
           } else {
-            next = { userId: ME_ID, role: 'player', phone: session.phone, name: choice.name, profile: choice.profile };
+            next = { userId: ME_ID, role: 'player', phone: session.phone, email: session.email, name: choice.name, profile: choice.profile };
           }
           useLineUp.setState({ session: next });
           await refresh();

@@ -60,7 +60,7 @@ The backend is an **Express 5 API server** in `backend/src` (modular `modules/<n
 
 Modules so far: `auth` (Supabase Auth sign-in for phone/email/Google/Apple, refresh, sign-out, me, onboarding, identity linking; see `docs/AUTH.md`), `payments` (EPS) and `iot` (drinks machines: poll, vend, command, relay, order status/cancel, dev-settle). The app has no API routes of its own any more; it reaches these at `EXPO_PUBLIC_API_BASE` (in development, the dev server's host on port 8080).
 
-**Migration in progress:** phone sign-in/sign-out go through `/api/auth` (the session is then kept by supabase-js via `setSession`), but the rest of the mobile app's live mode (`sync.ts`, `load.ts`, onboarding, token refresh, realtime) still talks to Supabase directly until those modules move to `backend/src`. Server env vars must never have the `EXPO_PUBLIC_` prefix.
+**Migration in progress:** every sign-in method (phone, email, Google, Apple), sign-out, onboarding's profile write and adding an email go through `/api/auth`, from `apps/mobile/src/auth` (the session is then kept by supabase-js via `setSession`). The rest of the mobile app's live mode (`sync.ts`, `load.ts`, turf registration/KYC, token refresh, realtime) still talks to Supabase directly until those modules move to `backend/src`. Server env vars must never have the `EXPO_PUBLIC_` prefix.
 
 ## Database
 

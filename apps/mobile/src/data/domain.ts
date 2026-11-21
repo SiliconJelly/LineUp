@@ -290,7 +290,10 @@ export interface Session {
   /** Player id for players, `owner-<turfId>` for turf staff, the referee id for referees. */
   userId: string;
   role: Role;
+  /** The verified number, +8801XXXXXXXXX, or '' for someone who signed in by email, Google or Apple. */
   phone: string;
+  /** The email they sign in with, if any: email, Google or Apple, or added later. */
+  email?: string;
   name: string;
   /** The turf an owner runs. */
   turfId?: string;

@@ -21,10 +21,18 @@ function Pending() {
           <Art kind="shield" size={96} tone="volt" />
         </Float>
         <Txt v="headline">We’re checking you run this turf</Txt>
-        <Txt v="dim">
-          The number you signed in with, {session?.phone}, isn’t the one on the turf’s listing, so someone at LineUp confirms it by phone. It usually takes less than a day, and we’ll text you when it’s done.
-        </Txt>
-        <Txt v="dim">Signed in with the turf’s own number? Check again.</Txt>
+        {session?.phone ? (
+          <>
+            <Txt v="dim">
+              The number you signed in with, {session.phone}, isn’t the one on the turf’s listing, so someone at LineUp confirms it by phone. It usually takes less than a day, and we’ll text you when it’s done.
+            </Txt>
+            <Txt v="dim">Signed in with the turf’s own number? Check again.</Txt>
+          </>
+        ) : (
+          <Txt v="dim">
+            You signed in with {session?.email ? `${session.email}, not a phone number` : 'no phone number'}, so someone at LineUp confirms the turf is yours. It usually takes less than a day, and we’ll email you when it’s done. Signing in with the number on the turf’s listing is quicker.
+          </Txt>
+        )}
       </View>
       <View style={{ gap: space.sm }}>
         <Button icon="refresh" label="Check again" onPress={() => void reloadSession()} />
