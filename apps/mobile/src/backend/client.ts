@@ -27,6 +27,12 @@ if (supabase && Platform.OS !== 'web') {
   });
 }
 
+/**
+ * The Supabase client, for the two things the app still does with it
+ * directly: keep the sign-in session (src/auth) and listen on the realtime
+ * channel (src/realtime/supabase.ts). Reading and writing the app's data
+ * goes through the backend API (./api.ts), never through this.
+ */
 export function db(): SupabaseClient {
   if (!supabase) throw new Error('This build has no backend.');
   return supabase;
@@ -41,20 +47,7 @@ export function problem(e: unknown): string {
   return m || 'Something went wrong. Try again.';
 }
 
-/** Calls a database function and throws its message on failure. */
-export async function rpc<T = unknown>(fn: string, args?: Record<string, unknown>): Promise<T> {
-  const { data, error } = await db().rpc(fn, args);
-  if (error) throw new Error(error.message);
-  return data as T;
-}
-
-/** Throws a query's error, or returns its rows. */
-export function rows<T>(r: { data: T[] | null; error: { message: string } | null }): T[] {
-  if (r.error) throw new Error(r.error.message);
-  return r.data ?? [];
-}
-
-/** The signed-in person's access token, for the app's own API routes. */
+/** The signed-in person's access token, sent to the backend API. */
 export async function accessToken() {
   if (!supabase) return null;
   const { data } = await supabase.auth.getSession();

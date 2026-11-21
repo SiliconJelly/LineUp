@@ -1,0 +1,224 @@
+/**
+ * The read model: everything one signed-in person can see, in one call.
+ *
+ * The app used to run these ~35 queries itself, straight against Supabase.
+ * They run here now, still as the caller (row level security decides what
+ * comes back: a player gets their bookings and games, an owner their turf's,
+ * a referee their assignments), and go back to the phone as one response.
+ * The rows are returned as the database has them; the app maps them into its
+ * own shapes (apps/mobile/src/backend/map.ts).
+ *
+ * Sections are grouped by the module that owns the tables (backend/MODULES.md).
+ */
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { rows, rpc } from '../../lib/http';
+
+type Row = Record<string, unknown>;
+
+/** PostgREST puts `in` lists in the URL, so long lists go in batches. */
+async function inChunks<T>(ids: string[], fetch: (chunk: string[]) => PromiseLike<{ data: T[] | null; error: never | null }>): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < ids.length; i += 150) out.push(...rows(await fetch(ids.slice(i, i + 150))));
+  return out;
+}
+
+const uniq = (xs: unknown[]) => [...new Set(xs.filter((x): x is string => typeof x === 'string' && !!x))];
+
+/** A night some days before another (YYYY-MM-DD). */
+export function shiftNight(key: string, days: number): string {
+  const [y, m, d] = key.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + days));
+  return t.toISOString().slice(0, 10);
+}
+
+const daysAgo = (n: number) => new Date(Date.now() - n * 86400_000).toISOString();
+
+export const GAME_COLS =
+  'id, booking_id, fixture_id, turf_id, run_by, referee_id, format, mode, side_a, side_b, teams, status, period, banked_ms, running_since, best_id, result, started_at, ended_at, submitted_at, confirmed_at';
+export const EVENT_COLS = 'id, game_id, type, side, player_id, assist_id, victim_id, in_id, detail, period, clock_ms';
+const PROFILE_COLS = 'id, role, name, handle, area, position, foot, bio, availability, looking_for, kit, number, photo_url';
+
+/** Who the caller is: their profile, the turf they run, or the referee record linked to them. */
+export async function session(db: SupabaseClient, uid: string) {
+  const [profile, staff, ref] = await Promise.all([
+    db.from('profiles').select('id, role, name').eq('id', uid).maybeSingle(),
+    db.from('turf_staff').select('turf_id').eq('profile_id', uid).limit(1),
+    db.from('referees').select('id').eq('profile_id', uid).maybeSingle(),
+  ]);
+  for (const r of [profile, staff, ref]) if (r.error) rows(r as never);
+  const p = profile.data as { role: string; name: string } | null;
+  return {
+    profile: p ? { role: p.role, name: p.name } : null,
+    turfId: (staff.data?.[0] as { turf_id: string } | undefined)?.turf_id ?? null,
+    refereeId: (ref.data as { id: string } | null)?.id ?? null,
+  };
+}
+
+export type WorldInput = { night: string; turf?: string };
+
+export async function world(db: SupabaseClient, uid: string, { night, turf }: WorldInput) {
+  const since = shiftNight(night, -70);
+
+  // Wave 1: everything that doesn't depend on anything else.
+  const [
+    turfs,
+    slots,
+    plans,
+    referees,
+    refereeTurfs,
+    teams,
+    teamMembers,
+    teamRecords,
+    tournaments,
+    tournamentTeams,
+    fixtures,
+    standings,
+    lobbies,
+    bookings,
+    ledger,
+    connections,
+    chatMembers,
+    memberships,
+    payments,
+    blocks,
+    items,
+    orders,
+    kyc,
+    machines,
+  ] = await Promise.all([
+    /* turfs */
+    db.from('turfs').select('id, name, area, address, rooftop, formats, price_per_hour, rating, amenities, slot_hours, lat, lng').then(rows<Row>),
+    rpc<Row[]>(db, 'turf_nights', { n: night }),
+    db.from('plans').select('id, turf_id, name, kind, price, games, blurb').eq('active', true).then(rows<Row>),
+    db.from('referees').select('id, profile_id, name, fee, rating, ratings').then(rows<Row>),
+    db.from('referee_turfs').select('referee_id, turf_id').then(rows<Row>),
+    /* identity: teams */
+    db.from('teams').select('id, name, short, area, captain_id, kit, level, open_spots, wants').then(rows<Row>),
+    db.from('team_members').select('team_id, profile_id').then(rows<{ team_id: string; profile_id: string }>),
+    db.from('team_records').select('team_id, w, d, l').then(rows<Row>),
+    /* games: cups */
+    db.from('tournaments').select('id, name, turf_id, format, status, starts_on, ends_on, closes_on, entry_fee, prizes, organiser, max_teams').then(rows<Row>),
+    db.from('tournament_teams').select('tournament_id, team_id').then(rows<Row>),
+    db.from('fixtures').select('id, tournament_id, turf_id, home_id, away_id, kickoff, round, duration_min, referee_id, status, home_score, away_score').then(rows<{ id: string } & Row>),
+    db.from('tournament_standings').select('tournament_id, team_id, p, w, d, l, gf, ga').then(rows<Row>),
+    /* matchmaking */
+    db.from('lobbies').select('*').eq('night', night).in('status', ['open', 'booked']).then(rows<{ id: string; host_id: string } & Row>),
+    /* turfs: bookings */
+    db
+      .from('bookings')
+      .select('id, turf_id, night, hour, price, team_id, booked_by, label, referee_id, paid, cancelled_at')
+      .gte('night', since)
+      .is('cancelled_at', null)
+      .then(rows<{ id: string } & Row>),
+    /* wallet */
+    db.from('wallet_ledger').select('id, amount, kind, title, method, payment_id, created_at').order('created_at', { ascending: false }).limit(300).then(rows<Row>),
+    /* matchmaking: people and chat */
+    db.from('connections').select('requester_id, addressee_id, status').then(rows<{ requester_id: string; addressee_id: string; status: string }>),
+    db.from('chat_members').select('chat_id, profile_id, last_read_at').then(rows<{ chat_id: string; profile_id: string } & Row>),
+    /* turfs: members */
+    db.from('memberships').select('id, turf_id, plan_id, profile_id, name, phone, joined_at, paid_until, games_this_month').then(rows<Row>),
+    /* payments */
+    db
+      .from('payments')
+      .select('id, turf_id, profile_id, purpose, ref_id, amount, method, status, payer, description, created_at, paid_at')
+      .eq('status', 'paid')
+      .gte('created_at', daysAgo(120))
+      .then(rows<Row>),
+    /* identity: safety */
+    db.from('blocks').select('blocked_id').then(rows<Row>),
+    /* shop + vending */
+    db.from('turf_items').select('id, turf_id, kind, name, detail, price, stock, art, tone, sizes, machine, slot, machine_id').then(rows<Row>),
+    db
+      .from('shop_orders')
+      .select('id, turf_id, profile_id, lines, total, status, code, created_at, machine_id, paid_with, payments(method, merchant_txn_id)')
+      .gte('created_at', daysAgo(14))
+      .then(rows<Row>),
+    /* identity: owner verification */
+    db.from('owner_kyc').select('turf_id, legal_name, docs, payout_method, payout_account, payout_name, status, note, submitted_at, reviewed_at').then(rows<Row>),
+    db.from('vending_machines').select('id, turf_id, name, firmware, fault, last_seen_at').then(rows<Row>),
+  ]);
+
+  const bookingIds = bookings.map((b) => b.id);
+  const fixtureIds = fixtures.map((f) => f.id);
+  const lobbyIds = lobbies.map((l) => l.id);
+  const chatIds = uniq(chatMembers.map((m) => m.chat_id));
+
+  // Wave 2: who's in what, the games behind bookings and fixtures, and chat history.
+  type GameRow = { id: string; side_a: string[]; side_b: string[] } & Row;
+  const [bookingPlayers, lobbyPlayers, byBooking, byFixture, mine, chats, messages, turfReferees] = await Promise.all([
+    inChunks<{ profile_id: string } & Row>(bookingIds, (c) => db.from('booking_players').select('booking_id, profile_id, checked_in_at').in('booking_id', c) as never),
+    inChunks<{ profile_id: string } & Row>(lobbyIds, (c) => db.from('lobby_players').select('lobby_id, profile_id, invited, joined_at').in('lobby_id', c) as never),
+    inChunks<GameRow>(bookingIds, (c) => db.from('games').select(GAME_COLS).in('booking_id', c) as never),
+    inChunks<GameRow>(fixtureIds, (c) => db.from('games').select(GAME_COLS).in('fixture_id', c) as never),
+    db
+      .from('games')
+      .select(GAME_COLS)
+      .or(`run_by.eq.${uid},side_a.cs.{${uid}},side_b.cs.{${uid}}`)
+      .order('started_at', { ascending: false })
+      .limit(100)
+      .then(rows<GameRow>),
+    inChunks<Row>(chatIds, (c) => db.from('chats').select('id, kind, team_id').in('id', c) as never),
+    inChunks<Row>(chatIds, (c) => db.from('messages').select('id, chat_id, from_id, body, created_at').in('chat_id', c).order('created_at', { ascending: false }).limit(500) as never),
+    // An owner also sees the phone numbers of their own referees.
+    turf ? rpc<Row[]>(db, 'turf_referees', { t: turf }) : Promise.resolve([] as Row[]),
+  ]);
+  const games = [...new Map([...byBooking, ...byFixture, ...mine].map((g) => [g.id, g])).values()];
+  const gameIds = games.map((g) => g.id);
+
+  // Wave 3: the timelines, and everyone mentioned anywhere above.
+  const people = uniq([
+    uid,
+    ...teamMembers.map((m) => m.profile_id),
+    ...teams.map((t) => t.captain_id),
+    ...lobbies.map((l) => l.host_id),
+    ...lobbyPlayers.map((p) => p.profile_id),
+    ...bookingPlayers.map((p) => p.profile_id),
+    ...games.flatMap((g) => [...(g.side_a ?? []), ...(g.side_b ?? [])]),
+    ...chatMembers.map((m) => m.profile_id),
+    ...connections.flatMap((l) => [l.requester_id, l.addressee_id]),
+  ]);
+  const [events, profiles, stats] = await Promise.all([
+    inChunks<Row>(gameIds, (c) => db.from('game_events').select(EVENT_COLS).in('game_id', c) as never),
+    inChunks<Row>(people, (c) => db.from('profiles').select(PROFILE_COLS).in('id', c) as never),
+    inChunks<Row>(people, (c) => db.from('player_stats').select('profile_id, matches, goals, assists, clean_sheets, motm, wins, draws, losses').in('profile_id', c) as never),
+  ]);
+
+  return {
+    night,
+    turfs,
+    slots,
+    plans,
+    referees,
+    refereeTurfs,
+    turfReferees,
+    teams,
+    teamMembers,
+    teamRecords,
+    tournaments,
+    tournamentTeams,
+    fixtures,
+    standings,
+    lobbies,
+    lobbyPlayers,
+    bookings,
+    bookingPlayers,
+    ledger,
+    connections,
+    chatMembers,
+    chats,
+    messages,
+    memberships,
+    payments,
+    blocks,
+    items,
+    orders,
+    kyc,
+    machines,
+    games,
+    events,
+    profiles,
+    stats,
+  };
+}
+
+export type World = Awaited<ReturnType<typeof world>>;

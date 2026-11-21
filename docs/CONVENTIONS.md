@@ -4,7 +4,7 @@ How we write code so the whole project reads as one hand — across a team and a
 
 ## The rules that matter most here
 
-1. **Frontend → backend API → database.** The apps reach data only through the backend's HTTP APIs; only the backend (`backend/src`) touches Supabase. A frontend importing `@supabase/supabase-js` for app data is a bug. *(In progress: the mobile app's live mode still calls Supabase directly until its paths move behind the backend API.)*
+1. **Frontend → backend API → database.** The apps reach data only through the backend's HTTP APIs; only the backend (`backend/src`) touches Supabase. A frontend importing `@supabase/supabase-js` for app data is a bug. The one exception is the mobile app's realtime subscription and sign-in session (ARCHITECTURE ADR #8).
 2. **Every user-facing data action works in both demo and live modes.** But *how* live is wired depends on the feature — it may be a `sync.ts` override, a `realtime.publish()` event, or a payment/IoT API route that settles and refreshes. Don't assume every action needs a `sync.ts` entry (chat, check-in and the referee game flow don't). See the three live paths in [ARCHITECTURE.md](ARCHITECTURE.md#demo-mode-and-live-mode-the-two-mode-contract).
 3. **Authorization and money live in SQL, not clients.** Never gate a money/permission rule only in the app — it must be an RLS policy or a `security definer` function, and covered by `npm run test:db`. The client shows the error the function raises.
 4. **Respect module boundaries.** Cross-module data goes through the owning module's SDK slice, never a direct table read. Modules: [ARCHITECTURE.md](ARCHITECTURE.md#modules).

@@ -1,0 +1,12 @@
+/** Thin HTTP layer for identity: validate, call the service, send. */
+import { handle } from '../../lib/http';
+import { blockBody, empty, kycBody, profileBody, reportBody, uploadBody } from './identity.schema';
+import * as identity from './identity.service';
+
+export const updateProfile = handle(profileBody, 'Check your card details.', ({ db, uid, input }) => identity.updateProfile(db, uid, input));
+export const uploadUrl = handle(uploadBody, 'Pick a photo to upload.', ({ db, uid, input }) => identity.uploadUrl(db, uid, input));
+export const submitKyc = handle(kycBody, 'Fill in every verification detail.', ({ db, input }) => identity.submitKyc(db, input));
+export const refereeInvite = handle(empty, 'Sign in first.', ({ db }) => identity.refereeInvite(db));
+export const block = handle(blockBody, 'That person couldn’t be found.', ({ db, input }) => identity.block(db, input.player));
+export const report = handle(reportBody, 'Say what’s wrong.', ({ db, uid, input }) => identity.report(db, uid, input));
+export const deleteAccount = handle(empty, 'Sign in first.', ({ db }) => identity.deleteAccount(db));

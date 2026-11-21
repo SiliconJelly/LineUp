@@ -1,22 +1,24 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
-import { db, problem, rpc } from '@/backend/client';
-import { myUid, toLocal, toRemote } from '@/backend/ids';
+import { db, problem } from '@/backend/client';
+import { myUid, toLocal } from '@/backend/ids';
 import * as map from '@/backend/map';
-import { phoneId, pushGame, refreshSoon, serverId } from '@/backend/sync';
+import { checkIn, fetchGame, inviteToLobby, markArrived, phoneId, pushGame, refreshSoon, sendMessage, turfNights } from '@/backend/sync';
 import { nightKey } from '@/data/game';
 import { ME_ID } from '@/data/seed';
 import { currentUserId, useLineUp } from '@/store/useLineUp';
 
 import type { Listener, RealtimeClient, RealtimeEvent } from './client';
 
-const gameCols =
-  'id, booking_id, fixture_id, turf_id, run_by, referee_id, format, mode, side_a, side_b, teams, status, period, banked_ms, running_since, best_id, result, started_at, ended_at, submitted_at, confirmed_at';
-
 /**
  * Live updates from Supabase. Database changes (filtered by row level
  * security, so you only hear about what you can see) become the same events
- * the demo sends, and what the app publishes is written to the database.
+ * the demo sends.
+ *
+ * The subscription is the one thing the app still opens on Supabase itself:
+ * it only carries signals ("this game changed"). Fetching what changed, and
+ * everything the app publishes, goes through the backend API like every
+ * other read and write (src/backend/sync.ts).
  */
 export class SupabaseRealtime implements RealtimeClient {
   private listeners = new Set<Listener>();
@@ -77,18 +79,15 @@ export class SupabaseRealtime implements RealtimeClient {
         void pushGame(e.game);
         break;
       case 'chat.message':
-        void db()
-          .from('messages')
-          .insert({ chat_id: serverId(e.chatId), from_id: myUid(), body: e.text })
-          .then(({ error }) => error && fail(error));
+        sendMessage(e.chatId, e.text).catch(fail);
         break;
       case 'lobby.invite':
-        rpc('invite_to_lobby', { l: serverId(e.lobbyId), p: toRemote(e.playerId) }).catch(fail);
+        inviteToLobby(e.lobbyId, e.playerId).catch(fail);
         break;
       case 'booking.checkin': {
         const here = useLineUp.getState().here;
-        if (e.playerId !== ME_ID) rpc('mark_arrived', { b: serverId(e.bookingId), p: toRemote(e.playerId) }).catch(fail);
-        else if (here) rpc('check_in', { b: serverId(e.bookingId), lat: here.coords.lat, lng: here.coords.lng }).catch(fail);
+        if (e.playerId !== ME_ID) markArrived(e.bookingId, e.playerId).catch(fail);
+        else if (here) checkIn(e.bookingId, here.coords.lat, here.coords.lng).catch(fail);
         break;
       }
       default:
@@ -105,16 +104,12 @@ export class SupabaseRealtime implements RealtimeClient {
       id,
       setTimeout(async () => {
         this.fetching.delete(id);
-        const sb = db();
-        const [g, ev] = await Promise.all([
-          sb.from('games').select(gameCols).eq('id', id).maybeSingle(),
-          sb.from('game_events').select('id, game_id, type, side, player_id, assist_id, victim_id, in_id, detail, period, clock_ms').eq('game_id', id),
-        ]);
-        if (!g.data) return;
+        const got = await fetchGame(id).catch(() => null);
+        if (!got) return;
         const s = useLineUp.getState();
         const uid = myUid();
-        const row = g.data as map.GameRow;
-        const game = map.game(row, (ev.data ?? []) as map.EventRow[], (runBy, refId) => (runBy === uid ? currentUserId(s) : (refId ?? toLocal(runBy) ?? '')));
+        const row = got.game;
+        const game = map.game(row, got.events, (runBy, refId) => (runBy === uid ? currentUserId(s) : (refId ?? toLocal(runBy) ?? '')));
         const was = s.games[id]?.result;
         s.receiveGame({ ...game, bookingId: game.bookingId && phoneId(game.bookingId) });
         if (row.result === 'confirmed' && was === 'submitted') this.emit({ kind: 'game.confirmed', gameId: id });
@@ -151,7 +146,7 @@ export class SupabaseRealtime implements RealtimeClient {
 
   private async slots() {
     try {
-      const rows = await rpc<map.SlotRow[]>('turf_nights', { n: nightKey() });
+      const rows = await turfNights(nightKey());
       const s = useLineUp.getState();
       const turfs = { ...s.turfs };
       for (const t of Object.values(turfs)) {

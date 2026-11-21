@@ -1,4 +1,5 @@
-import { backendEnabled, rpc } from '@/backend/client';
+import { backendEnabled } from '@/backend/client';
+import { registerTeamFor } from '@/backend/sync';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -255,7 +256,7 @@ export default function TournamentDetail() {
           orderId={`entry-${t.id}-${myTeam.id}`}
           order={async () => {
             // Your place is held while you pay; the entry fee confirms it.
-            await rpc('register_team', { tr: t.id, team: myTeam.id });
+            await registerTeamFor(t.id, myTeam.id);
             return { purpose: 'entry', ref: `${t.id}:${myTeam.id}` };
           }}
           onPaid={() => {

@@ -6,10 +6,11 @@ import { ME_ID } from '@/data/seed';
 import type { Game, Player, Session } from '@/data/types';
 import { useLineUp, type State } from '@/store/useLineUp';
 
-import { api } from './api';
-import { db, problem, rpc, supabase } from './client';
+import { api, seg, uploadPhoto } from './api';
+import { problem, supabase } from './client';
 import { myUid, remoteEventId, remoteIds, setMe, toRemote } from './ids';
 import { loadAll, loadSession, type Loaded, type Who } from './load';
+import type { EventRow, GameRow, SlotRow } from './map';
 
 /* ---------- Status the screens can show ---------- */
 
@@ -48,16 +49,12 @@ function relabel(l: Loaded): Loaded {
 
 const DOC_KEYS = { nidFront: 'nid_front', nidBack: 'nid_back', selfie: 'selfie', licence: 'licence' } as const;
 
-/** Uploads the ID photos to the private bucket, in this person's own folder. Returns their paths. */
-async function uploadDocs(uid: string, docs: Partial<Record<keyof typeof DOC_KEYS, string>>) {
+/** Uploads the ID photos to the private bucket, in this person's own folder (the backend picks the path). Returns their paths. */
+async function uploadDocs(docs: Partial<Record<keyof typeof DOC_KEYS, string>>) {
   const out: Record<string, string> = {};
   for (const [k, uri] of Object.entries(docs) as [keyof typeof DOC_KEYS, string | undefined][]) {
     if (!uri) continue;
-    const body = await (await fetch(uri)).arrayBuffer();
-    const path = `${uid}/${DOC_KEYS[k]}-${Date.now()}.jpg`;
-    const { error } = await db().storage.from('kyc').upload(path, body, { contentType: 'image/jpeg', upsert: true });
-    if (error) throw new Error(`Couldn’t upload your ${k === 'licence' ? 'licence' : 'ID'} photo. ${error.message}`);
-    out[DOC_KEYS[k]] = path;
+    out[DOC_KEYS[k]] = (await uploadPhoto(DOC_KEYS[k], uri)).path;
   }
   return out;
 }
@@ -186,26 +183,19 @@ export const e164 = (phone: string | null | undefined) => (phone ? `+880${phone.
  * amount asked and gives back the reference that goes in the QR. Your bank or
  * wallet app pays it; the acquirer's notification settles it on the server.
  */
-export async function startQrTopUp(amount: number) {
-  const r = await rpc<{ payment_id: string; merchant_txn_id: string; amount: number }[]>('start_payment', { purpose: 'topup', ref: null, method: 'Bangla QR', asked: amount });
-  const row = Array.isArray(r) ? r[0] : null;
-  if (!row) throw new Error('Couldn’t start the top-up.');
-  return { id: row.payment_id, txn: row.merchant_txn_id, amount: row.amount };
+export function startQrTopUp(amount: number) {
+  return api<{ id: string; txn: string; amount: number }>('/api/wallet/topups/qr', { body: { amount } });
 }
 
 /** Where a payment you started has got to. */
 export async function paymentStatus(id: string): Promise<'pending' | 'paid' | 'failed' | string> {
-  const rows = await db().from('payments').select('status').eq('id', id).limit(1);
-  if (rows.error) throw new Error(rows.error.message);
-  return (rows.data?.[0] as { status: string } | undefined)?.status ?? 'pending';
+  return (await api<{ status: string }>(`/api/wallet/payments/${seg(id)}`, { method: 'GET' })).status;
 }
 
 /** A referee number a turf added that matches yours, before you've set up a profile. */
 export type RefereeInvite = { id: string; name: string; turfs: string[] };
 export async function refereeInvite(): Promise<RefereeInvite | null> {
-  const r = await rpc<{ id: string; name: string; turfs: string[] }[]>('my_referee_invite', {});
-  const row = Array.isArray(r) ? r[0] : null;
-  return row ? { id: row.id, name: row.name, turfs: row.turfs ?? [] } : null;
+  return (await api<{ invite: RefereeInvite | null }>('/api/identity/referee-invite', { method: 'GET' })).invite;
 }
 
 /* ---------- Games: the referee's console, uploaded as it changes ---------- */
@@ -224,52 +214,38 @@ function enqueue(gameId: string, job: () => Promise<void>) {
 
 const iso = (t: number | null | undefined) => (t ? new Date(t).toISOString() : null);
 
+/**
+ * Uploads what changed in a game since the last upload (POST /api/games/:id/sync).
+ * The first upload since the app started sends the whole game: the backend
+ * makes it if it isn't there, or lines its timeline up with this phone's.
+ */
 export function pushGame(g: Game) {
   return enqueue(g.id, async () => {
-    const sb = db();
     const state = pushed.get(g.id) ?? { inserted: false, events: new Set<string>() };
-    const row = {
-      mode: g.mode,
-      side_a: remoteIds(g.sides.A),
-      side_b: remoteIds(g.sides.B),
-      teams: g.teams ?? null,
-      status: g.status,
-      period: g.period,
-      banked_ms: Math.round(g.bankedMs),
-      running_since: iso(g.runningSince),
-    };
-    if (!state.inserted) {
-      const { error } = await sb.from('games').insert({
-        id: g.id,
-        booking_id: g.bookingId ? serverId(g.bookingId) : null,
-        fixture_id: g.matchId ?? null,
-        run_by: myUid(),
-        format: g.format,
-        started_at: iso(g.startedAt),
-        ...row,
-      });
-      // Already there from an earlier launch: carry on with updates.
-      if (error && error.code !== '23505') throw new Error(error.message);
-      if (error) {
-        const { data } = await sb.from('game_events').select('id').eq('game_id', g.id);
-        for (const e of data ?? []) state.events.add((e as { id: string }).id);
-      }
-      state.inserted = true;
-      pushed.set(g.id, state);
-    }
-    if (g.result === undefined || g.result === 'pending') {
-      const { error } = await sb.from('games').update({ ...row, best_id: toRemote(g.bestId), ended_at: iso(g.endedAt) }).eq('id', g.id);
-      if (error) throw new Error(error.message);
-    }
-
+    const first = !state.inserted;
     const want = new Map(g.events.map((e) => [remoteEventId(g.id, e.id), e]));
     const add = [...want].filter(([id]) => !state.events.has(id));
     const gone = [...state.events].filter((id) => !want.has(id));
-    if (add.length) {
-      const { error } = await sb.from('game_events').insert(
-        add.map(([id, e]) => ({
+    await api(`/api/games/${seg(g.id)}/sync`, {
+      body: {
+        first,
+        create: first ? { booking_id: g.bookingId ? serverId(g.bookingId) : null, fixture_id: g.matchId ?? null, format: g.format, started_at: iso(g.startedAt) } : undefined,
+        fields: {
+          mode: g.mode,
+          side_a: remoteIds(g.sides.A),
+          side_b: remoteIds(g.sides.B),
+          teams: g.teams ?? null,
+          status: g.status,
+          period: g.period,
+          banked_ms: Math.round(g.bankedMs),
+          running_since: iso(g.runningSince),
+          best_id: toRemote(g.bestId),
+          ended_at: iso(g.endedAt),
+        },
+        // Once the result is in, the game is locked: only the timeline is lined up.
+        update: g.result === undefined || g.result === 'pending',
+        add: add.map(([id, e]) => ({
           id,
-          game_id: g.id,
           type: e.type,
           side: e.side ?? null,
           player_id: toRemote(e.playerId),
@@ -280,15 +256,11 @@ export function pushGame(g: Game) {
           period: e.period,
           clock_ms: Math.max(0, Math.round(e.clockMs)),
         })),
-      );
-      if (error && error.code !== '23505') throw new Error(error.message);
-      for (const [id] of add) state.events.add(id);
-    }
-    if (gone.length) {
-      const { error } = await sb.from('game_events').delete().in('id', gone);
-      if (error) throw new Error(error.message);
-      for (const id of gone) state.events.delete(id);
-    }
+        remove: gone,
+      },
+    });
+    // The server now has exactly this phone's timeline.
+    pushed.set(g.id, { inserted: true, events: new Set(want.keys()) });
   });
 }
 
@@ -302,7 +274,9 @@ let installed = false;
  * or reloaded and the reason shows as a toast.
  */
 export function installBackend() {
-  if (installed || !supabase) return;
+  // Not while the web build pre-renders pages in Node: there's no localStorage
+  // for the store to save into. The browser installs it as the page loads.
+  if (installed || !supabase || typeof window === 'undefined') return;
   installed = true;
   const orig = useLineUp.getState();
   const st = () => useLineUp.getState();
@@ -313,14 +287,6 @@ export function installBackend() {
       fail(e);
       refreshSoon(0);
     });
-  };
-  const update = async (table: string, values: Record<string, unknown>, match: Record<string, unknown>) => {
-    const { error } = await db().from(table).update(values).match(match);
-    if (error) throw new Error(error.message);
-  };
-  const insert = async (table: string, values: Record<string, unknown>) => {
-    const { error } = await db().from(table).insert(values);
-    if (error) throw new Error(error.message);
   };
 
   // Start from nothing; the server fills it in once we know who's signed in.
@@ -352,7 +318,7 @@ export function installBackend() {
             // Already onboarded: update the editable card, never the role. Role is
             // set once at onboarding and can't be self-raised (auth migration 008).
             const editable = Object.fromEntries(Object.entries(profile).filter(([k]) => k !== 'role'));
-            await update('profiles', editable, { id: uid });
+            await api('/api/identity/profile', { method: 'PATCH', body: editable });
           }
           let next: Session;
           if (choice.role === 'owner') {
@@ -362,31 +328,36 @@ export function installBackend() {
             let approved = false;
             if (!turfId && choice.newTurf) {
               const t = choice.newTurf;
-              turfId = await rpc<string>('register_turf', {
-                name: t.name,
-                area: t.area,
-                address: t.address,
-                price: t.pricePerHour,
-                hours: [18, 19, 20, 21, 22, 23],
-                lat: t.coords.lat,
-                lng: t.coords.lng,
-                formats: t.formats,
-                rooftop: t.rooftop,
+              const made = await api<{ id: string }>('/api/turfs', {
+                body: {
+                  name: t.name,
+                  area: t.area,
+                  address: t.address,
+                  pricePerHour: t.pricePerHour,
+                  hours: [18, 19, 20, 21, 22, 23],
+                  lat: t.coords.lat,
+                  lng: t.coords.lng,
+                  formats: t.formats,
+                  rooftop: t.rooftop,
+                },
               });
+              turfId = made.id;
               approved = true;
             } else if (turfId) {
-              approved = (await rpc<string>('claim_turf', { t: turfId })) === 'approved';
+              approved = (await api<{ status: string }>(`/api/turfs/${seg(turfId)}/claim`)).status === 'approved';
             }
             if (turfId && choice.kyc && choice.nid) {
-              const docs = await uploadDocs(uid, choice.kyc.docs);
-              await rpc('submit_kyc', {
-                t: turfId,
-                legal_name: choice.kyc.legalName,
-                nid: choice.nid,
-                docs,
-                payout_method: choice.kyc.payout.method,
-                payout_account: choice.kyc.payout.account,
-                payout_name: choice.kyc.payout.name,
+              const docs = await uploadDocs(choice.kyc.docs);
+              await api('/api/identity/kyc', {
+                body: {
+                  turf: turfId,
+                  legalName: choice.kyc.legalName,
+                  nid: choice.nid,
+                  docs,
+                  payoutMethod: choice.kyc.payout.method,
+                  payoutAccount: choice.kyc.payout.account,
+                  payoutName: choice.kyc.payout.name,
+                },
               });
             }
             if (!approved) st().showToast('LineUp will check you run this turf and text you, usually within a day.');
@@ -416,7 +387,7 @@ export function installBackend() {
     deleteAccount: () => {
       void (async () => {
         try {
-          await rpc('delete_my_account');
+          await api('/api/identity/account', { method: 'DELETE' });
           // The account is gone, so there's no server session left to revoke.
           await supabase?.auth.signOut({ scope: 'local' }).catch(() => {});
           end();
@@ -428,18 +399,16 @@ export function installBackend() {
     updateProfile: (p) => {
       orig.updateProfile(p);
       server(async () => {
-        const uid = myUid();
         // Removing the photo clears it on the server too.
         let photo_url: string | null | undefined = 'photo' in p && !p.photo ? null : undefined;
-        if (p.photo && !p.photo.startsWith('https://') && uid) {
+        if (p.photo && !p.photo.startsWith('https://')) {
           // A new card photo: into this person's own folder in the public bucket.
-          const body = await (await fetch(p.photo)).arrayBuffer();
-          const path = `${uid}/card-${Date.now()}.jpg`;
-          const { error } = await db().storage.from('avatars').upload(path, body, { contentType: 'image/jpeg', upsert: true });
-          if (error) throw new Error(`Couldn’t upload your photo. ${error.message}`);
-          photo_url = db().storage.from('avatars').getPublicUrl(path).data.publicUrl;
+          photo_url = (await uploadPhoto('card', p.photo)).publicUrl;
         }
-        await update('profiles', { kit: p.kit, number: p.number, area: p.area, position: p.position, availability: p.availability, photo_url }, { id: uid });
+        await api('/api/identity/profile', {
+          method: 'PATCH',
+          body: { kit: p.kit, number: p.number, area: p.area, position: p.position, availability: p.availability, photo_url },
+        });
       });
     },
 
@@ -449,26 +418,27 @@ export function installBackend() {
       orig.bookSlot(turfId, hour);
       const local = `b-${turfId}-${hour}`;
       server(async () => {
-        alias(local, await rpc<string>('book_slot', { t: turfId, n: nightKey(), h: hour, team }));
+        const made = await api<{ id: string }>(`/api/turfs/${seg(turfId)}/bookings`, { body: { night: nightKey(), hour, team } });
+        alias(local, made.id);
         refreshSoon();
       });
     },
     markBookingPaid: (bookingId, method) => {
       orig.markBookingPaid(bookingId, method);
-      server(() => rpc('mark_booking_paid', { b: serverId(bookingId), method }));
+      server(() => api(`/api/turfs/bookings/${seg(serverId(bookingId))}/paid`, { body: { method } }));
     },
     assignReferee: (bookingId, refereeId) => {
       orig.assignReferee(bookingId, refereeId);
-      server(() => rpc('assign_referee', { b: serverId(bookingId), r: refereeId }));
+      server(() => api(`/api/turfs/bookings/${seg(serverId(bookingId))}/referee`, { body: { referee: refereeId } }));
     },
     assignFixtureReferee: (matchId, refereeId) => {
       orig.assignFixtureReferee(matchId, refereeId);
-      server(() => rpc('assign_fixture_referee', { f: matchId, r: refereeId }));
+      server(() => api(`/api/games/fixtures/${seg(matchId)}/referee`, { body: { referee: refereeId } }));
     },
     addReferee: (r, turfId) => {
       const id = orig.addReferee(r, turfId);
       server(async () => {
-        await rpc('add_referee', { t: turfId, name: r.name, phone: r.phone, fee: r.fee });
+        await api(`/api/turfs/${seg(turfId)}/referees`, { body: { name: r.name, phone: r.phone, fee: r.fee } });
         refreshSoon(0);
       });
       return id;
@@ -476,7 +446,7 @@ export function installBackend() {
     removeReferee: (refereeId, turfId) => {
       orig.removeReferee(refereeId, turfId);
       server(async () => {
-        await rpc('remove_referee', { r: refereeId, t: turfId });
+        await api(`/api/turfs/${seg(turfId)}/referees/${seg(refereeId)}`, { method: 'DELETE' });
         refreshSoon(0);
       });
     },
@@ -487,16 +457,16 @@ export function installBackend() {
       if ('error' in r) return r;
       const here = st().here?.coords;
       server(async () => {
-        const rows = await rpc<{ order_id: string; code: string; total: number }[]>('buy_at_turf', {
-          t: turfId,
-          lines: lines.map((l) => ({ item_id: l.itemId, qty: l.qty, size: l.size ?? null })),
-          lat: here?.lat ?? null,
-          lng: here?.lng ?? null,
+        const row = await api<{ id: string; code: string; total: number }>('/api/shop/orders', {
+          body: {
+            turf: turfId,
+            lines: lines.map((l) => ({ item_id: l.itemId, qty: l.qty, size: l.size ?? null })),
+            lat: here?.lat ?? null,
+            lng: here?.lng ?? null,
+          },
         });
-        const row = rows[0];
-        if (!row) return;
         // Keep the phone's id so the open receipt stays put; show the code the turf will check.
-        alias(r.id, row.order_id);
+        alias(r.id, row.id);
         useLineUp.setState((s) => (s.orders[r.id] ? { orders: { ...s.orders, [r.id]: { ...s.orders[r.id], code: row.code, total: row.total } } } : s));
         refreshSoon();
       });
@@ -504,53 +474,49 @@ export function installBackend() {
     },
     markOrder: (orderId, status) => {
       orig.markOrder(orderId, status);
-      server(() => rpc('mark_order', { o: serverId(orderId), next: status }));
+      server(() => api(`/api/shop/orders/${seg(serverId(orderId))}/status`, { body: { status } }));
     },
     setItemStock: (itemId, stock) => {
       orig.setItemStock(itemId, stock);
-      server(() => update('turf_items', { stock: Math.max(0, stock) }, { id: itemId }));
+      server(() => api(`/api/shop/items/${seg(itemId)}`, { method: 'PATCH', body: { stock: Math.max(0, Math.round(stock)) } }));
     },
     // Machine sales go through the IoT routes (src/iot/useVend.ts), not the store.
     startVend: () => ({ error: 'Buy from the machine screen.' }),
     claimMachine: (machineId, code, turfId, name) => {
       server(async () => {
-        await rpc('claim_machine', { m: machineId, pairing: code, t: turfId, label: name ?? null });
+        await api(`/api/shop/machines/${seg(machineId)}/claim`, { body: { code, turf: turfId, name: name ?? null } });
         refreshSoon(300);
       });
       return null;
     },
     addWalkIn: (bookingId, playerId) => {
       orig.addWalkIn(bookingId, playerId);
-      server(() => rpc('mark_arrived', { b: serverId(bookingId), p: toRemote(playerId) }));
+      server(() => api(`/api/turfs/bookings/${seg(serverId(bookingId))}/arrivals`, { body: { player: toRemote(playerId) } }));
     },
     setTurfPrice: (turfId, price) => {
       orig.setTurfPrice(turfId, price);
-      server(() => update('turfs', { price_per_hour: price }, { id: turfId }));
+      server(() => api(`/api/turfs/${seg(turfId)}`, { method: 'PATCH', body: { pricePerHour: price } }));
     },
     setPlanPrice: (planId, price) => {
       orig.setPlanPrice(planId, price);
-      server(() => update('plans', { price }, { id: planId }));
+      server(() => api(`/api/turfs/plans/${seg(planId)}`, { method: 'PATCH', body: { price } }));
     },
 
     /* Members */
     registerMember: (r) => {
       const id = orig.registerMember(r);
       server(async () => {
-        const { data, error } = await db()
-          .from('memberships')
-          .insert({ turf_id: r.turfId, plan_id: r.planId, name: r.name, phone: r.phone, profile_id: toRemote(r.playerId) })
-          .select('id')
-          .single();
-        if (error) throw new Error(error.message);
-        alias(id, (data as { id: string }).id);
-        await rpc('record_cash_payment', { m: serverId(id), method: r.method });
+        const made = await api<{ id: string }>(`/api/turfs/${seg(r.turfId)}/members`, {
+          body: { plan: r.planId, name: r.name, phone: r.phone, player: toRemote(r.playerId), method: r.method },
+        });
+        alias(id, made.id);
         refreshSoon();
       });
       return id;
     },
     recordPayment: (memberId, method) => {
       orig.recordPayment(memberId, method);
-      server(() => rpc('record_cash_payment', { m: serverId(memberId), method }));
+      server(() => api(`/api/turfs/members/${seg(serverId(memberId))}/payments`, { body: { method } }));
     },
 
     /* Open games */
@@ -558,23 +524,27 @@ export function installBackend() {
       const id = orig.hostLobby(g);
       const size = st().lobbies.find((l) => l.id === id)?.size ?? 10;
       server(async () => {
-        alias(id, await rpc<string>('host_lobby', { t: g.turfId, n: nightKey(), h: g.hour, format: g.format, size, needed: size - 1, level: g.level, note: g.note, wants: g.wants }));
+        const made = await api<{ id: string }>('/api/matchmaking/lobbies', {
+          body: { turf: g.turfId, night: nightKey(), hour: g.hour, format: g.format, size, needed: size - 1, level: g.level, note: g.note, wants: g.wants },
+        });
+        alias(id, made.id);
       });
       return id;
     },
     joinLobby: (lobbyId) => {
       orig.joinLobby(lobbyId);
       server(async () => {
-        if ((await rpc<string>('join_lobby', { l: serverId(lobbyId) })) === 'booked') refreshSoon(0);
+        const r = await api<{ status: string }>(`/api/matchmaking/lobbies/${seg(serverId(lobbyId))}/join`);
+        if (r.status === 'booked') refreshSoon(0);
       });
     },
     leaveLobby: (lobbyId) => {
       orig.leaveLobby(lobbyId);
-      server(() => rpc('leave_lobby', { l: serverId(lobbyId) }));
+      server(() => api(`/api/matchmaking/lobbies/${seg(serverId(lobbyId))}/leave`));
     },
     cancelLobby: (lobbyId) => {
       orig.cancelLobby(lobbyId);
-      server(() => rpc('cancel_lobby', { l: serverId(lobbyId) }));
+      server(() => api(`/api/matchmaking/lobbies/${seg(serverId(lobbyId))}/cancel`));
     },
     // The server books the slot itself when the last player joins.
     confirmLobby: () => refreshSoon(0),
@@ -582,57 +552,57 @@ export function installBackend() {
     /* People and chat */
     connect: (playerId) => {
       orig.connect(playerId);
-      server(() => insert('connections', { requester_id: myUid(), addressee_id: toRemote(playerId) }));
+      server(() => api('/api/matchmaking/connections', { body: { player: toRemote(playerId) } }));
     },
     acceptConnection: (playerId) => {
       orig.acceptConnection(playerId);
-      server(() => update('connections', { status: 'accepted' }, { requester_id: toRemote(playerId), addressee_id: myUid() }));
+      server(() => api('/api/matchmaking/connections/accept', { body: { player: toRemote(playerId) } }));
     },
     openChatWith: (playerId) => {
       const id = orig.openChatWith(playerId);
       if (!toServer.has(id) && !toPhone.has(id) && !st().chats[id]?.messages.length) {
-        server(async () => alias(id, await rpc<string>('open_dm', { other: toRemote(playerId) })));
+        server(async () => alias(id, (await api<{ id: string }>('/api/matchmaking/chats/dm', { body: { player: toRemote(playerId) } })).id));
       }
       return id;
     },
     markRead: (chatId) => {
       const before = st().chats[chatId]?.unread;
       orig.markRead(chatId);
-      if (before) server(() => update('chat_members', { last_read_at: new Date().toISOString() }, { chat_id: serverId(chatId), profile_id: myUid() }));
+      if (before) server(() => api(`/api/matchmaking/chats/${seg(serverId(chatId))}/read`));
     },
     requestTeam: (teamId) => {
       orig.requestTeam(teamId);
-      server(() => insert('team_requests', { team_id: teamId, profile_id: myUid() }));
+      server(() => api('/api/matchmaking/team-requests', { body: { team: teamId } }));
     },
     registerTeam: (tournamentId) => {
       const team = st().players[ME_ID]?.teamIds[0];
       orig.registerTeam(tournamentId);
-      if (team) server(() => rpc('register_team', { tr: tournamentId, team }));
+      if (team) server(() => registerTeamFor(tournamentId, team));
     },
 
     /* Safety */
     blockPlayer: (playerId) => {
       orig.blockPlayer(playerId);
-      server(() => rpc('block_user', { p: toRemote(playerId) }));
+      server(() => api('/api/identity/blocks', { body: { player: toRemote(playerId) } }));
     },
     reportContent: ({ kind, refId, reason }) => {
-      server(() => insert('reports', { reporter_id: myUid(), kind, ref_id: kind === 'profile' ? (toRemote(refId) ?? refId) : serverId(refId), reason }));
+      server(() => api('/api/identity/reports', { body: { kind, ref: kind === 'profile' ? (toRemote(refId) ?? refId) : serverId(refId), reason } }));
     },
 
     /* Results */
     submitResult: (gameId) => {
       orig.submitResult(gameId);
       // After the last upload for this game, so the timeline is complete when it locks.
-      void enqueue(gameId, () => rpc('submit_result', { g: gameId }));
+      void enqueue(gameId, () => api(`/api/games/${seg(gameId)}/submit`).then(() => {}));
     },
     pickBest: (gameId, playerId) => {
       orig.pickBest(gameId, playerId);
       const g = st().games[gameId];
-      if (g && g.result && g.result !== 'pending') void enqueue(gameId, () => rpc('pick_best', { g: gameId, p: toRemote(playerId) }));
+      if (g && g.result && g.result !== 'pending') void enqueue(gameId, () => api(`/api/games/${seg(gameId)}/best`, { body: { player: toRemote(playerId) } }).then(() => {}));
     },
     signOffResult: (gameId, verdict) => {
       server(async () => {
-        const r = await rpc<string>('confirm_result', { g: gameId, verdict });
+        const r = (await api<{ status: string }>(`/api/games/${seg(gameId)}/confirm`, { body: { verdict } })).status;
         if (r === 'confirmed') st().confirmResult(gameId);
         else if (r === 'disputed') orig.signOffResult(gameId, 'dispute');
         st().showToast(r === 'confirmed' ? 'Confirmed. Stats are live' : r === 'disputed' ? 'Disputed. The turf will look at it' : 'Confirmed. Waiting for the other captain');
@@ -643,6 +613,46 @@ export function installBackend() {
 
 /** Pay from your LineUp balance at the server's price. */
 export async function payWithWallet(purpose: string, ref: string | null, amount?: number) {
-  await rpc('pay_with_wallet', { purpose, ref: ref && serverId(ref), asked: amount ?? null });
+  await api('/api/wallet/pay', { body: { purpose, ref: ref && serverId(ref), amount: amount ?? null } });
   await refresh();
+}
+
+/** Enters your team in a cup; the place is held while you pay the entry fee. */
+export function registerTeamFor(tournamentId: string, teamId: string) {
+  return api(`/api/games/tournaments/${seg(tournamentId)}/teams`, { body: { team: teamId } });
+}
+
+/** Joins a turf's plan as you; returns the membership to pay for. */
+export async function joinPlan(planId: string, name: string) {
+  return (await api<{ id: string }>(`/api/turfs/plans/${seg(planId)}/join`, { body: { name } })).id;
+}
+
+/** Free and taken hours at every turf on a night (other people's bookings stay private). */
+export function turfNights(night: string) {
+  return api<SlotRow[]>('/api/turfs/slots', { method: 'GET', query: { night } });
+}
+
+/* ---------- What the app publishes on the live channel (realtime/supabase.ts) ---------- */
+
+export function sendMessage(chatId: string, text: string) {
+  return api(`/api/matchmaking/chats/${seg(serverId(chatId))}/messages`, { body: { body: text } });
+}
+
+export function inviteToLobby(lobbyId: string, playerId: string) {
+  return api(`/api/matchmaking/lobbies/${seg(serverId(lobbyId))}/invites`, { body: { player: toRemote(playerId) } });
+}
+
+/** Staff mark someone as arrived. */
+export function markArrived(bookingId: string, playerId: string) {
+  return api(`/api/turfs/bookings/${seg(serverId(bookingId))}/arrivals`, { body: { player: toRemote(playerId) } });
+}
+
+/** You check yourself in; the server checks you're at the turf. */
+export function checkIn(bookingId: string, lat: number, lng: number) {
+  return api(`/api/turfs/bookings/${seg(serverId(bookingId))}/checkin`, { body: { lat, lng } });
+}
+
+/** One game with its timeline, when Realtime says it changed. */
+export function fetchGame(id: string) {
+  return api<{ game: GameRow; events: EventRow[] }>(`/api/games/${seg(id)}`, { method: 'GET' });
 }
