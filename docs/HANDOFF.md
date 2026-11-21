@@ -69,3 +69,9 @@ Keep it to the five headings. A handoff that can't be read in a minute isn't one
 ## First end-to-end against hosted Supabase
 
 The repo has **never run end-to-end against a hosted Supabase project** (README). The first module to do so (auth, Day 3) will hit first-run issues — env wiring, redirect URLs, RLS gaps. Budget for it, and write down every fix in the auth PR so the next module doesn't rediscover them. Local run instructions: [DEMO.md](DEMO.md).
+
+What the first run against hosted found (auth, 2026-11-22):
+- **Check the hosted schema before trusting it.** The project already had an older, unrelated schema that was missing `referees`, `wallet_ledger`, `tournaments` and more. A few matching table names made it look migrated. Compare the API's tables and functions with `supabase/migrations` (or the CLI's migration history), not a spot check.
+- **No default grants to `anon`/`authenticated` on `public`.** The migrations hand out table and column grants one by one, and `test:db` runs them with no default privileges. A plain `supabase start` (and a fresh dashboard project) grants everything on new tables by default, which defeats the column-level grants on `owner_kyc`, `shop_orders` and `turf_items`. The hosted reset set only `service_role` defaults. A migration that revokes those defaults would make local match hosted.
+- **Hosted demo data has no machine keys.** The seed's keys are `sha256("lineup-dev:<id>")`, which anyone can work out from the repo, so on hosted the machines are listed but can't vend or pair until real keys are issued.
+- **Supabase's built-in email sender only sends to the project team.** Set up custom SMTP before anyone else signs up by email ([AUTH-SETUP.md](AUTH-SETUP.md#email)).
