@@ -8,7 +8,7 @@ One product, three surfaces, one backend:
 
 - **Mobile app** (`apps/mobile`) — Expo SDK 58, iOS + Android + web-preview. The flagship; football at Dhaka turfs.
 - **Web** (`apps/web`) — Next.js (App Router). Built **last**. Marketing + owner console + turf registration pages.
-- **Backend** (`backend`) — Supabase-native: Postgres + Row-Level Security + Auth + Storage + Realtime + Edge Functions. This *is* the server. There is no separate API process to run.
+- **Backend** (`backend`) — the backend, in one folder: an **Express 5 API server** (`backend/src`, modular services) that the apps call, in front of the **Supabase data layer** (`backend/supabase`: Postgres + RLS + Auth + Storage + Realtime). The server verifies the Supabase JWT and keeps authz/money in the tested SQL functions — Supabase + `test:db` stay the source of truth (ADR #6).
 
 All three talk to **one Supabase project per environment** (dev / staging / prod). Clients never hold the service key and never reach the database except through the shared SDK.
 

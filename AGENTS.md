@@ -34,7 +34,7 @@ Full system design, module map and scaling: **[docs/ARCHITECTURE.md](docs/ARCHIT
 3. **Authorization & money rules live in SQL** (RLS + `security definer` functions), covered by `npm run test:db`. Never gate them only in a client.
 4. **Respect module boundaries** — cross-module access via the owning module's SDK slice.
 5. **Keep `npm run check` green** — typecheck, lint, test:db, test:iot, test:firmware. Don't merge red.
-6. **Follow the Floodlit design & copy rules** — one volt action per screen, "turf" not "pitch", status-as-words, points labelled, reduced-motion honoured ([DESIGN.md](DESIGN.md), [docs/CONVENTIONS.md](docs/CONVENTIONS.md)).
+6. **Follow the Floodlit design & copy rules** — one volt action per screen, "turf" not "pitch", status-as-words, points labelled, reduced-motion honoured ([docs/DESIGN.md](docs/DESIGN.md), [docs/CONVENTIONS.md](docs/CONVENTIONS.md)).
 
 ## Mobile / Expo rules (apply now, at the repo root)
 

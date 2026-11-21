@@ -4,22 +4,37 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 @AGENTS.md
 
-LineUp is an Expo SDK 58 app (iOS, Android, web) for football at Dhaka turfs. It has a Supabase backend, Expo Router API routes for payments and drinks machines, and ESP32-S3 firmware for the drinks machine (`firmware/lineup-vend`). The project uses npm (`package-lock.json`), not bun.
+LineUp is an Expo SDK 58 app (iOS, Android, web) for football at Dhaka turfs. It has a backend (an Express API server in front of Supabase), and ESP32-S3 firmware for the drinks machine (`firmware/lineup-vend`). The project uses npm, with **isolated per-project installs** — each project has its own `node_modules`/`package-lock.json`, there is **no root `node_modules`**, and local packages are linked with `file:` deps. See [docs/MONOREPO.md](docs/MONOREPO.md).
 
-## Commands
+## Repository layout (monorepo)
+
+```
+apps/mobile/   the Expo app — everything the doc below calls `src/…` lives here
+apps/web/      Next.js (scaffold only this week)
+backend/       the backend: Express API server (backend/src) + Supabase (backend/supabase)
+packages/      shared libs: shared (types), sdk (data access), theme (tokens), config
+firmware/      ESP32-S3 drinks machine
+docs/          architecture, roadmap, auth, conventions, handoff, launch, design
+scripts/       install-all.mjs
+```
+
+Install: **`npm run install:all`** (installs every project, leaves first). One project: `cd <project> && npm install` — never `npm install --prefix <project>` from root (it injects a spurious root dep). Root scripts delegate with `npm run <script> --prefix <project>`; they don't fan out through a task runner.
+
+## Commands (run from the repo root)
 
 ```bash
-npm run check          # everything CI runs: typecheck, lint, test:db, test:iot, test:firmware
-npm run typecheck      # tsc --noEmit
-npm run lint           # expo lint
-npm run test:db        # applies supabase/migrations + seed.sql in in-memory PGlite, checks RLS/money rules per role
-npm run test:iot       # vend protocol end to end: src/server/iot.ts signing vs. a firmware-rule machine
+npm run check          # everything CI runs: typecheck, lint, test:db, test:iot, test:api, test:firmware
+npm run typecheck      # tsc --noEmit in packages/sdk, backend, apps/mobile
+npm run lint           # expo lint (apps/mobile)
+npm run test:db        # applies backend/supabase/migrations + seed.sql in PGlite, checks RLS/money rules per role
+npm run test:iot       # vend protocol end to end: apps/mobile/src/server/iot.ts signing vs. a firmware-rule machine
+npm run test:api       # backend Express server tests (node --test)
 npm run test:firmware  # compiles firmware/lineup-vend/src/protocol.cpp natively (needs sh + a C++17 compiler; on Windows use Git Bash)
-npm run seed:sql       # regenerates supabase/seed.sql from src/data/seed.ts
+npm run seed:sql       # regenerates backend/supabase/seed.sql from apps/mobile/src/data/seed.ts
 npm run machine:sim    # pretend drinks machine (vm-kala) polling http://localhost:8081; pass another id after `--`
 ```
 
-There is no test framework. Each suite is a plain Node script with an `ok(name, cond)` assertion helper and no filtering. To run "one test", run its suite. `scripts/ts-hooks.mjs` lets Node import the app's `.ts` files directly (it resolves `@/` and extensionless imports). Use it for any new Node script that imports from `src/`.
+There is no test framework. Each suite is a plain Node script with an `ok(name, cond)` assertion helper and no filtering (the backend Express tests use `node:test`). To run "one test", run its suite. `apps/mobile/scripts/ts-hooks.mjs` lets Node import the app's `.ts` files directly (it resolves `@/` and extensionless imports). Use it for any new Node script that imports from the app's `src/`.
 
 Firmware build (CI only, needs PlatformIO): `pio run -d firmware/lineup-vend -e esp32s3`.
 
@@ -40,15 +55,15 @@ The realtime transport is abstracted behind `RealtimeClient` and the `RealtimeEv
 
 ## Server side
 
-`web.output` is `"server"`, so `src/app/api/**/+api.ts` files are API routes (deployed on EAS Hosting). Server-only code lives in `src/server/` and is never imported by screens:
-- `supabase.ts`: `asUser(request)` (the caller's bearer token, so RLS applies) vs. `asServer()` (secret key, bypasses RLS, used only to settle confirmed payments).
-- `eps.ts`: the EPS payment gateway. `iot.ts`: HMAC signing for machines.
+The backend is an **Express 5 API server** in `backend/src` (modular `modules/<name>/{routes,controller,service,schema}`, run with `tsx`), in front of Supabase. It verifies the Supabase JWT and keeps authz/money in the tested SQL functions (RLS retained). See [backend/AGENTS.md](backend/AGENTS.md). Shared server infra:
+- `backend/src/lib/supabase.ts`: `clientForToken(token)` (the caller's token, so RLS applies) vs. `asServer()` (secret key, bypasses RLS, used only to settle confirmed payments).
+- `backend/src/lib/eps.ts`: the EPS payment gateway. First migrated module: `backend/src/modules/payments`.
 
-Server env vars must never have the `EXPO_PUBLIC_` prefix (see `.env.example`). `.env.example` mentions `/api/calendar/sync` and `/api/jobs/*`. Those routes don't exist yet.
+**Migration in progress:** the mobile app still also has its original Expo Router API routes (`apps/mobile/src/app/api/**/+api.ts`, server-only code in `apps/mobile/src/server/`) and still talks to Supabase directly, until modules are moved to `backend/src` and the clients are pointed at the server. Server env vars must never have the `EXPO_PUBLIC_` prefix.
 
 ## Database
 
-`supabase/migrations/*.sql` is the schema. RLS and `security definer` functions enforce all permissions and money rules, and functions raise human-readable errors that the app shows as-is (`problem()` in `client.ts`). Any migration change must keep `npm run test:db` green. Add checks there for new rules. `supabase/seed.sql` is **generated** (regex-parsed from `src/data/seed.ts`), so edit `seed.ts` and run `npm run seed:sql`.
+`backend/supabase/migrations/*.sql` is the schema. RLS and `security definer` functions enforce all permissions and money rules, and functions raise human-readable errors shown as-is. Any migration change must keep `npm run test:db` green (166 rules today). Add checks there for new rules. `backend/supabase/seed.sql` is **generated** (regex-parsed from `apps/mobile/src/data/seed.ts`), so edit `seed.ts` and run `npm run seed:sql`.
 
 ## Drinks machine (vend protocol)
 
@@ -60,7 +75,7 @@ Files named `*.native.ts(x)` are used on iOS/Android, and the plain `*.ts(x)` si
 
 ## Design and copy
 
-Follow `DESIGN.md` ("Floodlit"). Colors, gradients and type come from `src/theme/tokens.ts`. Key rules that show up in code review:
+Follow [docs/DESIGN.md](docs/DESIGN.md) ("Floodlit"). Colors, gradients and type come from `packages/theme` (`src/theme/` in the app holds only RN helpers like `tiltFeed`). Key rules that show up in code review:
 - one volt primary action per screen;
 - say "turf", never "pitch", in UI copy;
 - status is always words, with color backing it up;
