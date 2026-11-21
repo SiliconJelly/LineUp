@@ -10,6 +10,7 @@ import pinoHttp from 'pino-http';
 import { env } from './config/env';
 import { errorHandler, notFound } from './middleware/error';
 import { healthRoutes } from './modules/health/health.routes';
+import { iotRoutes } from './modules/iot/iot.routes';
 import { paymentsRoutes } from './modules/payments/payments.routes';
 
 export function createApp(): Express {
@@ -20,13 +21,20 @@ export function createApp(): Express {
 
   app.use(helmet());
   app.use(cors({ origin: env.corsOrigins.length ? env.corsOrigins : true, credentials: true }));
-  app.use(pinoHttp());
-  app.use(express.json({ limit: '1mb' }));
-  app.use(express.urlencoded({ extended: false }));
+  // Request logs, except under `node --test` (it sets NODE_TEST_CONTEXT), where they bury the results.
+  app.use(pinoHttp({ enabled: !process.env.NODE_TEST_CONTEXT }));
+  // Keep the exact bytes too: a drinks machine signs its raw poll body,
+  // whatever Content-Type it sent.
+  const keepRaw = (req: unknown, _res: unknown, buf: Buffer) => {
+    (req as express.Request).rawBody = buf.toString('utf8');
+  };
+  app.use(express.json({ limit: '1mb', verify: keepRaw }));
+  app.use(express.urlencoded({ extended: false, verify: keepRaw }));
 
   // Modules. Each owns its slice; add the next one with one more line.
   app.use('/health', healthRoutes);
   app.use('/api/payments', paymentsRoutes);
+  app.use('/api/iot', iotRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

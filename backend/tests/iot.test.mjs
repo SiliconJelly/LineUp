@@ -1,16 +1,22 @@
 /**
  * Proves the LineUp Vend Protocol end to end without hardware: the server's
- * real signing code (src/server/iot.ts) talking to a machine that follows the
- * firmware's rules (firmware/lineup-vend/src/main.cpp), over Bluetooth-sized
- * frames. The vectors match the firmware's own boot-time self-test.
+ * real signing code (src/modules/iot/iot.commands.ts) talking to a machine
+ * that follows the firmware's rules (firmware/lineup-vend/src/main.cpp), over
+ * Bluetooth-sized frames. The vectors match the firmware's own boot-time
+ * self-test.
+ *
+ * The spec is apps/mobile/src/iot/protocol.ts (the app, the firmware and this
+ * server all follow it). The server keeps its own copy in src/lib/iot/ — no
+ * shared packages — and the first check here fails if the two drift apart.
  *
  *   npm run test:iot
  */
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
-const p = await import('../src/iot/protocol.ts');
-const server = await import('../src/server/iot.ts');
-const { parseBanglaQR } = await import('../src/payments/banglaqr.ts');
+const p = await import('../src/lib/iot/protocol.ts');
+const server = await import('../src/modules/iot/iot.commands.ts');
+const { parseBanglaQR } = await import('../src/lib/banglaqr.ts');
 
 let passed = 0;
 let failed = 0;
@@ -19,6 +25,14 @@ const ok = (name, cond, extra = '') => {
   else failed++;
   console.log(`${cond ? '✓' : '✗'} ${name}${extra ? `  (${extra})` : ''}`);
 };
+
+/* The server's copy of the spec is the app's, byte for byte (line endings aside). */
+const text = (u) => readFileSync(new URL(u, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+ok(
+  'server protocol copy matches the spec (apps/mobile/src/iot/protocol.ts)',
+  text('../src/lib/iot/protocol.ts') === text('../../apps/mobile/src/iot/protocol.ts'),
+);
+// A spec change lands in the app first; then: cp apps/mobile/src/iot/protocol.ts backend/src/lib/iot/
 
 const devKey = (id) => createHash('sha256').update(p.devSecretInput(id)).digest('hex');
 

@@ -8,11 +8,11 @@
     "typecheck": "npm run typecheck --prefix backend && npm run typecheck --prefix apps/mobile",
     "lint": "npm run lint --prefix apps/mobile",
     "test:db": "npm run test:db --prefix backend",
-    "test:iot": "npm run test:iot --prefix apps/mobile",
+    "test:iot": "npm run test:iot --prefix backend",
     "test:api": "npm run test --prefix backend",
     "test:firmware": "sh firmware/lineup-vend/test/native/run.sh",
     "seed:sql": "npm run seed:sql --prefix backend",
-    "machine:sim": "npm run machine:sim --prefix apps/mobile --",
+    "machine:sim": "npm run machine:sim --prefix backend --",
     "build": "npm run build --prefix apps/web",
     "check": "npm run typecheck && npm run lint && npm run test:db && npm run test:iot && npm run test:api && npm run test:firmware"
   }

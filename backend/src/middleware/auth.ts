@@ -46,6 +46,27 @@ export async function requireUser(req: Request, res: Response, next: NextFunctio
   next();
 }
 
+/**
+ * Requires a Bearer token but doesn't verify it here. For hot routes (the app
+ * polls an order every couple of seconds) whose every database call runs as
+ * the caller through userDb(req): PostgREST checks the JWT and RLS applies,
+ * so a bad token reads nothing. Never use it for a route that reaches the
+ * database as the server (asServer) on the caller's say-so — use requireUser.
+ */
+export function requireToken(req: Request, res: Response, next: NextFunction): void {
+  if (!serverBackend()) {
+    res.status(503).json({ error: 'This server has no database configured.' });
+    return;
+  }
+  const token = bearer(req);
+  if (!token) {
+    res.status(401).json({ error: 'Sign in first.' });
+    return;
+  }
+  req.token = token;
+  next();
+}
+
 /** A Supabase client scoped to the request's caller, or null if not signed in. */
 export function userDb(req: Request): SupabaseClient | null {
   return clientForToken(req.token ?? bearer(req));

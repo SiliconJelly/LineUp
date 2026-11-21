@@ -25,6 +25,16 @@ export const env = {
     // Secret key — bypasses RLS. Server only; used to settle confirmed payments.
     secretKey: str('SUPABASE_SECRET_KEY'),
   },
+
+  banglaQr: {
+    /** Bangla QR network id from EPS merchant onboarding. Placeholder until then. */
+    network: str('BANGLA_QR_NETWORK', 'BD.LINEUP.TEST'),
+    /** The merchant account drinks-machine QRs pay into. */
+    vendAccount: str('BANGLA_QR_MERCHANT_ACCOUNT', 'LINEUP-VEND'),
+  },
+
+  /** Development only: lets POST /api/iot/dev-settle pretend the bank confirmed a vend. */
+  devSettle: str('LINEUP_DEV_SETTLE') === '1',
 } as const;
 
 export const isProd = () => env.nodeEnv === 'production';

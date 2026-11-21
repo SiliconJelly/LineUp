@@ -27,7 +27,7 @@ Run lint and typecheck before declaring a task done.
 
 ## Navigation & routing
 
-- **Expo Router** for all navigation. Routes live in `src/app/` — every file is a screen, `_layout.tsx` defines navigators; `src/app/api/**/+api.ts` are server routes. Keep non-route code (components, hooks, store) out of `src/app/`.
+- **Expo Router** for all navigation. Routes live in `src/app/` — every file is a screen, `_layout.tsx` defines navigators. No `+api.ts` server routes: server code lives in `backend/src`, reached at `EXPO_PUBLIC_API_BASE`. Keep non-route code (components, hooks, store) out of `src/app/`.
 - Import `Link`, `router`, `useLocalSearchParams` from `expo-router`.
 - The app is role-gated in `src/app/_layout.tsx` with `Stack.Protected` (signed-in / onboarded / role). A new screen must be registered under the right guard.
 

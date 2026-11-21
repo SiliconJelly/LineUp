@@ -45,7 +45,7 @@ Expo ships breaking changes every SDK release — **do not trust training data.*
 3. For anything else, fetch https://docs.expo.dev/llms.txt and follow its links. Never answer from memory.
 
 - **`npx expo install <package>`** to add deps (resolves SDK-compatible versions) — never `npm/yarn/pnpm add`. This repo uses **npm**, with **isolated installs**: each project has its own `node_modules`/`package-lock.json`, there is no root `node_modules`, and local packages are linked with `file:` deps (`npm run install:all` to install everything; `cd <project> && npm install` for one — never `--prefix` from root). See [docs/MONOREPO.md](docs/MONOREPO.md).
-- **Expo Router** for navigation; routes live in `src/app/`, `api/**/+api.ts` are server routes; the app is role-gated in `_layout.tsx`.
+- **Expo Router** for navigation; routes live in `src/app/`; the app is role-gated in `_layout.tsx`. Server code lives in `backend/src`, not in Expo Router `+api.ts` routes.
 - **Never create or edit `ios/`/`android/`** — generated (CNG). Configure native behaviour in `app.json` and config plugins.
 - Native-code libraries (BLE, social sign-in) need a **development build**, not Expo Go.
 - Build/sign/submit via EAS: `npx eas-cli@latest build|submit`, OTA via `eas update`.

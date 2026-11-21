@@ -9,9 +9,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "typecheck": "tsc --noEmit",
-    "test:iot": "node --no-warnings --import ./scripts/ts-hooks.mjs scripts/iot.test.mjs",
-    "machine:sim": "node --no-warnings --import ./scripts/ts-hooks.mjs scripts/vm-sim.mjs"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@expo-google-fonts/anek-bangla": "^0.4.1",

@@ -35,6 +35,8 @@ npm start          # run the server (tsx)
 npm run typecheck  # tsc --noEmit (server)
 npm test           # server tests (node --test, src/**/*.test.ts)
 npm run test:db    # applies migrations + seed in in-memory PGlite, checks RLS/money per role
+npm run test:iot   # vend protocol end to end against src/modules/iot signing (+ spec drift check)
+npm run machine:sim # pretend drinks machine polling this server (:8080)
 npm run seed:sql   # regenerates supabase/seed.sql from the app's seed data
 npx supabase start # local stack (Docker); npx supabase db reset to apply migrations + seed
 ```

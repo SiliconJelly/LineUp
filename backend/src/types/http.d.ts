@@ -8,6 +8,8 @@ declare global {
       token?: string | null;
       /** The verified signed-in user, set by requireUser. */
       user?: { id: string } | null;
+      /** The exact request body bytes as text, for signature checks (machine polls). */
+      rawBody?: string;
     }
   }
 }

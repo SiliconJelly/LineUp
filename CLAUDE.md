@@ -26,14 +26,14 @@ npm run check          # everything CI runs: typecheck, lint, test:db, test:iot,
 npm run typecheck      # tsc --noEmit in backend and apps/mobile
 npm run lint           # expo lint (apps/mobile)
 npm run test:db        # applies backend/supabase/migrations + seed.sql in PGlite, checks RLS/money rules per role
-npm run test:iot       # vend protocol end to end: apps/mobile/src/server/iot.ts signing vs. a firmware-rule machine
+npm run test:iot       # vend protocol end to end: backend/src/modules/iot signing vs. a firmware-rule machine (+ spec drift check)
 npm run test:api       # backend Express server tests (node --test)
 npm run test:firmware  # compiles firmware/lineup-vend/src/protocol.cpp natively (needs sh + a C++17 compiler; on Windows use Git Bash)
 npm run seed:sql       # regenerates backend/supabase/seed.sql from apps/mobile/src/data/seed.ts
-npm run machine:sim    # pretend drinks machine (vm-kala) polling http://localhost:8081; pass another id after `--`
+npm run machine:sim    # pretend drinks machine (vm-kala) polling the backend at http://localhost:8080; pass another id after `--`
 ```
 
-There is no test framework. Each suite is a plain Node script with an `ok(name, cond)` assertion helper and no filtering (the backend Express tests use `node:test`). To run "one test", run its suite. `apps/mobile/scripts/ts-hooks.mjs` lets Node import the app's `.ts` files directly (it resolves `@/` and extensionless imports). Use it for any new Node script that imports from the app's `src/`.
+There is no test framework. Each suite is a plain Node script with an `ok(name, cond)` assertion helper and no filtering (the backend Express tests use `node:test`). To run "one test", run its suite. Backend Node scripts import `.ts` directly with `node --import tsx`.
 
 Firmware build (CI only, needs PlatformIO): `pio run -d firmware/lineup-vend -e esp32s3`.
 
@@ -58,7 +58,9 @@ The backend is an **Express 5 API server** in `backend/src` (modular `modules/<n
 - `backend/src/lib/supabase.ts`: `clientForToken(token)` (the caller's token, so RLS applies) vs. `asServer()` (secret key, bypasses RLS, used only to settle confirmed payments).
 - `backend/src/lib/eps.ts`: the EPS payment gateway. First migrated module: `backend/src/modules/payments`.
 
-**Migration in progress:** the mobile app still also has its original Expo Router API routes (`apps/mobile/src/app/api/**/+api.ts`, server-only code in `apps/mobile/src/server/`) and still talks to Supabase directly, until modules are moved to `backend/src` and the clients are pointed at the server. Server env vars must never have the `EXPO_PUBLIC_` prefix.
+Modules so far: `payments` (EPS) and `iot` (drinks machines: poll, vend, command, relay, order status/cancel, dev-settle). The app has no API routes of its own any more; it reaches these at `EXPO_PUBLIC_API_BASE` (in development, the dev server's host on port 8080).
+
+**Migration in progress:** the rest of the mobile app's live mode (`sync.ts`, `load.ts`, auth, realtime) still talks to Supabase directly until those modules move to `backend/src`. Server env vars must never have the `EXPO_PUBLIC_` prefix.
 
 ## Database
 
@@ -66,7 +68,7 @@ The backend is an **Express 5 API server** in `backend/src` (modular `modules/<n
 
 ## Drinks machine (vend protocol)
 
-`src/iot/protocol.ts` is the single spec. It has no imports on purpose, and `firmware/lineup-vend/src/protocol.cpp` mirrors it line for line. Commands are HMAC-SHA256 signed by the server per machine and bound to a machine-chosen nonce. Events are signed back by the machine. The same frames travel over HTTPS (the machine polls `/api/iot/poll`) or over BLE through the phone. Test vectors are shared across `scripts/iot.test.mjs`, the firmware's `selfTest()`, `test/native/test_protocol.cpp`, and dev keys in `seed.sql` (`sha256("lineup-dev:<id>")`). A protocol change has to update all of them, then pass both `test:iot` and `test:firmware`.
+`apps/mobile/src/iot/protocol.ts` is the single spec. It has no imports on purpose; `firmware/lineup-vend/src/protocol.cpp` mirrors it line for line, and the backend keeps a byte-identical copy at `backend/src/lib/iot/protocol.ts` (`test:iot` fails if they drift). Commands are HMAC-SHA256 signed by the server per machine and bound to a machine-chosen nonce. Events are signed back by the machine. The same frames travel over HTTPS (the machine polls `/api/iot/poll`) or over BLE through the phone. Test vectors are shared across `backend/tests/iot.test.mjs`, the firmware's `selfTest()`, `test/native/test_protocol.cpp`, and dev keys in `seed.sql` (`sha256("lineup-dev:<id>")`). A protocol change has to update all of them, then pass both `test:iot` and `test:firmware`.
 
 ## Platform-split modules
 

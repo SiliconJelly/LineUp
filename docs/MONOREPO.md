@@ -49,7 +49,7 @@ Keep the tree runnable at each step; commit between steps.
 
 - **`npm run check` must pass at the end** with the same coverage: typecheck, lint, `test:db` (154 rules), `test:iot`, `test:firmware`. If a count drops, a test got dropped — stop.
 - **Demo mode must still run** after step 2 and after step 6. It's the canary.
-- **`ts-hooks.mjs`** resolves `@/` to `src/` — update its root when `src/` moves, and add resolution for the new `@lineup/*` packages the Node tests import.
+- Node test scripts that import `.ts` live in `backend/` and run with `node --import tsx` (the app's old `ts-hooks.mjs` is gone with its API routes).
 - **`seed.sql` stays generated** — update the generator's input/output paths, don't hand-edit.
 - **Firmware paths** in `test:firmware` and CI must still resolve.
 - Don't rewrite logic during the move. Moves and renames only; behaviour-changing work happens in module PRs afterward.

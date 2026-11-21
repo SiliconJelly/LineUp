@@ -4,20 +4,21 @@
  * the server every two seconds signed with its key, shows the QR it's told to
  * (printed here), and when an order is paid, "drops" it and reports back.
  *
- *   npm run machine:sim                     # vm-kala against http://localhost:8081
+ *   npm run machine:sim                     # vm-kala against http://localhost:8080
  *   npm run machine:sim -- vm-dhan          # another demo machine
  *   LINEUP_SERVER=https://your-api npm run machine:sim
  *
- * Demo machines use development keys (sha256("lineup-dev:<id>"), as in
- * supabase/seed.sql). For a real machine, set LINEUP_MACHINE_KEY.
- * Pair it with LINEUP_DEV_SETTLE=1 on the server to pretend the bank paid.
+ * Talks to this backend's Express server (npm run dev, :8080). Demo machines
+ * use development keys (sha256("lineup-dev:<id>"), as in supabase/seed.sql).
+ * For a real machine, set LINEUP_MACHINE_KEY. Pair it with LINEUP_DEV_SETTLE=1
+ * on the server to pretend the bank paid.
  */
 import { createHash } from 'node:crypto';
 
-const p = await import('../src/iot/protocol.ts');
+const p = await import('../src/lib/iot/protocol.ts');
 
 const id = process.argv[2] ?? 'vm-kala';
-const server = (process.env.LINEUP_SERVER ?? 'http://localhost:8081').replace(/\/$/, '');
+const server = (process.env.LINEUP_SERVER ?? 'http://localhost:8080').replace(/\/$/, '');
 const key = process.env.LINEUP_MACHINE_KEY ?? createHash('sha256').update(p.devSecretInput(id)).digest('hex');
 const rand = () => Math.random().toString(16).slice(2, 14).padEnd(12, '0');
 

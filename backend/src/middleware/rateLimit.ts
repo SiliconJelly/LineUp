@@ -12,3 +12,24 @@ export const paymentsLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many payment attempts. Wait a minute and try again.' },
 });
+
+/**
+ * Drinks-machine polls: a machine checks in every ~2s (30/min). Several
+ * machines can share one turf's internet connection, so allow headroom.
+ */
+export const machineLimiter = rateLimit({
+  windowMs: 60_000,
+  limit: 300,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Polling too fast. Slow down.' },
+});
+
+/** The app's vend calls: it checks an open order every ~2.5s while the player waits. */
+export const iotLimiter = rateLimit({
+  windowMs: 60_000,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Wait a moment and try again.' },
+});
