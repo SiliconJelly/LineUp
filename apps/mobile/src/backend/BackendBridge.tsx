@@ -5,7 +5,8 @@ import { realtime } from '@/realtime';
 
 import { supabase } from './client';
 import { myUid } from './ids';
-import { begin, e164, end, installBackend, refresh, useSync } from './sync';
+import { useSync } from './status';
+import { begin, e164, end, installBackend, retryNow } from './sync';
 
 // Before the first render, so no screen ever shows demo data in a live build.
 installBackend();
@@ -39,7 +40,8 @@ export function BackendBridge() {
       }
     });
     const app = AppState.addEventListener('change', (s) => {
-      if (s === 'active' && myUid()) void refresh();
+      // Back in the app: catch up (or, if the last load failed, try it again now).
+      if (s === 'active' && myUid()) void retryNow();
     });
     // Never hold the splash screen for ever on a bad connection.
     const slow = setTimeout(() => useSync.setState((s) => (s.ready ? s : { ready: true, error: 'Still loading. Check your connection.' })), 10_000);

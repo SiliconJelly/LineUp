@@ -5,6 +5,20 @@ import { accessToken, problem } from './client';
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
 /**
+ * fetch, but it gives up after `ms`: on a mobile connection that's dropped
+ * without saying so, a request can otherwise hang for minutes.
+ */
+async function fetchWithin(url: string, init: RequestInit, ms: number): Promise<Response> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/**
  * Calls the backend API (backend/src) at EXPO_PUBLIC_API_BASE, as the
  * signed-in person when there is one. This is how live mode reads and writes
  * the app's data: the backend runs it as you, so the database's own rules
@@ -26,11 +40,15 @@ export async function api<T = { ok: true }>(
   const hasBody = method !== 'GET' && method !== 'DELETE';
   let res: Response;
   try {
-    res = await fetch(`${paymentsConfig.apiBase}${path}${qs ? `?${qs}` : ''}`, {
-      method,
-      headers: { ...(hasBody ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: hasBody ? JSON.stringify(opts.body ?? {}) : undefined,
-    });
+    res = await fetchWithin(
+      `${paymentsConfig.apiBase}${path}${qs ? `?${qs}` : ''}`,
+      {
+        method,
+        headers: { ...(hasBody ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: hasBody ? JSON.stringify(opts.body ?? {}) : undefined,
+      },
+      20_000,
+    );
   } catch (e) {
     throw new Error(problem(e));
   }
@@ -52,7 +70,7 @@ export async function uploadPhoto(kind: 'card' | 'nid_front' | 'nid_back' | 'sel
   let res: Response;
   try {
     const body = await (await fetch(uri)).arrayBuffer();
-    res = await fetch(slot.uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body });
+    res = await fetchWithin(slot.uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body }, 60_000);
   } catch (e) {
     throw new Error(problem(e));
   }

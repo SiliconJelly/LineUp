@@ -29,6 +29,8 @@ npm run test:db        # applies backend/supabase/migrations + seed.sql in PGlit
 npm run test:iot       # vend protocol end to end: backend/src/modules/iot signing vs. a firmware-rule machine (+ spec drift check)
 npm run test:api       # backend Express server tests (node --test)
 npm run smoke:hosted -- --yes  # every live path against the Supabase project in backend/.env (makes, then removes, test accounts); not in CI
+npm run sandbox:gateways -- --yes  # real SSLCommerz/bKash sandbox calls with the keys in backend/.env; add --pay to pay in a browser; not in CI
+npm run bench:db       # the world's hot queries under RLS at a year's scale (PGlite, EXPLAIN ANALYZE); fails on a whole-table read; not in CI
 npm run test:firmware  # compiles firmware/lineup-vend/src/protocol.cpp natively (needs sh + a C++17 compiler; on Windows use Git Bash)
 npm run seed:sql       # regenerates backend/supabase/seed.sql from apps/mobile/src/data/seed.ts
 npm run machine:sim    # pretend drinks machine (vm-kala) polling the backend at http://localhost:8080; pass another id after `--`
@@ -55,7 +57,7 @@ The realtime transport is abstracted behind `RealtimeClient` and the `RealtimeEv
 
 ## Server side
 
-The backend is an **Express 5 API server** in `backend/src` (modular `modules/<name>/{routes,controller,service,schema}`, run with `tsx`), in front of Supabase. It verifies the Supabase JWT and keeps authz/money in the tested SQL functions (RLS retained). See [backend/AGENTS.md](backend/AGENTS.md). Shared server infra:
+The backend is an **Express 5 API server** in `backend/src` (modular `modules/<name>/{routes,controller,service,schema}`, run with `tsx`), in front of Supabase. It verifies the Supabase JWT locally against the project's JWKS (`src/lib/jwt.ts`; `requireUserStrict` asks Supabase Auth, for sign-out and account changes) and keeps authz/money in the tested SQL functions (RLS retained). Rate limits count per verified person, per phone/email for sign-ins, and per IP only as a flood ceiling (carrier NAT). See [backend/AGENTS.md](backend/AGENTS.md). Shared server infra:
 - `backend/src/lib/supabase.ts`: `clientForToken(token)` (the caller's token, so RLS applies) vs. `asServer()` (secret key, bypasses RLS, used only to settle confirmed payments).
 - Payments: three gateways, one module (`backend/src/modules/payments`, `/api/payments/*`, see `backend/MODULES.md`). `backend/src/lib/sslcommerz.ts` (hosted checkout; settles only after a status check by `tran_id`), `backend/src/lib/bkash.ts` (bKash's tokenized checkout; token shared in `gateway_tokens`; settles on execute/query `Completed`), `backend/src/lib/banglaqr.ts` (QR encoder plus the signed acquirer notification `POST /api/payments/banglaqr/notify`). `settle_payment(..., via)` refuses a confirmation from the wrong gateway.
 
@@ -65,7 +67,7 @@ Modules: `auth` (Supabase Auth sign-in for phone/email/Google/Apple, refresh, si
 
 ## Database
 
-`backend/supabase/migrations/*.sql` is the schema. RLS and `security definer` functions enforce all permissions and money rules, and functions raise human-readable errors shown as-is. Any migration change must keep `npm run test:db` green (181 rules today). Add checks there for new rules. `backend/supabase/seed.sql` is **generated** (regex-parsed from `apps/mobile/src/data/seed.ts`), so edit `seed.ts` and run `npm run seed:sql`.
+`backend/supabase/migrations/*.sql` is the schema. RLS and `security definer` functions enforce all permissions and money rules, and functions raise human-readable errors shown as-is. Any migration change must keep `npm run test:db` green (203 rules today, including that every foreign key has an index). Add checks there for new rules. `backend/supabase/seed.sql` is **generated** (regex-parsed from `apps/mobile/src/data/seed.ts`), so edit `seed.ts` and run `npm run seed:sql`.
 
 ## Drinks machine (vend protocol)
 

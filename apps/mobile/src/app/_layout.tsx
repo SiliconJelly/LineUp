@@ -14,7 +14,7 @@ import { Pressable, Text, useColorScheme, View } from 'react-native';
 
 import { BackendBridge } from '@/backend/BackendBridge';
 import { backendEnabled } from '@/backend/client';
-import { useSync } from '@/backend/sync';
+import { useSync } from '@/backend/status';
 import { LaunchCurtain } from '@/components/brand';
 import { homeHref, ToastHost } from '@/components/ui';
 import { listenForTaps } from '@/iot/notify';

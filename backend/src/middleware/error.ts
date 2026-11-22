@@ -1,8 +1,9 @@
 /**
- * One error shape for the whole API: `{ error: "<message a person can act on>" }`.
- * SQL functions already raise human-readable messages, so a thrown error's text
- * is usually safe to show. Express 5 forwards rejected promises here, so route
- * handlers can be async without try/catch.
+ * One error shape for the whole API: `{ error: "<message a person can act on>" }`,
+ * plus `requestId` on a 5xx. HttpError messages (ours, and the SQL functions'
+ * own words via dbError) go out as they are; any other error's text never
+ * does. Express 5 forwards rejected promises here, so route handlers can be
+ * async without try/catch.
  */
 import type { NextFunction, Request, Response } from 'express';
 
@@ -32,15 +33,23 @@ function parserError(err: unknown): { status: number; message: string } | null {
   return { status, message: 'That request couldn’t be read.' };
 }
 
-export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction): void {
+export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction): void {
   const parsed = parserError(err);
   if (parsed) {
     res.status(parsed.status).json({ error: parsed.message });
     return;
   }
-  const status = err instanceof HttpError ? err.status : 500;
-  const message = err instanceof Error ? err.message : 'Something went wrong. Try again.';
-  // Unexpected failures get a stack; a deliberate 5xx (e.g. "not configured") one line.
-  if (status >= 500) console.error(err instanceof HttpError ? `HttpError ${status}: ${message}` : err);
-  res.status(status).json({ ...(err instanceof HttpError ? err.extra : undefined), error: message });
+  const known = err instanceof HttpError;
+  const status = known ? err.status : 500;
+  // Our own errors are written for people. Anything else (a library's
+  // message, a stack) stays in the log: the caller gets plain words and the
+  // request id that finds the log line.
+  const message = known ? err.message : 'Something went wrong on our side. Try again.';
+  if (status >= 500) {
+    const log = (req as Request & { log?: { error: (o: unknown, m?: string) => void } }).log;
+    if (log) log.error({ err }, known ? `HttpError ${status}: ${err.message}` : 'Unexpected error');
+    else console.error(known ? `HttpError ${status}: ${err.message}` : err);
+  }
+  const id = status >= 500 ? (req as Request & { id?: unknown }).id : undefined;
+  res.status(status).json({ ...(known ? err.extra : undefined), error: message, ...(typeof id === 'string' ? { requestId: id } : {}) });
 }

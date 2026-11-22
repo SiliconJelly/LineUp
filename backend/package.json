@@ -11,10 +11,12 @@
     "build": "tsc --noEmit",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
     "test:db": "node tests/database.test.mjs",
+    "bench:db": "node tests/bench.mjs",
     "seed:sql": "node scripts/gen-seed-sql.mjs ../apps/mobile/src/data/seed.ts supabase/seed.sql",
     "test:iot": "node --import tsx tests/iot.test.mjs",
     "machine:sim": "node --import tsx scripts/vm-sim.mjs",
-    "smoke:hosted": "node --import tsx scripts/smoke-hosted.mjs"
+    "smoke:hosted": "node --import tsx scripts/smoke-hosted.mjs",
+    "sandbox:gateways": "node --import tsx scripts/sandbox-gateways.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",

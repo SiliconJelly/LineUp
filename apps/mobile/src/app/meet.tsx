@@ -8,6 +8,7 @@ import { distanceLabel } from '@/data/game';
 import { fit, freeTonight, metres, playerSpot } from '@/data/nearby';
 import type { Player } from '@/data/types';
 import { useHere } from '@/hooks/useHere';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { realtime } from '@/realtime';
 import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, space } from '@/theme/tokens';
@@ -15,6 +16,7 @@ import { color, space } from '@/theme/tokens';
 function PlayerCard({ player, me, m, onDecide }: { player: Player; me: Player; m: number; onDecide: (yes: boolean) => void }) {
   const [x] = useState(() => new Animated.Value(0));
   const native = Platform.OS !== 'web';
+  const reduced = useReducedMotion();
   const { reasons } = fit(me, player);
   const [decision, setDecision] = useState<boolean | null>(null);
   useEffect(() => {
@@ -23,9 +25,11 @@ function PlayerCard({ player, me, m, onDecide }: { player: Player; me: Player; m
 
   const fling = useCallback(
     (yes: boolean) => {
+      // Less motion: no fly-off, the next card just appears.
+      if (reduced) return setDecision(yes);
       Animated.timing(x, { toValue: yes ? 500 : -500, duration: 180, useNativeDriver: native }).start(() => setDecision(yes));
     },
-    [x, native],
+    [x, native, reduced],
   );
 
   const pan = useMemo(
@@ -36,10 +40,11 @@ function PlayerCard({ player, me, m, onDecide }: { player: Player; me: Player; m
         onPanResponderRelease: (_, g) => {
           if (g.dx > 110) fling(true);
           else if (g.dx < -110) fling(false);
+          else if (reduced) x.setValue(0);
           else Animated.spring(x, { toValue: 0, useNativeDriver: native }).start();
         },
       }),
-    [x, native, fling],
+    [x, native, fling, reduced],
   );
   const rotate = x.interpolate({ inputRange: [-300, 0, 300], outputRange: ['-6deg', '0deg', '6deg'] });
 
