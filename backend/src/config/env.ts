@@ -37,7 +37,26 @@ export const env = {
     sandbox: str('SSLCOMMERZ_SANDBOX') !== 'false',
   },
 
+  /**
+   * bKash's own tokenized checkout (src/lib/bkash.ts), straight to the bKash
+   * app. Empty = test mode outside production.
+   */
+  bkash: {
+    appKey: str('BKASH_APP_KEY'),
+    appSecret: str('BKASH_APP_SECRET'),
+    username: str('BKASH_USERNAME'),
+    password: str('BKASH_PASSWORD'),
+    /** The tokenized checkout's base URL; bKash gives the live one at onboarding. */
+    baseUrl: str('BKASH_BASE_URL', 'https://tokenized.sandbox.bka.sh/v2/tokenized-checkout').replace(/\/$/, ''),
+  },
+
   banglaQr: {
+    /**
+     * Shared secret the Bangla QR acquirer (or our adapter in front of it)
+     * signs its payment notifications with. Empty = QR payments only settle
+     * through the development switch.
+     */
+    webhookSecret: str('BANGLA_QR_WEBHOOK_SECRET'),
     /** Bangla QR network id from the acquirer's merchant onboarding. Placeholder until then. */
     network: str('BANGLA_QR_NETWORK', 'BD.LINEUP.TEST'),
     /** The merchant account drinks-machine QRs pay into. */

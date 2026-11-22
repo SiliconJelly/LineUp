@@ -44,9 +44,15 @@ Balance, points (৳1 each), ledger, top-ups.
 - Server: `backend/src/modules/wallet` at `/api/wallet` — `POST pay` (points), `POST topups/qr` (Bangla QR top-up), `GET payments/:payment` (status).
 
 ### `payments`
-SSLCommerz gateway, Bangla QR, settlement of confirmed payments.
-- DB: payments table (`provider` is `sslcommerz` / `wallet` / `cash`, migration 009), settle RPC (service-role only).
-- Server: `backend/src/modules/payments` at `/api/payments` — `POST initiate`, `GET verify`, `POST ipn` (SSLCommerz, form-encoded), `GET|POST return`. Gateway client: `backend/src/lib/sslcommerz.ts`. Nothing settles on the IPN's or the browser's word: the server asks SSLCommerz by `tran_id` first (ARCHITECTURE ADR #9).
+Three gateways, settlement of confirmed payments (ARCHITECTURE ADR #9).
+- DB: payments table (`provider`: `sslcommerz` / `bkash` / `banglaqr` / `wallet` / `cash`; `gateway_ref`, the gateway's id for the attempt), `gateway_tokens` (server only), `start_payment(..., gateway)`, `settle_payment(..., via)` (service-role only; refuses another gateway's confirmation). Migration 009.
+- Server: `backend/src/modules/payments` at `/api/payments`:
+  - `GET methods`: `{ sslcommerz, bkash, banglaqr }`, each `live` / `test` / `off`, so the app shows only what works.
+  - SSLCommerz (`lib/sslcommerz.ts`): `POST initiate`, `POST ipn` (form-encoded), `GET|POST return`.
+  - bKash (`lib/bkash.ts`): `POST bkash/initiate`, `GET bkash/callback` (executes the payment, once).
+  - Bangla QR (`lib/banglaqr.ts`): `POST banglaqr/notify`, the acquirer's HMAC-signed notification (`x-lineup-timestamp`, `x-lineup-signature`, body `{ reference, amount, currency, status, acquirerRef, payerApp }`). QRs start at `POST /api/wallet/topups/qr` and `POST /api/iot/vend`; in production without `BANGLA_QR_WEBHOOK_SECRET` both refuse (nothing could settle them).
+  - `GET verify`: asks the payment's own gateway and records the answer.
+- Nothing settles on a callback's word: the server asks the gateway, or checks the acquirer's signature, first.
 
 ### `vending`
 Drinks machines, the vend protocol, orders.

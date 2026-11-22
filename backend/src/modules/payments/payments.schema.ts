@@ -19,3 +19,16 @@ export const initiateBody = z.object({
 });
 
 export type InitiateBody = z.infer<typeof initiateBody>;
+
+/** A Bangla QR acquirer's (or its adapter's) notification that a QR was paid. See lib/banglaqr.ts. */
+export const qrNotification = z.object({
+  /** Our payment id: the QR's reference label (tag 62, sub-tag 05). */
+  reference: z.string().regex(/^\d{10,30}$/),
+  amount: z.coerce.number().positive().max(1_000_000),
+  currency: z.string().default('BDT'),
+  status: z.enum(['success', 'failed']),
+  /** The acquirer's own transaction id. */
+  acquirerRef: z.string().min(1).max(80),
+  /** The bank or wallet app that paid it, if the acquirer says. */
+  payerApp: z.string().max(40).optional(),
+});
