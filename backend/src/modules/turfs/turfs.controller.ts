@@ -1,7 +1,7 @@
 /** Thin HTTP layer for turfs: validate, call the service, send. */
-import { handle } from '../../lib/http';
-import * as s from './turfs.schema';
-import * as turfs from './turfs.service';
+import { handle } from '../../lib/http.js';
+import * as s from './turfs.schema.js';
+import * as turfs from './turfs.service.js';
 
 export const register = handle(s.registerTurfBody, 'Fill in the turf’s details.', ({ db, input }) => turfs.register(db, input));
 export const claim = handle(s.turfParam, 'Pick a turf.', ({ db, input }) => turfs.claim(db, input.turf));

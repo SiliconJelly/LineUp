@@ -6,10 +6,10 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { z } from 'zod';
-import { assertQrSettles } from '../../lib/banglaqr';
-import { rows, rpc } from '../../lib/http';
-import { HttpError } from '../../middleware/error';
-import type { payBody } from './wallet.schema';
+import { assertQrSettles } from '../../lib/banglaqr.js';
+import { rows, rpc } from '../../lib/http.js';
+import { HttpError } from '../../middleware/error.js';
+import type { payBody } from './wallet.schema.js';
 
 const qrSettles = () => {
   try {

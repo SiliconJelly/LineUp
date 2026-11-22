@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { createHmac, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
 import test from 'node:test';
-import { Jwks, verifyJwt } from './jwt';
+import { Jwks, verifyJwt } from './jwt.js';
 
 const ISS = 'https://example.supabase.co/auth/v1';
 const NOW = 1_800_000_000_000;

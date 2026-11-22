@@ -140,6 +140,20 @@ const queries = (uid, turf) => [
   { name: 'a payment by its id (settle, verify)', as: 'server', sql: `select * from public.payments where merchant_txn_id = 't777'`, budget: 20 },
   { name: 'credits for a payment (settle)', as: 'server', sql: `select id from public.wallet_ledger where payment_id = (select id from public.payments where merchant_txn_id = 't777')`, budget: 20 },
   { name: 'orders paid by a payment (vend settle)', as: 'server', sql: `select id from public.shop_orders where payment_id = (select id from public.payments where merchant_txn_id = 't777')`, budget: 20 },
+  // The scheduled jobs (migration 011), as the server: only open orders and pending payments, never the history.
+  { name: 'QRs nobody paid, every machine (tick)', as: 'server', sql: `select id, machine_id from public.shop_orders where machine_id is not null and status = 'awaiting_payment' and created_at < now() - interval '3 minutes' order by created_at`, budget: 20 },
+  {
+    name: 'paid drinks that never dropped (refunds)',
+    as: 'server',
+    sql: `select o.id from public.shop_orders o left join public.payments p on p.id = o.payment_id where o.machine_id is not null and o.status in ('paid', 'dispensing') and coalesce(p.paid_at, o.created_at) < now() - interval '30 minutes' order by o.created_at`,
+    budget: 20,
+  },
+  {
+    name: 'checkouts to ask about again (reconcile)',
+    as: 'server',
+    sql: `select merchant_txn_id, provider, gateway_ref from public.payments where status = 'pending' and provider in ('sslcommerz', 'bkash') and created_at < now() - interval '5 minutes' and created_at > now() - interval '3 days' order by checked_at asc nulls first, created_at asc limit 50`,
+    budget: 20,
+  },
 ];
 
 let failed = 0;

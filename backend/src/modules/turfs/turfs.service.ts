@@ -7,9 +7,9 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { z } from 'zod';
-import { done, rpc } from '../../lib/http';
-import { HttpError } from '../../middleware/error';
-import type { addMemberBody, addRefereeBody, bookBody, registerTurfBody } from './turfs.schema';
+import { done, rpc } from '../../lib/http.js';
+import { HttpError } from '../../middleware/error.js';
+import type { addMemberBody, addRefereeBody, bookBody, registerTurfBody } from './turfs.schema.js';
 
 /* ---------- The turf ---------- */
 

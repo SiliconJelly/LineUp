@@ -4,8 +4,8 @@
  */
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
-import { userDb } from '../../middleware/auth';
-import { HttpError } from '../../middleware/error';
+import { userDb } from '../../middleware/auth.js';
+import { HttpError } from '../../middleware/error.js';
 import {
   emailSignInBody,
   emailSignUpBody,
@@ -16,8 +16,8 @@ import {
   otpBody,
   refreshBody,
   verifyBody,
-} from './auth.schema';
-import * as auth from './auth.service';
+} from './auth.schema.js';
+import * as auth from './auth.service.js';
 
 function parse<T extends z.ZodType>(schema: T, body: unknown, fallback: string): z.infer<T> {
   const r = schema.safeParse(body);

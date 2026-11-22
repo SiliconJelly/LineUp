@@ -3,10 +3,10 @@
  * service, send its result. No business logic lives here.
  */
 import type { Request, Response } from 'express';
-import { userDb } from '../../middleware/auth';
-import { HttpError } from '../../middleware/error';
-import { initiateBody } from './payments.schema';
-import * as pay from './payments.service';
+import { userDb } from '../../middleware/auth.js';
+import { HttpError } from '../../middleware/error.js';
+import { initiateBody } from './payments.schema.js';
+import * as pay from './payments.service.js';
 
 const originOf = (req: Request) => `${req.protocol}://${req.get('host') ?? 'localhost'}`;
 const TXN = /^\d{10,30}$/;

@@ -1,7 +1,7 @@
 /** Thin HTTP layer for games: validate, call the service, send. */
-import { handle } from '../../lib/http';
-import * as s from './games.schema';
-import * as games from './games.service';
+import { handle } from '../../lib/http.js';
+import * as s from './games.schema.js';
+import * as games from './games.service.js';
 
 export const get = handle(s.gameParam, 'Pick a game.', ({ db, input }) => games.get(db, input.game));
 export const sync = handle(s.syncBody, 'Couldn’t read that game update.', ({ db, uid, input }) => games.sync(db, uid, input));

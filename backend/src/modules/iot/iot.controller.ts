@@ -3,10 +3,10 @@
  * service, send its result. No business logic lives here.
  */
 import type { Request, Response } from 'express';
-import { userDb } from '../../middleware/auth';
-import { HttpError } from '../../middleware/error';
-import { commandBody, devSettleBody, orderParam, pollBody, relayBody, vendBody } from './iot.schema';
-import * as iot from './iot.service';
+import { userDb } from '../../middleware/auth.js';
+import { HttpError } from '../../middleware/error.js';
+import { commandBody, devSettleBody, orderParam, pollBody, relayBody, vendBody } from './iot.schema.js';
+import * as iot from './iot.service.js';
 
 const db = (req: Request) => {
   const d = userDb(req);

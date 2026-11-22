@@ -8,10 +8,10 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { createApp } from '../../app';
-import { canonical, devSecretInput } from '../../lib/iot/protocol';
-import { hmac } from './iot.commands';
-import { authMachine } from './iot.service';
+import { createApp } from '../../app.js';
+import { canonical, devSecretInput } from '../../lib/iot/protocol.js';
+import { hmac } from './iot.commands.js';
+import { authMachine } from './iot.service.js';
 
 async function withServer(fn: (base: string) => Promise<void>): Promise<void> {
   const server = createApp().listen(0);

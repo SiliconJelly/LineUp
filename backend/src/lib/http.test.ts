@@ -5,15 +5,15 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { HttpError } from '../middleware/error';
-import { syncBody } from '../modules/games/games.schema';
-import { profileBody, uploadBody } from '../modules/identity/identity.schema';
-import { hostBody } from '../modules/matchmaking/matchmaking.schema';
-import { bookBody } from '../modules/turfs/turfs.schema';
-import { payBody, qrTopUpBody } from '../modules/wallet/wallet.schema';
-import { shiftNight } from '../modules/world/world.service';
-import { worldQuery } from '../modules/world/world.schema';
-import { dbError, parse } from './http';
+import { HttpError } from '../middleware/error.js';
+import { syncBody } from '../modules/games/games.schema.js';
+import { profileBody, uploadBody } from '../modules/identity/identity.schema.js';
+import { hostBody } from '../modules/matchmaking/matchmaking.schema.js';
+import { bookBody } from '../modules/turfs/turfs.schema.js';
+import { payBody, qrTopUpBody } from '../modules/wallet/wallet.schema.js';
+import { shiftNight } from '../modules/world/world.service.js';
+import { worldQuery } from '../modules/world/world.schema.js';
+import { dbError, parse } from './http.js';
 
 const uid = '11111111-1111-4111-8111-111111111111';
 

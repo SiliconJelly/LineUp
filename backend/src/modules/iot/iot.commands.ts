@@ -4,9 +4,9 @@
  * drive it against a machine that follows the firmware's rules. Machine keys
  * are passed in; they never leave the server.
  */
-import { encodeBanglaQR } from '../../lib/banglaqr';
-import { env } from '../../config/env';
-import { sign, webHmac, type Command, type PollReply } from '../../lib/iot/protocol';
+import { encodeBanglaQR } from '../../lib/banglaqr.js';
+import { env } from '../../config/env.js';
+import { sign, webHmac, type Command, type PollReply } from '../../lib/iot/protocol.js';
 
 export const hmac = webHmac;
 

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import express, { type Express } from 'express';
-import { errorHandler, HttpError } from './error';
+import { errorHandler, HttpError } from './error.js';
 
 async function serve(app: Express, fn: (base: string) => Promise<void>) {
   const server = app.listen(0);

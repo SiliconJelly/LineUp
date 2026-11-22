@@ -7,13 +7,13 @@
  * checks the machine's own signatures. Keys never leave the server.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { env, isProd } from '../../config/env';
-import { assertQrSettles } from '../../lib/banglaqr';
-import { canonical, eventSignedBy, sameHex, type Command, type MachineEvent, type PollReply } from '../../lib/iot/protocol';
-import { asServer } from '../../lib/supabase';
-import { HttpError } from '../../middleware/error';
-import { cancelFor, commandFor, hmac, type NextRow } from './iot.commands';
-import { machineEvent, type PollBody, type VendBody } from './iot.schema';
+import { env, isProd } from '../../config/env.js';
+import { assertQrSettles } from '../../lib/banglaqr.js';
+import { canonical, eventSignedBy, sameHex, type Command, type MachineEvent, type PollReply } from '../../lib/iot/protocol.js';
+import { asServer } from '../../lib/supabase.js';
+import { HttpError } from '../../middleware/error.js';
+import { cancelFor, commandFor, hmac, type NextRow } from './iot.commands.js';
+import { machineEvent, type PollBody, type VendBody } from './iot.schema.js';
 
 /** A machine's clock may drift this far (it syncs over NTP when it's online). */
 const SKEW_S = 300;

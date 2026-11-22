@@ -7,9 +7,9 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { z } from 'zod';
-import { done, rpc } from '../../lib/http';
-import { HttpError } from '../../middleware/error';
-import type { buyBody, claimMachineBody } from './shop.schema';
+import { done, rpc } from '../../lib/http.js';
+import { HttpError } from '../../middleware/error.js';
+import type { buyBody, claimMachineBody } from './shop.schema.js';
 
 /** Pays from the buyer's points at the server's prices; → the order and the code the turf checks. */
 export async function buy(db: SupabaseClient, b: z.infer<typeof buyBody>) {

@@ -1,7 +1,7 @@
 /** Thin HTTP layer for the turf's shop: validate, call the service, send. */
-import { handle } from '../../lib/http';
-import { buyBody, claimMachineBody, markOrderBody, stockBody } from './shop.schema';
-import * as shop from './shop.service';
+import { handle } from '../../lib/http.js';
+import { buyBody, claimMachineBody, markOrderBody, stockBody } from './shop.schema.js';
+import * as shop from './shop.service.js';
 
 export const buy = handle(buyBody, 'Add something to your order.', ({ db, input }) => shop.buy(db, input));
 export const markOrder = handle(markOrderBody, 'Pick what happened to the order.', ({ db, input }) => shop.markOrder(db, input.order, input.status));

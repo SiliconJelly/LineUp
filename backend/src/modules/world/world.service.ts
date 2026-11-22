@@ -11,7 +11,7 @@
  * Sections are grouped by the module that owns the tables (backend/MODULES.md).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { rows, rpc } from '../../lib/http';
+import { rows, rpc } from '../../lib/http.js';
 
 type Row = Record<string, unknown>;
 

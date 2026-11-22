@@ -11,9 +11,9 @@
  *   dev-settle  nobody, unless LINEUP_DEV_SETTLE=1 outside production
  */
 import express, { Router } from 'express';
-import { requireToken, requireUser } from '../../middleware/auth';
-import { iotLimiter, machineLimiter } from '../../middleware/rateLimit';
-import { cancel, command, devSettle, orderStatus, poll, relay, vend } from './iot.controller';
+import { requireToken, requireUser } from '../../middleware/auth.js';
+import { iotLimiter, machineLimiter } from '../../middleware/rateLimit.js';
+import { cancel, command, devSettle, orderStatus, poll, relay, vend } from './iot.controller.js';
 
 export const iotRoutes = Router();
 

@@ -1,6 +1,6 @@
 /** Request shapes for paying with points and topping up by Bangla QR. */
 import { z } from 'zod';
-import { id, paymentPurpose } from '../../lib/http';
+import { id, paymentPurpose } from '../../lib/http.js';
 
 export const payBody = z.object({
   purpose: paymentPurpose.exclude(['topup']),

@@ -7,8 +7,8 @@
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import test from 'node:test';
-import { createApp } from '../../app';
-import { bdPhone, e164 } from './auth.schema';
+import { createApp } from '../../app.js';
+import { bdPhone, e164 } from './auth.schema.js';
 
 async function withServer(fn: (base: string) => Promise<void>): Promise<void> {
   const server = createApp().listen(0);

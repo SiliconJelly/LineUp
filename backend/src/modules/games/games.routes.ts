@@ -10,8 +10,8 @@
  *   POST /tournaments/:tournament/teams       { team }                          a captain enters their team
  */
 import { Router } from 'express';
-import { requireUser } from '../../middleware/auth';
-import * as c from './games.controller';
+import { requireUser } from '../../middleware/auth.js';
+import * as c from './games.controller.js';
 
 export const gamesRoutes = Router();
 

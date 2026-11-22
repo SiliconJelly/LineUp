@@ -1,7 +1,7 @@
 /** Thin HTTP layer for identity: validate, call the service, send. */
-import { handle } from '../../lib/http';
-import { blockBody, empty, kycBody, profileBody, reportBody, uploadBody } from './identity.schema';
-import * as identity from './identity.service';
+import { handle } from '../../lib/http.js';
+import { blockBody, empty, kycBody, profileBody, reportBody, uploadBody } from './identity.schema.js';
+import * as identity from './identity.service.js';
 
 export const updateProfile = handle(profileBody, 'Check your card details.', ({ db, uid, input }) => identity.updateProfile(db, uid, input));
 export const uploadUrl = handle(uploadBody, 'Pick a photo to upload.', ({ db, uid, input }) => identity.uploadUrl(db, uid, input));

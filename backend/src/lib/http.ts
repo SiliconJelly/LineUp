@@ -10,8 +10,8 @@
 import type { Request, Response } from 'express';
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
-import { userDb } from '../middleware/auth';
-import { HttpError } from '../middleware/error';
+import { userDb } from '../middleware/auth.js';
+import { HttpError } from '../middleware/error.js';
 
 /** The first readable message zod found, for the `{ error }` reply. */
 export function firstIssue(e: z.ZodError, fallback: string): string {

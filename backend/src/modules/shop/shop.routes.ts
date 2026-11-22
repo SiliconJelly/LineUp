@@ -7,8 +7,8 @@
  *   POST  /machines/:machine/claim     { code, turf, name? }                       staff
  */
 import { Router } from 'express';
-import { requireUser } from '../../middleware/auth';
-import * as c from './shop.controller';
+import { requireUser } from '../../middleware/auth.js';
+import * as c from './shop.controller.js';
 
 export const shopRoutes = Router();
 

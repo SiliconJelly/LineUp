@@ -1,6 +1,6 @@
 /** Request shapes for profiles, card photos, owner verification and safety. */
 import { z } from 'zod';
-import { id, personId } from '../../lib/http';
+import { id, personId } from '../../lib/http.js';
 
 const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Pick a kit colour.');
 

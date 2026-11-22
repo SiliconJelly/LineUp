@@ -1,7 +1,7 @@
 /** Thin HTTP layer for matchmaking: validate, call the service, send. */
-import { handle } from '../../lib/http';
-import * as s from './matchmaking.schema';
-import * as mm from './matchmaking.service';
+import { handle } from '../../lib/http.js';
+import * as s from './matchmaking.schema.js';
+import * as mm from './matchmaking.service.js';
 
 export const host = handle(s.hostBody, 'Pick a turf, an hour and a format.', ({ db, input }) => mm.host(db, input));
 export const join = handle(s.lobbyParam, 'Pick a game.', ({ db, input }) => mm.join(db, input.lobby));
