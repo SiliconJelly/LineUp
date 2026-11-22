@@ -58,6 +58,16 @@ export type WorldInput = { night: string; turf?: string };
 
 export async function world(db: SupabaseClient, uid: string, { night, turf }: WorldInput) {
   const since = shiftNight(night, -70);
+  // The turfs the caller runs. Payments and orders are asked for by "mine or my
+  // turfs'" so the database reaches them by index; RLS alone would check every
+  // row in the window (npm run bench:db).
+  const myTurfs = db
+    .from('turf_staff')
+    .select('turf_id')
+    .eq('profile_id', uid)
+    .then(rows<{ turf_id: string }>)
+    .then((r) => r.map((s) => s.turf_id));
+  const mineOrMyTurfs = (ids: string[]) => (ids.length ? `profile_id.eq.${uid},turf_id.in.(${ids.map((t) => `"${t}"`).join(',')})` : `profile_id.eq.${uid}`);
 
   // Wave 1: everything that doesn't depend on anything else.
   const [
@@ -75,6 +85,7 @@ export async function world(db: SupabaseClient, uid: string, { night, turf }: Wo
     standings,
     lobbies,
     bookings,
+    bookingPlayers,
     ledger,
     connections,
     chatMembers,
@@ -103,13 +114,9 @@ export async function world(db: SupabaseClient, uid: string, { night, turf }: Wo
     db.from('tournament_standings').select('tournament_id, team_id, p, w, d, l, gf, ga').then(rows<Row>),
     /* matchmaking */
     db.from('lobbies').select('*').eq('night', night).in('status', ['open', 'booked']).then(rows<{ id: string; host_id: string } & Row>),
-    /* turfs: bookings */
-    db
-      .from('bookings')
-      .select('id, turf_id, night, hour, price, team_id, booked_by, label, referee_id, paid, cancelled_at')
-      .gte('night', since)
-      .is('cancelled_at', null)
-      .then(rows<{ id: string } & Row>),
+    /* turfs: bookings, and who's on each (SQL functions that reach them by index; migration 010) */
+    rpc<({ id: string } & Row)[]>(db, 'visible_bookings', { since }),
+    rpc<({ profile_id: string } & Row)[]>(db, 'visible_booking_players', { since }),
     /* wallet */
     db.from('wallet_ledger').select('id, amount, kind, title, method, payment_id, created_at').order('created_at', { ascending: false }).limit(300).then(rows<Row>),
     /* matchmaking: people and chat */
@@ -118,21 +125,27 @@ export async function world(db: SupabaseClient, uid: string, { night, turf }: Wo
     /* turfs: members */
     db.from('memberships').select('id, turf_id, plan_id, profile_id, name, phone, joined_at, paid_until, games_this_month').then(rows<Row>),
     /* payments */
-    db
-      .from('payments')
-      .select('id, turf_id, profile_id, purpose, ref_id, amount, method, status, payer, description, created_at, paid_at')
-      .eq('status', 'paid')
-      .gte('created_at', daysAgo(120))
-      .then(rows<Row>),
+    myTurfs.then((ids) =>
+      db
+        .from('payments')
+        .select('id, turf_id, profile_id, purpose, ref_id, amount, method, status, payer, description, created_at, paid_at')
+        .or(mineOrMyTurfs(ids))
+        .eq('status', 'paid')
+        .gte('created_at', daysAgo(120))
+        .then(rows<Row>),
+    ),
     /* identity: safety */
     db.from('blocks').select('blocked_id').then(rows<Row>),
     /* shop + vending */
     db.from('turf_items').select('id, turf_id, kind, name, detail, price, stock, art, tone, sizes, machine, slot, machine_id').then(rows<Row>),
-    db
-      .from('shop_orders')
-      .select('id, turf_id, profile_id, lines, total, status, code, created_at, machine_id, paid_with, payments(method, merchant_txn_id)')
-      .gte('created_at', daysAgo(14))
-      .then(rows<Row>),
+    myTurfs.then((ids) =>
+      db
+        .from('shop_orders')
+        .select('id, turf_id, profile_id, lines, total, status, code, created_at, machine_id, paid_with, payments(method, merchant_txn_id)')
+        .or(mineOrMyTurfs(ids))
+        .gte('created_at', daysAgo(14))
+        .then(rows<Row>),
+    ),
     /* identity: owner verification */
     db.from('owner_kyc').select('turf_id, legal_name, docs, payout_method, payout_account, payout_name, status, note, submitted_at, reviewed_at').then(rows<Row>),
     db.from('vending_machines').select('id, turf_id, name, firmware, fault, last_seen_at').then(rows<Row>),
@@ -143,10 +156,9 @@ export async function world(db: SupabaseClient, uid: string, { night, turf }: Wo
   const lobbyIds = lobbies.map((l) => l.id);
   const chatIds = uniq(chatMembers.map((m) => m.chat_id));
 
-  // Wave 2: who's in what, the games behind bookings and fixtures, and chat history.
+  // Wave 2: who's in the open games, the games behind bookings and fixtures, and chat history.
   type GameRow = { id: string; side_a: string[]; side_b: string[] } & Row;
-  const [bookingPlayers, lobbyPlayers, byBooking, byFixture, mine, chats, messages, turfReferees] = await Promise.all([
-    inChunks<{ profile_id: string } & Row>(bookingIds, (c) => db.from('booking_players').select('booking_id, profile_id, checked_in_at').in('booking_id', c) as never),
+  const [lobbyPlayers, byBooking, byFixture, mine, chats, messages, turfReferees] = await Promise.all([
     inChunks<{ profile_id: string } & Row>(lobbyIds, (c) => db.from('lobby_players').select('lobby_id, profile_id, invited, joined_at').in('lobby_id', c) as never),
     inChunks<GameRow>(bookingIds, (c) => db.from('games').select(GAME_COLS).in('booking_id', c) as never),
     inChunks<GameRow>(fixtureIds, (c) => db.from('games').select(GAME_COLS).in('fixture_id', c) as never),

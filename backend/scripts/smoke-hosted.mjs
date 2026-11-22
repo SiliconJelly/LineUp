@@ -49,12 +49,17 @@ await new Promise((r) => server.once('listening', r));
 const BASE = `http://127.0.0.1:${server.address().port}`;
 const admin = createClient(URL_, SECRET, { auth: { persistSession: false, autoRefreshToken: false } });
 
-// The server and the database go out together: this needs migration 009 (payment gateways).
-const behind = await admin.from('payments').select('gateway_ref').limit(1);
-if (behind.error) {
-  console.error(`The hosted database is behind this server: apply backend/supabase/migrations/20261122000009_payment_gateways.sql first.\n  (${behind.error.message})`);
-  server.close();
-  process.exit(2);
+// The server and the database go out together: this needs migrations 009 (payment gateways) and 010 (hot paths).
+for (const [file, probe] of [
+  ['20261122000009_payment_gateways.sql', () => admin.from('payments').select('gateway_ref').limit(1)],
+  ['20261122000010_hot_paths.sql', () => admin.rpc('visible_booking_ids', { since: '2026-01-01' })],
+]) {
+  const behind = await probe();
+  if (behind.error) {
+    console.error(`The hosted database is behind this server: apply backend/supabase/migrations/${file} first.\n  (${behind.error.message})`);
+    server.close();
+    process.exit(2);
+  }
 }
 
 let passed = 0;

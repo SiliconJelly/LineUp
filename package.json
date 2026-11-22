@@ -8,6 +8,7 @@
     "typecheck": "npm run typecheck --prefix backend && npm run typecheck --prefix apps/mobile",
     "lint": "npm run lint --prefix apps/mobile",
     "test:db": "npm run test:db --prefix backend",
+    "bench:db": "npm run bench:db --prefix backend",
     "test:iot": "npm run test:iot --prefix backend",
     "test:api": "npm run test --prefix backend",
     "smoke:hosted": "npm run smoke:hosted --prefix backend --",

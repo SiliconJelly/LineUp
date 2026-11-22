@@ -426,5 +426,38 @@ await as(rumi, `select public.submit_result('g3')`);
 await db.exec(`update public.games set submitted_at = now() - interval '25 hours' where id = 'g3'`);
 ok('undisputed results count after a day', (await one('server', `select public.confirm_overdue_results() n`)).n === 1);
 
+/* Hot paths (migration 010; timings in npm run bench:db) */
+const unindexed = await as(
+  'server',
+  `select c.conrelid::regclass::text || ' (' || string_agg(a.attname, ', ' order by k.n) || ')' as fk
+   from pg_constraint c
+   cross join lateral unnest(c.conkey) with ordinality k(attnum, n)
+   join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
+   where c.contype = 'f' and c.connamespace = 'public'::regnamespace
+     and not exists (
+       select 1 from pg_index i where i.indrelid = c.conrelid
+         and (i.indkey::int2[])[0:cardinality(c.conkey) - 1] @> c.conkey
+         and (i.indkey::int2[])[0:cardinality(c.conkey) - 1] <@ c.conkey)
+   group by c.conrelid, c.conname`,
+);
+ok('every foreign key has an index', unindexed.length === 0, unindexed.map((r) => r.fk).join('; '));
+
+// Someone who joins a team after its booking was made sees it through the team alone.
+await as('server', `insert into public.team_members (team_id, profile_id) values ('t1', $1) on conflict do nothing`, [p5]);
+const since = (await one('anon', `select (public.night_of() - 70)::text d`)).d;
+const sorted = (rs, f) => rs.map(f).sort().join(',');
+for (const [who, name] of [[owner, 'the owner'], [rumi, 'a referee'], [kamrul, 'another referee'], [p1, 'a captain'], [p2, 'a team member'], [p3, 'another captain'], [p4, 'a player'], [p5, 'a late team member'], [late, 'a new player']]) {
+  const viaRls = await as(who, `select id from public.bookings where night >= $1 and cancelled_at is null`, [since]);
+  const viaFn = await as(who, `select id from public.visible_bookings($1)`, [since]);
+  ok(`visible_bookings is exactly what RLS shows ${name} (${viaRls.length})`, sorted(viaRls, (r) => r.id) === sorted(viaFn, (r) => r.id), sorted(viaRls, (r) => r.id) === sorted(viaFn, (r) => r.id) ? '' : `rls ${sorted(viaRls, (r) => r.id)} fn ${sorted(viaFn, (r) => r.id)}`);
+  const playersRls = await as(who, `select p.booking_id, p.profile_id from public.booking_players p join public.bookings b on b.id = p.booking_id where b.night >= $1 and b.cancelled_at is null`, [since]);
+  const playersFn = await as(who, `select booking_id, profile_id from public.visible_booking_players($1)`, [since]);
+  const key = (r) => `${r.booking_id}/${r.profile_id}`;
+  ok(`visible_booking_players is exactly what RLS shows ${name} (${playersRls.length})`, sorted(playersRls, key) === sorted(playersFn, key));
+}
+ok('the late team member sees the team’s booking, though not on its list', (await as(p5, `select id from public.visible_bookings($1) where id = $2`, [since, b1])).length === 1 && (await as(p5, `select 1 from public.visible_booking_players($1) where booking_id = $2 and profile_id = $3`, [since, b1, p5])).length === 0);
+await fails('signed out, no bookings list', 'anon', `select * from public.visible_bookings('2026-01-01')`, /permission denied/);
+await fails('signed out, no players list', 'anon', `select * from public.visible_booking_players('2026-01-01')`, /permission denied/);
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
