@@ -15,8 +15,8 @@
  *   POST /email/link       Bearer { email, password } add email sign-in to this account
  */
 import { Router } from 'express';
-import { requireUser } from '../../middleware/auth';
-import { otpSendLimiter, signInLimiter } from '../../middleware/rateLimit';
+import { requireUser, requireUserStrict } from '../../middleware/auth';
+import { otpSendLimiter, refreshLimiter, signInLimiter } from '../../middleware/rateLimit';
 import * as c from './auth.controller';
 
 export const authRoutes = Router();
@@ -26,10 +26,11 @@ authRoutes.post('/otp/verify', signInLimiter, c.verifyOtp);
 authRoutes.post('/email/signup', signInLimiter, c.emailSignUp);
 authRoutes.post('/email/signin', signInLimiter, c.emailSignIn);
 authRoutes.post('/idtoken', signInLimiter, c.idToken);
-authRoutes.post('/refresh', signInLimiter, c.refresh);
+authRoutes.post('/refresh', refreshLimiter, c.refresh);
 
-authRoutes.post('/signout', requireUser, c.signOut);
-authRoutes.get('/me', requireUser, c.me);
+// These ask Supabase Auth itself (a session ended elsewhere is refused at once); the rest check the token here.
+authRoutes.post('/signout', requireUserStrict, c.signOut);
+authRoutes.get('/me', requireUserStrict, c.me);
 authRoutes.post('/onboarding', requireUser, c.onboarding);
 authRoutes.post('/identity/sync', requireUser, c.syncIdentity);
-authRoutes.post('/email/link', signInLimiter, requireUser, c.linkEmail);
+authRoutes.post('/email/link', signInLimiter, requireUserStrict, c.linkEmail);

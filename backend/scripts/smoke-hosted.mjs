@@ -42,6 +42,8 @@ delete process.env.SSLCOMMERZ_STORE_ID;
 delete process.env.BKASH_APP_KEY;
 const QR_SECRET = randomBytes(24).toString('hex');
 process.env.BANGLA_QR_WEBHOOK_SECRET = QR_SECRET;
+// Only failures from the in-process server; this script prints its own results.
+process.env.LOG_LEVEL ??= 'error';
 const { createApp } = await import('../src/app.ts');
 const P = await import('../src/lib/iot/protocol.ts');
 const server = createApp().listen(0);

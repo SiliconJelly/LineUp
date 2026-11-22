@@ -84,14 +84,28 @@ test('signed-in routes need a database and a token', async () => {
   });
 });
 
-test('texting codes is rate-limited per client', async () => {
+test('texting codes is rate-limited per number, not per network', async () => {
+  await withServer(async (base) => {
+    // However it's typed, it's the same number.
+    const typed = ['01712 345670', '+8801712345670', '8801712-345670'];
+    for (const phone of typed) assert.notEqual((await post(base, '/api/auth/otp', { phone })).status, 429);
+    const fourth = await post(base, '/api/auth/otp', { phone: '01712345670' });
+    assert.equal(fourth.status, 429);
+    assert.match(await error(fourth), /sent that number a few codes/);
+    // Someone else on the same carrier IP still gets their code.
+    assert.notEqual((await post(base, '/api/auth/otp', { phone: '01812345671' })).status, 429);
+  });
+});
+
+test('guessing one account’s code is rate-limited per number', async () => {
   await withServer(async (base) => {
     let limited: Response | null = null;
-    for (let i = 0; i < 10 && !limited; i++) {
-      const res = await post(base, '/api/auth/otp', { phone: '01712345678' });
+    for (let i = 0; i < 12 && !limited; i++) {
+      const res = await post(base, '/api/auth/otp/verify', { phone: '01912345672', code: String(100000 + i) });
       if (res.status === 429) limited = res;
     }
-    assert.ok(limited, 'expected a 429 within 10 sends');
-    assert.match(await error(limited), /Too many codes/);
+    assert.ok(limited, 'expected a 429 within 12 guesses');
+    assert.match(await error(limited), /Too many sign-in attempts/);
+    assert.notEqual((await post(base, '/api/auth/otp/verify', { phone: '01912345673', code: '123456' })).status, 429);
   });
 });

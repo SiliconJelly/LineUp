@@ -59,6 +59,8 @@ if (process.env.NODE_ENV === 'production') process.env.NODE_ENV = 'development';
 // The browser comes back to PUBLIC_URL. A tunnel (https) reaches this server on PORT; otherwise this machine.
 const tunnel = /^https:\/\//.test(process.env.PUBLIC_URL ?? '');
 const port = tunnel ? Number(process.env.PORT || 8080) : 0;
+// Only failures from the in-process server; this script prints its own results.
+process.env.LOG_LEVEL ??= 'error';
 const { createApp } = await import('../src/app.ts');
 const server = createApp().listen(port);
 await new Promise((r, j) => server.once('listening', r).once('error', j));

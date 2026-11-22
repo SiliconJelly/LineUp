@@ -10,7 +10,7 @@
  *   DELETE /account
  */
 import { Router } from 'express';
-import { requireUser } from '../../middleware/auth';
+import { requireUser, requireUserStrict } from '../../middleware/auth';
 import * as c from './identity.controller';
 
 export const identityRoutes = Router();
@@ -22,4 +22,5 @@ identityRoutes.post('/kyc', c.submitKyc);
 identityRoutes.get('/referee-invite', c.refereeInvite);
 identityRoutes.post('/blocks', c.block);
 identityRoutes.post('/reports', c.report);
-identityRoutes.delete('/account', c.deleteAccount);
+// Deleting the account asks Supabase Auth itself, so a session ended elsewhere can't.
+identityRoutes.delete('/account', requireUserStrict, c.deleteAccount);

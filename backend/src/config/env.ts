@@ -9,6 +9,8 @@ const str = (k: string, fallback = '') => process.env[k] ?? fallback;
 
 export const env = {
   nodeEnv: str('NODE_ENV', 'development'),
+  /** Request logs: info (default), warn, error, or silent. Scripts that run the server in-process use error. */
+  logLevel: str('LOG_LEVEL', 'info'),
   /** Port the HTTP server listens on. */
   port: Number(str('PORT', '8080')),
   /** Comma-separated allowed origins for CORS; empty = reflect any (dev). */
@@ -24,6 +26,8 @@ export const env = {
     publishableKey: str('EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY') || str('SUPABASE_PUBLISHABLE_KEY'),
     // Secret key — bypasses RLS. Server only; used to settle confirmed payments.
     secretKey: str('SUPABASE_SECRET_KEY'),
+    /** The project's public signing keys; defaults to <url>/auth/v1/.well-known/jwks.json. */
+    jwksUrl: str('SUPABASE_JWKS_URL'),
   },
 
   /** Where this server is publicly reachable, for the gateway's return and IPN URLs. */
