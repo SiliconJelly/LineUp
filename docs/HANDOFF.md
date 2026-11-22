@@ -90,3 +90,11 @@ What running money and vending on hosted found (Day 5, 2026-11-22, by `npm run s
 - **The realtime check can be flaky.** One run in four, `p2 hears the message live` missed the signal while the server's own subscriber heard it. Rerun before you chase it; if it repeats, look at the subscribe timing in the smoke test, not the app.
 - **SSLCommerz's docs don't define `verify_sign`,** or how the return URLs are called. So the server reads our own query string on return (GET or POST), never SSLCommerz's form, and settles only after asking SSLCommerz by `tran_id`.
 
+What the bKash and Bangla QR docs said (2026-11-22), so nobody rediscovers it:
+- **bKash allows two token grants an hour**, and blocks the app for an hour past that. A serverless server that grants on every cold start would lock itself out, so the token is in `gateway_tokens` and renewed with the refresh token (30 days).
+- **bKash's callback says `paymentID`; its JSON says `paymentId`.** The callback route reads both.
+- **bKash's docs disagree on `Authorization`**: the table says `Bearer <id_token>`, the curl sample sends the bare token. We send the bare token; `BKASH_AUTH_BEARER=1` switches. Check in the sandbox.
+- **A bKash payment can be executed once, ever**, even if that execute failed. Execute happens only in the callback after `status=success`; everything else uses query.
+- **Bangla QR has no standard merchant notification.** bKash's QR notification (SNS-style) carries no merchant reference, only its own trxID, so it can't be matched to our payment without its transaction search. That's why the server takes one signed shape and each acquirer gets an adapter.
+- **Bangladesh Bank's Bangla QR page blocks automated reads**, so the encoder (EMVCo merchant-presented: tags 00, 01, 26 with a GUID, 52, 53 `050`, 54, 58 `BD`, 59, 60, 62/05 reference, 63 CRC) hasn't been checked against the circular itself. Check it with the acquirer's spec when one is chosen.
+

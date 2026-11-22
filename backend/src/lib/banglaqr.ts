@@ -8,6 +8,7 @@
  * the only difference is where the network id comes from (server env, not the
  * app's public config). test:iot decodes the vend QR the server makes.
  */
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { env } from '../config/env';
 
 const tlv = (id: string, value: string) => `${id}${String(value.length).padStart(2, '0')}${value}`;
@@ -98,4 +99,49 @@ export function parseBanglaQR(payload: string): ScannedQr | null {
     reference: extra?.['05'] ?? extra?.['01'],
     taka: f['53'] === '050',
   };
+}
+
+/* ---------- Payment notifications from the QR's acquirer ---------- */
+
+/**
+ * Bangla QR has no standard notification API: each acquiring bank or wallet
+ * tells merchants about payments its own way (bKash, for one, posts signed
+ * notifications without our reference, and offers a transaction search). So
+ * LineUp takes one notification shape, and a small adapter per acquirer turns
+ * the acquirer's callback (or a poll of its API) into it:
+ *
+ *   POST /api/payments/banglaqr/notify
+ *   x-lineup-timestamp: <unix seconds>
+ *   x-lineup-signature: hex HMAC-SHA256(BANGLA_QR_WEBHOOK_SECRET, "<timestamp>.<raw body>")
+ *   { "reference": "<our payment id, the QR's tag 62/05>", "amount": 500, "currency": "BDT",
+ *     "status": "success", "acquirerRef": "<the acquirer's transaction id>", "payerApp": "bKash" }
+ *
+ * The amount is checked against the payment by settle_payment(), and only a
+ * payment started as a Bangla QR can be settled this way.
+ */
+
+/** How old a notification may be before it's refused as a replay. */
+export const NOTIFY_SKEW_S = 300;
+
+export function signNotification(secret: string, ts: number | string, raw: string): string {
+  return createHmac('sha256', secret).update(`${ts}.${raw}`).digest('hex');
+}
+
+/** Checks a notification's signature and age. */
+export function notificationOk(secret: string, h: { ts: string; sig: string; raw: string }, nowS = Math.floor(Date.now() / 1000)): 'ok' | 'stale' | 'bad-signature' {
+  const ts = Number(h.ts);
+  if (!Number.isFinite(ts) || Math.abs(nowS - ts) > NOTIFY_SKEW_S) return 'stale';
+  const want = Buffer.from(signNotification(secret, h.ts, h.raw), 'hex');
+  const got = /^[0-9a-f]{64}$/i.test(h.sig) ? Buffer.from(h.sig, 'hex') : Buffer.alloc(0);
+  return got.length === want.length && timingSafeEqual(got, want) ? 'ok' : 'bad-signature';
+}
+
+/**
+ * Can this server take a Bangla QR payment? Only if something can settle it:
+ * an acquirer's signed notifications, or (outside production) the
+ * development switch. Otherwise a player could pay a QR that never counts.
+ */
+export function assertQrSettles(): void {
+  if (env.banglaQr.webhookSecret || env.nodeEnv !== 'production') return;
+  throw Object.assign(new Error('Bangla QR payments aren’t available yet. Pay with bKash, Nagad, a card or your bank.'), { status: 503 });
 }

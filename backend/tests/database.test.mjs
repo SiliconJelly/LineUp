@@ -187,6 +187,17 @@ ok('the server settles a payment', (await one('server', `select public.settle_pa
 ok('settling twice is harmless', (await one('server', `select public.settle_payment($1, true, 'SSL123') r`, [quote.merchant_txn_id])).r === 'paid');
 ok('online payments are SSLCommerz’s', (await one('server', `select provider from public.payments where merchant_txn_id = $1`, [quote.merchant_txn_id])).provider === 'sslcommerz');
 await fails('no payment is recorded under the old gateway', 'server', `insert into public.payments (purpose, amount, method, provider, payer, description) values ('topup', 100, 'bKash', 'eps', 'x', 'x')`, /payments_provider_check/);
+const viaBkash = await one(p1, `select * from public.start_payment('topup', null, 'Card', 500, 'bkash')`);
+const bk = await one('server', `select provider, method from public.payments where merchant_txn_id = $1`, [viaBkash.merchant_txn_id]);
+ok('a bKash checkout is bKash’s, paid with bKash', bk.provider === 'bkash' && bk.method === 'bKash', JSON.stringify(bk));
+const viaQr = await one(p1, `select * from public.start_payment('topup', null, 'Bangla QR', 500)`);
+ok('a Bangla QR top-up is the QR acquirer’s', (await one('server', `select provider from public.payments where merchant_txn_id = $1`, [viaQr.merchant_txn_id])).provider === 'banglaqr');
+await fails('there’s no other gateway', p1, `select * from public.start_payment('topup', null, 'bKash', 500, 'paypal')`, /SSLCommerz, bKash or Bangla QR/);
+await fails('a QR acquirer can’t settle a bKash checkout', 'server', `select public.settle_payment('${viaBkash.merchant_txn_id}', true, 'Q1', 500, 'Nagad', 'banglaqr')`, /isn.t paid through banglaqr/);
+ok('but bKash can answer for it', (await one('server', `select public.settle_payment($1, false, null, null, null, 'bkash') r`, [viaBkash.merchant_txn_id])).r === 'failed');
+await fails('players can’t read the server’s gateway tokens', p1, `select * from public.gateway_tokens`, /permission denied/);
+await fails('nor can anyone signed out', 'anon', `select * from public.gateway_tokens`, /permission denied/);
+await fails('players still can’t settle with a gateway named', p1, `select public.settle_payment('${viaQr.merchant_txn_id}', true, 'x', 500, null, 'banglaqr')`, /permission denied/);
 ok('the entry is paid', (await one('anon', `select paid from public.tournament_teams where team_id = 't1'`)).paid === true);
 await fails('players can’t settle payments', p1, `select public.settle_payment('${quote.merchant_txn_id}', true)`, /permission denied/);
 await as(owner, `insert into public.fixtures (id, tournament_id, turf_id, home_id, away_id, kickoff, referee_id) values ('fx1', 'tr1', 'f-kala', 't1', 't2', now() + interval '1 day', 'ref-rumi')`);
@@ -330,7 +341,8 @@ ok('the machine is told to show that QR', next.cmd === 'show' && next.order_id =
 ok('polling marks the machine seen', (await one('anon', `select firmware, last_seen_at from public.vending_machines where id = 'vm-kala'`)).firmware === '1.0.1');
 await fails('a wrong amount from the bank is refused', 'server', `select public.settle_payment('${vend.merchant_txn_id}', true, 'BK1', 1, 'bKash')`, /reports/);
 await as('server', `select public.settle_payment($1, true, 'BK123', $2, 'bKash')`, [vend.merchant_txn_id, can.price]);
-ok('a machine payment is SSLCommerz’s too', (await one('server', `select provider from public.payments where merchant_txn_id = $1`, [vend.merchant_txn_id])).provider === 'sslcommerz');
+ok('a machine payment is a Bangla QR', (await one('server', `select provider, method from public.payments where merchant_txn_id = $1`, [vend.merchant_txn_id])).provider === 'banglaqr');
+await fails('a checkout gateway can’t settle a machine’s QR', 'server', `select public.settle_payment('${vend.merchant_txn_id}', true, 'X1', null, null, 'sslcommerz')`, /isn.t paid through sslcommerz/);
 ok('the bank telling us twice changes nothing', (await one('server', `select public.settle_payment($1, true, 'BK123', $2, 'bKash') r`, [vend.merchant_txn_id, can.price])).r === 'paid');
 ok('paying unlocks the drink', (await one(p3, `select status from public.shop_orders where id = $1`, [vend.order_id])).status === 'paid');
 next = await one('server', `select * from public.machine_next('vm-kala')`);

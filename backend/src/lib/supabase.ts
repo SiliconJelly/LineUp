@@ -85,6 +85,8 @@ export function payMethodFrom(cardType?: string): PayMethod | null {
 export async function settleConfirmed(
   txn: string,
   v: { status: 'paid' | 'pending'; amount: number; providerRef?: string; method?: string },
+  /** The gateway confirming it; the SQL refuses a payment that went to another one. Null: development only. */
+  via: 'sslcommerz' | 'bkash' | 'banglaqr' | null,
 ): Promise<string | null> {
   if (v.status !== 'paid') return null;
   const admin = asServer();
@@ -95,6 +97,7 @@ export async function settleConfirmed(
     provider_ref: v.providerRef ?? null,
     paid_amount: v.amount ? Math.round(v.amount) : null,
     paid_method: payMethodFrom(v.method),
+    via,
   });
   if (error) throw new Error(error.message);
   return data as string;

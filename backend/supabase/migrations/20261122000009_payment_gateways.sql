@@ -1,47 +1,88 @@
 -- module: payments
--- LineUp, part 9: the payment gateway is SSLCommerz, not EPS.
+-- LineUp, part 9: three ways to pay online (EPS is gone).
 --
--- Online payments (bookings, memberships, cup entries, desk payments, top-ups
--- and drinks-machine payments) now go through SSLCommerz's hosted checkout.
--- Nothing about the money rules changes: start_payment still prices it,
--- settle_payment still records the gateway's confirmed answer exactly once.
--- Only the gateway's name on each payment, and the words of one error, change.
--- merchant_txn_id is our id for the gateway (SSLCommerz's tran_id); the
--- gateway's own id lands in provider_txn_id (its bank_tran_id).
+--   sslcommerz  SSLCommerz's hosted checkout: bKash, Nagad, Rocket, cards, banks.
+--   bkash       bKash's own tokenized checkout, straight to the bKash app.
+--   banglaqr    A Bangla QR (Bangladesh Bank's interoperable QR) paid from any
+--               bank or wallet app: points top-ups and the drinks machines.
+--               The QR's acquirer tells the server, which settles it.
+--
+-- The money rules don't change: start_payment prices it, settle_payment
+-- records the confirmed answer exactly once. What's new: each payment says
+-- which gateway takes it, and only that gateway's confirmation settles it.
+-- merchant_txn_id is our id for the payment everywhere (SSLCommerz's tran_id,
+-- bKash's merchantInvoiceNumber, the QR's reference label). gateway_ref is the
+-- gateway's id for the attempt (bKash's paymentId); provider_txn_id is the id
+-- of the money movement once it's paid (bank_tran_id, trxID, the acquirer's).
 
 alter table public.payments drop constraint payments_provider_check;
-update public.payments set provider = 'sslcommerz' where provider = 'eps';
-alter table public.payments add constraint payments_provider_check check (provider in ('sslcommerz', 'wallet', 'cash'));
+update public.payments
+  set provider = case when method = 'Bangla QR' or purpose = 'vend' then 'banglaqr' else 'sslcommerz' end
+  where provider = 'eps';
+alter table public.payments add constraint payments_provider_check
+  check (provider in ('sslcommerz', 'bkash', 'banglaqr', 'wallet', 'cash'));
+alter table public.payments add column gateway_ref text check (char_length(gateway_ref) <= 100);
 
--- Starts an online payment: records it as pending at the server's price and
--- returns our id for it, the tran_id the server sends SSLCommerz.
-create or replace function public.start_payment(purpose public.payment_purpose, ref text, method public.pay_method default 'Bank', asked integer default null)
+-- Access tokens the server holds for a gateway (bKash allows only two new
+-- tokens an hour, so every server instance must share one). Server only.
+create table public.gateway_tokens (
+  gateway text primary key check (gateway in ('bkash')),
+  token text not null,
+  refresh_token text,
+  expires_at timestamptz not null,
+  refresh_expires_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+alter table public.gateway_tokens enable row level security;
+revoke all on public.gateway_tokens from public, anon, authenticated;
+grant all on public.gateway_tokens to service_role;
+
+-- Starts an online payment: records it as pending at the server's price, for
+-- the gateway that will take it, and returns our id for it.
+drop function public.start_payment(public.payment_purpose, text, public.pay_method, integer);
+create function public.start_payment(
+  purpose public.payment_purpose, ref text, method public.pay_method default 'Bank', asked integer default null, gateway text default null
+)
 returns table (payment_id text, merchant_txn_id text, amount integer, description text)
 language plpgsql security definer set search_path = '' as $$
 declare
   u uuid := public.me();
   q record;
   pid text;
-  -- Digits only, as EPS expects: Dhaka time, then 7 digits from a strong random source,
+  -- A Bangla QR is paid from any bank or wallet app and settled by the QR's
+  -- acquirer; everything else opens a gateway's checkout (SSLCommerz unless
+  -- the server says bKash).
+  via text := coalesce(gateway, case when method = 'Bangla QR' then 'banglaqr' else 'sslcommerz' end);
+  -- Digits only, which every gateway accepts: Dhaka time, then 7 digits from a strong random source,
   -- generated here so nobody can pick (or guess ahead) another payment's id.
   txn text := to_char(now() at time zone 'Asia/Dhaka', 'YYMMDDHH24MISS')
     || lpad(((('x' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12))::bit(48)::bigint) % 10000000)::text, 7, '0');
 begin
+  if via not in ('sslcommerz', 'bkash', 'banglaqr') then
+    raise exception 'Pay through SSLCommerz, bKash or Bangla QR' using errcode = '22023';
+  end if;
+  if via = 'bkash' then
+    method := 'bKash';
+  elsif via = 'banglaqr' then
+    method := 'Bangla QR';
+  end if;
   select * into q from public.payment_quote(purpose, ref, asked);
   if q.amount is null then
     raise exception 'There''s nothing to pay for that' using errcode = 'P0002';
   end if;
   insert into public.payments (turf_id, profile_id, purpose, ref_id, amount, method, provider, status, merchant_txn_id, payer, description)
-  values (q.turf_id, u, purpose, ref, q.amount, method, 'sslcommerz', 'pending', txn,
+  values (q.turf_id, u, purpose, ref, q.amount, method, via, 'pending', txn,
     coalesce((select name from public.profiles where id = u), 'LineUp player'), q.description)
   returning id into pid;
   return query select pid, txn, q.amount, q.description;
 end $$;
 
--- The gateway says it was paid. Only the server calls this, after asking
--- SSLCommerz itself; it's safe to call more than once for the same payment.
-create or replace function public.settle_payment(
-  txn text, ok boolean, provider_ref text default null, paid_amount integer default null, paid_method public.pay_method default null
+-- A gateway says it was paid. Only the server calls this, after asking the
+-- gateway itself; it's safe to call more than once for the same payment.
+drop function public.settle_payment(text, boolean, text, integer, public.pay_method);
+create function public.settle_payment(
+  txn text, ok boolean, provider_ref text default null, paid_amount integer default null, paid_method public.pay_method default null,
+  via text default null
 ) returns text
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -50,6 +91,11 @@ begin
   select * into p from public.payments where merchant_txn_id = txn for update;
   if not found then
     raise exception 'Unknown payment' using errcode = 'P0002';
+  end if;
+  -- A confirmation only counts from the gateway the payment went to: a Bangla
+  -- QR acquirer can't settle a bKash checkout, nor the other way round.
+  if via is not null and via <> p.provider then
+    raise exception 'That payment isn''t paid through %', via using errcode = '42501';
   end if;
   if p.status <> 'pending' then
     return p.status::text;
@@ -61,15 +107,14 @@ begin
     update public.payments set status = 'failed' where id = p.id;
     return 'failed';
   end if;
-  -- EPS says which wallet, card or bank it was, once it's paid.
+  -- The gateway says which wallet, card or bank it was, once it's paid.
   update public.payments set status = 'paid', paid_at = now(), provider_txn_id = provider_ref, method = coalesce(paid_method, method)
   where id = p.id returning * into p;
   perform public.apply_payment(p);
   return 'paid';
 end $$;
 
--- Buying from a drinks machine with a wallet app: the pending payment is the
--- gateway's (unchanged apart from that).
+-- Buying from a drinks machine with a wallet app: the machine shows a Bangla QR.
 create or replace function public.start_vend(m text, item text, method public.pay_method default 'bKash')
 returns table (order_id text, payment_id text, merchant_txn_id text, amount integer, slot text, code text, status text)
 language plpgsql security definer set search_path = '' as $$
@@ -140,9 +185,19 @@ begin
   values (t.id, u, jsonb_build_array(jsonb_build_object('item_id', it.id, 'qty', 1)), it.price, 'awaiting_payment', c, m, 'wallet')
   returning id into o;
   insert into public.payments (turf_id, profile_id, purpose, ref_id, amount, method, provider, status, merchant_txn_id, payer, description)
-  values (t.id, u, 'vend', o, it.price, method, 'sslcommerz', 'pending', txn,
+  values (t.id, u, 'vend', o, it.price, method, 'banglaqr', 'pending', txn,
     coalesce((select name from public.profiles where id = u), 'LineUp player'), t.name || ': ' || it.name)
   returning id into pid;
   update public.shop_orders set payment_id = pid where id = o;
   return query select o, pid, txn, it.price, it.slot, c, 'awaiting_payment'::text;
 end $$;
+
+revoke execute on function
+  public.start_payment(public.payment_purpose, text, public.pay_method, integer, text),
+  public.settle_payment(text, boolean, text, integer, public.pay_method, text)
+from public, anon, authenticated;
+grant execute on function
+  public.start_payment(public.payment_purpose, text, public.pay_method, integer, text),
+  public.settle_payment(text, boolean, text, integer, public.pay_method, text)
+to service_role;
+grant execute on function public.start_payment(public.payment_purpose, text, public.pay_method, integer, text) to authenticated;

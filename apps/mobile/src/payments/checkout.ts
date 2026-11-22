@@ -33,19 +33,42 @@ export type CheckoutOutcome =
 
 const api = (path: string) => `${paymentsConfig.apiBase}${path}`;
 
-/** What the server says after asking SSLCommerz. The method is already in LineUp's words. */
+/** The checkouts the app can open: SSLCommerz (every wallet, card and bank) or bKash's own. */
+export type Gateway = 'sslcommerz' | 'bkash';
+/** live: real money. test: a development server without credentials. off: not offered. */
+export type Availability = 'live' | 'test' | 'off';
+export type PaymentMethods = { sslcommerz: Availability; bkash: Availability; banglaqr: Availability };
+
+let methods: Promise<PaymentMethods> | null = null;
+
+/** Which ways to pay the server offers, asked once per launch. */
+export function paymentMethods(): Promise<PaymentMethods> {
+  // The demo pretends every way works, in test mode.
+  if (!backendEnabled) return Promise.resolve({ sslcommerz: 'test', bkash: 'test', banglaqr: 'test' });
+  methods ??= fetch(api('/api/payments/methods'))
+    .then((r) => (r.ok ? (r.json() as Promise<PaymentMethods>) : Promise.reject(new Error(String(r.status)))))
+    .catch(() => {
+      methods = null;
+      // Can't tell yet: offer the checkout that covers everything; the server says if it's off.
+      return { sslcommerz: 'live', bkash: 'off', banglaqr: 'off' } as PaymentMethods;
+    });
+  return methods;
+}
+
+/** What the server says after asking the gateway. The method is already in LineUp's words. */
 type Verified = { status?: 'paid' | 'pending'; method?: WalletMethod | null; providerRef?: string; held?: string; error?: string };
 
 /**
- * Pays through SSLCommerz: our server starts the payment, SSLCommerz's hosted
- * checkout opens in an in-app browser (bKash, Nagad, Rocket, cards, banks),
- * and when it hands back we ask the server, which asks SSLCommerz itself.
+ * Pays online: our server starts the payment, the gateway's page opens in an
+ * in-app browser (SSLCommerz: bKash, Nagad, Rocket, cards, banks; or bKash's
+ * own), and when it hands back we ask the server, which asks the gateway.
  */
-export async function checkout(req: CheckoutRequest): Promise<CheckoutOutcome> {
+export async function checkout(req: CheckoutRequest, gateway: Gateway = 'sslcommerz'): Promise<CheckoutOutcome> {
+  const via = gateway === 'bkash' ? 'bKash' : 'SSLCommerz';
   const returnTo = Linking.createURL('payments/return');
   let init: { mode?: string; redirectUrl?: string; merchantTransactionId?: string; error?: string };
   try {
-    const res = await fetch(api('/api/payments/initiate'), {
+    const res = await fetch(api(gateway === 'bkash' ? '/api/payments/bkash/initiate' : '/api/payments/initiate'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
       body: JSON.stringify({ ...req, returnTo }),
@@ -67,15 +90,15 @@ export async function checkout(req: CheckoutRequest): Promise<CheckoutOutcome> {
     const v = (await res.json()) as Verified;
     if (!res.ok) return { kind: 'failed', message: v.error ?? 'Couldn’t confirm the payment.' };
     if (v.status === 'paid') return { kind: 'paid', method: v.method ?? 'Bank', ref: v.providerRef ?? init.merchantTransactionId };
-    if (v.held) return { kind: 'failed', message: 'SSLCommerz is reviewing this payment. It shows up here once it clears.' };
+    if (v.held) return { kind: 'failed', message: `${via} is reviewing this payment. It shows up here once it clears.` };
     const back = new URL(session.url).searchParams.get('status');
     if (back === 'cancel') return { kind: 'cancelled' };
     return {
       kind: 'failed',
-      message: back === 'success' ? 'SSLCommerz is still processing this payment. It shows up here once it clears.' : 'The payment didn’t go through. No money was taken.',
+      message: back === 'success' ? `${via} is still processing this payment. It shows up here once it clears.` : 'The payment didn’t go through. No money was taken.',
     };
   } catch {
-    return { kind: 'failed', message: 'Couldn’t confirm the payment. If money left your account, it shows up here once SSLCommerz confirms.' };
+    return { kind: 'failed', message: `Couldn’t confirm the payment. If money left your account, it shows up here once ${via} confirms.` };
   }
 }
 

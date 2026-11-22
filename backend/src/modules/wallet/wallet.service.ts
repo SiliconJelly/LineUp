@@ -6,9 +6,18 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { z } from 'zod';
+import { assertQrSettles } from '../../lib/banglaqr';
 import { rows, rpc } from '../../lib/http';
 import { HttpError } from '../../middleware/error';
 import type { payBody } from './wallet.schema';
+
+const qrSettles = () => {
+  try {
+    assertQrSettles();
+  } catch (e) {
+    throw new HttpError(503, (e as Error).message);
+  }
+};
 
 /** Pays at the server's price (the amount is only taken for a desk payment). */
 export async function pay(db: SupabaseClient, p: z.infer<typeof payBody>) {
@@ -21,6 +30,7 @@ export async function pay(db: SupabaseClient, p: z.infer<typeof payBody>) {
  * acquirer's notification settles it (payments module).
  */
 export async function startQrTopUp(db: SupabaseClient, amount: number) {
+  qrSettles();
   const r = await rpc<{ payment_id: string; merchant_txn_id: string; amount: number }[]>(db, 'start_payment', {
     purpose: 'topup',
     ref: null,

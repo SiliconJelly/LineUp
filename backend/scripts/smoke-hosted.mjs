@@ -9,15 +9,16 @@
  * a lobby, a chat and a game, top-ups, and two throwaway drinks machines
  * (vm-smoke-*, with random keys, never the public dev keys), checks each
  * step and the realtime signal, then deletes everything it made, also on
- * failure. Payments settle through the development switch
- * (LINEUP_DEV_SETTLE, on for this in-process server only) and the payment
- * test mode, exactly as a confirmed SSLCommerz or bank payment would. It needs SUPABASE_SECRET_KEY
+ * failure. Bangla QR payments settle through signed acquirer notifications
+ * (with a secret made up for this run); SSLCommerz and bKash run in their
+ * test mode (no credentials here); some settle through the development switch
+ * (LINEUP_DEV_SETTLE, on for this in-process server only). It needs SUPABASE_SECRET_KEY
  * (to make and remove the accounts, and to verify the test turf, which is
  * LineUp's job). Nothing else runs as the server: every app call goes through
  * the API as the signed-in test user, so RLS and the SQL functions apply.
  */
 import { createClient } from '@supabase/supabase-js';
-import { randomBytes, randomInt } from 'node:crypto';
+import { createHmac, randomBytes, randomInt } from 'node:crypto';
 import { existsSync } from 'node:fs';
 
 if (existsSync(new URL('../.env', import.meta.url))) process.loadEnvFile(new URL('../.env', import.meta.url));
@@ -38,12 +39,23 @@ console.log(`Smoke test against ${new URL(URL_).host}\n`);
 process.env.LINEUP_DEV_SETTLE = '1';
 if (process.env.NODE_ENV === 'production') process.env.NODE_ENV = 'development';
 delete process.env.SSLCOMMERZ_STORE_ID;
+delete process.env.BKASH_APP_KEY;
+const QR_SECRET = randomBytes(24).toString('hex');
+process.env.BANGLA_QR_WEBHOOK_SECRET = QR_SECRET;
 const { createApp } = await import('../src/app.ts');
 const P = await import('../src/lib/iot/protocol.ts');
 const server = createApp().listen(0);
 await new Promise((r) => server.once('listening', r));
 const BASE = `http://127.0.0.1:${server.address().port}`;
 const admin = createClient(URL_, SECRET, { auth: { persistSession: false, autoRefreshToken: false } });
+
+// The server and the database go out together: this needs migration 009 (payment gateways).
+const behind = await admin.from('payments').select('gateway_ref').limit(1);
+if (behind.error) {
+  console.error(`The hosted database is behind this server: apply backend/supabase/migrations/20261122000009_payment_gateways.sql first.\n  (${behind.error.message})`);
+  server.close();
+  process.exit(2);
+}
 
 let passed = 0;
 let failed = 0;
@@ -369,6 +381,27 @@ try {
   const balance = async (uid) => (await ledger(uid)).reduce((a, r) => a + r.amount, 0);
   const rowsFor = async (paymentId) => (await admin.from('wallet_ledger').select('id').eq('payment_id', paymentId)).data?.length ?? 0;
   const settle = (txn) => call(null, 'POST', '/api/iot/dev-settle', { txn });
+  /** A Bangla QR acquirer's notification, signed as lib/banglaqr.ts expects. */
+  async function qrNotify(body, { secret = QR_SECRET, ts = Math.floor(Date.now() / 1000) } = {}) {
+    const raw = JSON.stringify(body);
+    const sig = createHmac('sha256', secret).update(`${ts}.${raw}`).digest('hex');
+    const res = await fetch(`${BASE}/api/payments/banglaqr/notify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-lineup-timestamp': String(ts), 'x-lineup-signature': sig },
+      body: raw,
+    });
+    return { status: res.status, body: await res.json().catch(() => ({})) };
+  }
+  const paidByQr = (txn, amount, acquirerRef = `AQ${hexRef()}`) => qrNotify({ reference: txn, amount, currency: 'BDT', status: 'success', acquirerRef, payerApp: 'Nagad' });
+  function hex24() {
+    return randomBytes(24).toString('hex');
+  }
+  function hexRef() {
+    return randomBytes(4).toString('hex');
+  }
+
+  const offered = await call(null, 'GET', '/api/payments/methods');
+  ok('payments: the server offers Bangla QR live, SSLCommerz and bKash in test mode', offered.body.banglaqr === 'live' && offered.body.sslcommerz === 'test' && offered.body.bkash === 'test', offered.body);
 
   const s1st = await settle(top.body.txn);
   ok('money: the bank confirms the QR top-up', s1st.status === 200 && s1st.body.status === 'paid', s1st.body);
@@ -400,6 +433,42 @@ try {
     const loc = back.headers.get('location') ?? '';
     ok(`payments: the checkout’s ${method} return only bounces to the app`, back.status === 303 && loc.startsWith('lineup://payments/return?status=success'), `${back.status} ${loc}`);
   }
+
+  const qrTop = await call(p2, 'POST', '/api/wallet/topups/qr', { amount: 250 });
+  const qrRow = (await admin.from('payments').select('provider, method').eq('id', qrTop.body.id).single()).data;
+  ok('banglaqr: a QR top-up is the QR acquirer’s', qrRow?.provider === 'banglaqr' && qrRow?.method === 'Bangla QR', qrRow);
+  const badSig = await qrNotify({ reference: qrTop.body.txn, amount: 250, status: 'success', acquirerRef: 'AQX' }, { secret: hex24() });
+  ok('banglaqr: a notification signed with the wrong secret is refused', badSig.status === 401, badSig.body);
+  const stale = await qrNotify({ reference: qrTop.body.txn, amount: 250, status: 'success', acquirerRef: 'AQX' }, { ts: Math.floor(Date.now() / 1000) - 3600 });
+  ok('banglaqr: an old notification is refused as a replay', stale.status === 401, stale.body);
+  const short = await paidByQr(qrTop.body.txn, 25);
+  ok('banglaqr: paying the wrong amount settles nothing (readable)', short.status === 409 && /reports ৳25/.test(short.body.error ?? ''), short.body);
+  ok('banglaqr: so it’s still pending', (await call(p2, 'GET', `/api/wallet/payments/${qrTop.body.id}`)).body.status === 'pending');
+  const failedQr = await qrNotify({ reference: qrTop.body.txn, amount: 250, currency: 'BDT', status: 'failed', acquirerRef: 'AQF' });
+  ok('banglaqr: a failed attempt changes nothing (they can scan again)', failedQr.status === 200 && failedQr.body.status === 'ignored', failedQr.body);
+  const qr1 = await paidByQr(qrTop.body.txn, 250, 'AQ-ONE');
+  const qr2 = await paidByQr(qrTop.body.txn, 250, 'AQ-ONE');
+  ok('banglaqr: the acquirer says it’s paid (twice, harmlessly)', qr1.status === 200 && qr1.body.status === 'paid' && qr2.status === 200 && qr2.body.status === 'paid', { qr1: qr1.body, qr2: qr2.body });
+  ok('banglaqr: credited once', (await rowsFor(qrTop.body.id)) === 1 && (await balance(uids.p2)) === 250, { rows: await rowsFor(qrTop.body.id), balance: await balance(uids.p2) });
+  const wrongGateway = await paidByQr(txn2, 200);
+  ok('banglaqr: a QR acquirer can’t settle an SSLCommerz checkout', wrongGateway.status === 409 && /isn.t paid through banglaqr/.test(wrongGateway.body.error ?? ''), wrongGateway.body);
+  const unknown = await paidByQr('2611010000000000001', 100);
+  ok('banglaqr: an unknown reference is a 404, so the acquirer stops retrying', unknown.status === 404, unknown.body);
+
+  // bKash's own checkout, in test mode here (no bKash credentials on this server).
+  const bk = await call(p2, 'POST', '/api/payments/bkash/initiate', { amount: 300, purpose: 'Top up', order: { purpose: 'topup' } });
+  ok('bkash: a checkout starts (test mode, no bKash keys here)', bk.status === 200 && bk.body.mode === 'test' && bk.body.gateway === 'bkash', bk.body);
+  const bkRow = (await admin.from('payments').select('id, provider, method').eq('merchant_txn_id', bk.body.merchantTransactionId).single()).data;
+  ok('bkash: it’s recorded as bKash’s, paid with bKash', bkRow?.provider === 'bkash' && bkRow?.method === 'bKash', bkRow);
+  const bkQr = await paidByQr(bk.body.merchantTransactionId, 300);
+  ok('bkash: a QR acquirer can’t settle it either', bkQr.status === 409, bkQr.body);
+  const bv1 = await call(p2, 'GET', '/api/payments/verify', undefined, { merchantTransactionId: bk.body.merchantTransactionId, test: '1' });
+  const bv2 = await call(p2, 'GET', '/api/payments/verify', undefined, { merchantTransactionId: bk.body.merchantTransactionId });
+  ok('bkash: confirmed, then checked again: paid, credited once', bv1.body.status === 'paid' && bv2.body.status === 'paid' && (await rowsFor(bkRow.id)) === 1 && (await balance(uids.p2)) === 550, {
+    bv1: bv1.body,
+    bv2: bv2.body,
+    balance: await balance(uids.p2),
+  });
 
   const desk = await call(p1, 'POST', '/api/wallet/pay', { purpose: 'desk', ref: turf, amount: 100 });
   ok('wallet: a player pays ৳100 at the desk from their points', desk.status === 200, desk.body);
@@ -466,9 +535,10 @@ try {
   const ble = await call(p1, 'POST', '/api/iot/command', { order, nonce });
   ok('vending: the phone can carry the same QR over Bluetooth', ble.status === 200 && ble.body.command?.t === 'show' && (await signed(ble.body.command)), ble.body);
   ok('vending: but not someone else’s order', (await call(p2, 'POST', '/api/iot/command', { order, nonce })).status === 404);
-  const paidOnce = await settle(buy.body.txn);
-  const paidTwice = await settle(buy.body.txn);
-  ok('vending: the bank confirms (twice, harmlessly)', paidOnce.body.status === 'paid' && paidTwice.body.status === 'paid', { paidOnce: paidOnce.body, paidTwice: paidTwice.body });
+  ok('vending: the machine’s QR is a Bangla QR', (await admin.from('payments').select('provider').eq('merchant_txn_id', buy.body.txn).single()).data?.provider === 'banglaqr');
+  const paidOnce = await paidByQr(buy.body.txn, 60, 'AQ-CAN');
+  const paidTwice = await paidByQr(buy.body.txn, 60, 'AQ-CAN');
+  ok('vending: the QR’s acquirer confirms (twice, harmlessly)', paidOnce.body.status === 'paid' && paidTwice.body.status === 'paid', { paidOnce: paidOnce.body, paidTwice: paidTwice.body });
   ok('vending: the order reads paid', (await call(p1, 'GET', `/api/iot/orders/${order}`)).body.status === 'paid');
   const drop = await poll(nonce);
   ok('vending: the machine is told to drop it from A1', drop.body.t === 'vend' && drop.body.order === order && drop.body.slot === 'A1' && (await signed(drop.body)), drop.body);
@@ -502,7 +572,7 @@ try {
   ok('vending: the phone gets the signed command that clears the screen', clear.body.command?.t === 'cancel' && (await signed(clear.body.command)), clear.body);
   // 5 in: one dropped, one jammed (not back on sale: nobody knows where it is), this one released.
   ok('vending: the can goes back on sale', (await admin.from('turf_items').select('stock').eq('id', item).single()).data?.stock === 3);
-  await settle(late.body.txn);
+  await paidByQr(late.body.txn, 60);
   const keptRow = (await ledger(uids.p1)).find((r) => r.payment_id && r.kind === 'topup' && r.amount === 60);
   ok('money: a late payment is kept as points', !!keptRow && (await balance(uids.p1)) === 660, { keptRow, balance: await balance(uids.p1) });
 

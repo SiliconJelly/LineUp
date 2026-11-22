@@ -8,6 +8,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { env, isProd } from '../../config/env';
+import { assertQrSettles } from '../../lib/banglaqr';
 import { canonical, eventSignedBy, sameHex, type Command, type MachineEvent, type PollReply } from '../../lib/iot/protocol';
 import { asServer } from '../../lib/supabase';
 import { HttpError } from '../../middleware/error';
@@ -106,6 +107,14 @@ export type Started = {
  * signed vend ticket. Without a nonce the machine gets it on its next poll.
  */
 export async function startVend(db: SupabaseClient, b: VendBody): Promise<Started> {
+  // Paid from a wallet app, the machine shows a Bangla QR: only if something can settle it.
+  if ((b.method ?? 'bKash') !== 'LineUp wallet') {
+    try {
+      assertQrSettles();
+    } catch (e) {
+      throw new HttpError(503, (e as Error).message);
+    }
+  }
   const { data, error } = await db.rpc('start_vend', { m: b.machine, item: b.item, method: b.method ?? 'bKash' });
   if (error) throw new HttpError(400, error.message);
   const row = (data as StartRow[] | null)?.[0];

@@ -53,4 +53,4 @@ Real accounts, real database, a machine that polls the server. Takes about 30 mi
 
 ## Not in a live demo yet
 
-Real money (needs SSLCommerz store credentials), real SMS (needs a Bangladeshi SMS provider), opening bKash straight on its scanner, and push notifications.
+Real money (needs SSLCommerz or bKash credentials, or a Bangla QR acquirer), real SMS (needs a Bangladeshi SMS provider), opening bKash straight on its scanner, and push notifications.

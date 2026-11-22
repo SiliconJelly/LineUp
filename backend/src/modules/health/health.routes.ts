@@ -1,7 +1,7 @@
 /** Liveness + what this server has wired up. Safe to expose; no secrets. */
 import { Router } from 'express';
 import { hasDatabase } from '../../config/env';
-import { gatewayConfig } from '../../lib/sslcommerz';
+import { methods } from '../payments/payments.service';
 
 export const healthRoutes = Router();
 
@@ -10,7 +10,7 @@ healthRoutes.get('/', (_req, res) => {
     ok: true,
     service: 'lineup-api',
     database: hasDatabase(),
-    payments: !!gatewayConfig(),
+    payments: methods(),
     time: new Date().toISOString(),
   });
 });

@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { backendEnabled, problem } from '@/backend/client';
 import { payWithWallet, refresh } from '@/backend/sync';
 import type { WalletMethod, WalletTxn } from '@/data/types';
-import { checkout, confirmTest, type Order } from '@/payments/checkout';
+import { checkout, confirmTest, paymentMethods, type Order, type PaymentMethods } from '@/payments/checkout';
 import { useLineUp, walletBalance } from '@/store/useLineUp';
 import { themed } from '@/theme/scheme';
 import { color, font, radius, space } from '@/theme/tokens';
@@ -29,8 +29,10 @@ const TEST_METHODS: WalletMethod[] = ['bKash', 'Nagad', 'Rocket', 'Card', 'Bank'
 type Phase = { k: 'choose' } | { k: 'working' } | { k: 'test'; txn?: string } | { k: 'done'; method: WalletMethod } | { k: 'error'; message: string };
 
 /**
- * One way to pay everywhere in LineUp: from your balance, or through SSLCommerz
- * (bKash, Nagad, Rocket, cards and banks). Top-ups only use SSLCommerz.
+ * One way to pay everywhere in LineUp: from your balance, straight from bKash,
+ * or through SSLCommerz (Nagad, Rocket, cards, banks, and bKash too). Top-ups
+ * here use bKash or SSLCommerz; the Bangla QR top-up is its own sheet.
+ * The online options are the ones the server offers (GET /api/payments/methods).
  * Records the money movement in the wallet, then calls `onPaid`.
  */
 export function PaySheet({
@@ -71,9 +73,17 @@ export function PaySheet({
   const spend = useLineUp((s) => s.spend);
   const isTopUp = kind === 'topup';
   const canWallet = !isTopUp && balance >= amt;
-  const [source, setSource] = useState<'wallet' | 'gateway' | null>(null);
+  const [source, setSource] = useState<'wallet' | 'bkash' | 'gateway' | null>(null);
   const [phase, setPhase] = useState<Phase>({ k: 'choose' });
-  const pick = source ?? (canWallet ? 'wallet' : 'gateway');
+  const [offered, setOffered] = useState<PaymentMethods | null>(null);
+  useEffect(() => {
+    if (open) void paymentMethods().then(setOffered);
+  }, [open]);
+  const bkashOn = !!offered && offered.bkash !== 'off';
+  const sslOn = !offered || offered.sslcommerz !== 'off';
+  const pick = source ?? (canWallet ? 'wallet' : bkashOn ? 'bkash' : 'gateway');
+  const online = pick === 'bkash' ? 'bkash' : 'sslcommerz';
+  const onlineName = pick === 'bkash' ? 'bKash' : 'SSLCommerz';
 
   const close = () => {
     setPhase({ k: 'choose' });
@@ -82,10 +92,10 @@ export function PaySheet({
     onClose();
   };
 
-  /** Money arrived through SSLCommerz: top-ups stay in the wallet, purchases pass straight through. */
+  /** Money arrived online (bKash or SSLCommerz): top-ups stay in the wallet, purchases pass straight through. */
   const settleOnline = (method: WalletMethod, ref: string) => {
     if (backendEnabled) {
-      // The server recorded it when SSLCommerz confirmed; fetch the new balance and records.
+      // The server recorded it when the gateway confirmed; fetch the new balance and records.
       void refresh();
     } else {
       topUp(amt, method, ref);
@@ -109,14 +119,14 @@ export function PaySheet({
       return;
     }
     setPhase({ k: 'working' });
-    const r = await checkout({ amount: amt, purpose: title, orderId: orderId ?? orderIdFor(kind), customer: { name: me?.name ?? '', phone: me?.phone ?? '' } });
+    const r = await checkout({ amount: amt, purpose: title, orderId: orderId ?? orderIdFor(kind), customer: { name: me?.name ?? '', phone: me?.phone ?? '' } }, online);
     if (r.kind === 'test') setPhase({ k: 'test' });
     else if (r.kind === 'paid') settleOnline(r.method, r.ref);
     else if (r.kind === 'cancelled') setPhase({ k: 'choose' });
     else setPhase({ k: 'error', message: r.message });
   };
 
-  /** With a backend: the server prices it, takes it from the balance or settles it with SSLCommerz. */
+  /** With a backend: the server prices it, takes it from the balance or settles it with bKash or SSLCommerz. */
   const payLive = async () => {
     setPhase({ k: 'working' });
     try {
@@ -129,7 +139,7 @@ export function PaySheet({
         onPaid({ method: 'Wallet' });
         return;
       }
-      const r = await checkout({ amount: amt, purpose: title, orderId: orderId ?? orderIdFor(kind), customer: { name: me?.name ?? '', phone: me?.phone ?? '' }, order: o });
+      const r = await checkout({ amount: amt, purpose: title, orderId: orderId ?? orderIdFor(kind), customer: { name: me?.name ?? '', phone: me?.phone ?? '' }, order: o }, online);
       if (r.kind === 'test') setPhase({ k: 'test', txn: r.txn });
       else if (r.kind === 'paid') settleOnline(r.method, r.ref);
       else if (r.kind === 'cancelled') setPhase({ k: 'choose' });
@@ -139,7 +149,7 @@ export function PaySheet({
     }
   };
 
-  /** Test mode on a development server: the server marks it paid, as SSLCommerz would. */
+  /** Test mode on a development server: the server marks it paid, as the gateway would. */
   const testPay = (m: WalletMethod) => {
     setPhase({ k: 'working' });
     if (backendEnabled && phase.k === 'test' && phase.txn) {
@@ -180,7 +190,7 @@ export function PaySheet({
             <View style={styles.testBanner} accessibilityRole="alert">
               <Icon name="flask-outline" size={18} tint={color.warn} />
               <Txt v="label" tint={color.warn} style={{ flex: 1 }}>
-                Test mode. SSLCommerz isn’t connected on this server yet, so no money moves. Pick how you’d pay.
+                Test mode. {onlineName} isn’t connected on this server yet, so no money moves. Pick how you’d pay.
               </Txt>
             </View>
             <View style={styles.grid}>
@@ -233,13 +243,18 @@ export function PaySheet({
                   onPress={() => setSource('wallet')}
                 />
               ) : null}
-              <Option
-                icon="shield-lock-outline"
-                title="bKash, Nagad, card or bank"
-                body="Secure checkout by SSLCommerz. Rocket too."
-                selected={pick === 'gateway'}
-                onPress={() => setSource('gateway')}
-              />
+              {bkashOn ? (
+                <Option icon={methodIcons.bKash} title="bKash" body="Approve it in your bKash app" selected={pick === 'bkash'} onPress={() => setSource('bkash')} />
+              ) : null}
+              {sslOn ? (
+                <Option
+                  icon="shield-lock-outline"
+                  title={bkashOn ? 'Nagad, Rocket, card or bank' : 'bKash, Nagad, card or bank'}
+                  body={bkashOn ? 'Secure checkout by SSLCommerz. bKash works here too.' : 'Secure checkout by SSLCommerz. Rocket too.'}
+                  selected={pick === 'gateway'}
+                  onPress={() => setSource('gateway')}
+                />
+              ) : null}
             </View>
             {phase.k === 'error' ? (
               <Txt v="label" tint={color.live} accessibilityRole="alert">
