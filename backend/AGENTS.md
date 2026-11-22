@@ -44,7 +44,7 @@ npx supabase start # local stack (Docker); npx supabase db reset to apply migrat
 ## Server (Express) rules
 
 - **Business logic lives in `modules/<name>/*.service.ts`.** Controllers are thin (parse/validate → call service → send). Routes wire paths + middleware. Validate input with zod (`*.schema.ts`). Add a module: make the folder, then one `app.use('/api/<name>', …)` line in `app.ts`.
-- **Identity is Supabase's.** Clients send the Supabase JWT (`Authorization: Bearer`). `requireUser` verifies it; routes touching the caller's data use `userDb(req)` (a client scoped to their token) so **RLS + the SQL functions still enforce permissions and money** — the server never widens them. The secret key (`asServer()`) is only for settling confirmed payments.
+- **Identity is Supabase's.** Clients send the Supabase JWT (`Authorization: Bearer`). `identify` checks it on every request against the project's JWKS (`src/lib/jwt.ts`, no round trip) and `requireUser` requires it (falling back to Supabase Auth for a token it can't decide; `requireUserStrict` always asks Supabase Auth, for sign-out, `/me`, linking an email and deleting the account); routes touching the caller's data use `userDb(req)` (a client scoped to their token) so **RLS + the SQL functions still enforce permissions and money** — the server never widens them. The secret key (`asServer()`) is only for settling confirmed payments.
 - **Don't re-derive money logic in JS.** Where a tested `security definer` SQL function exists (`start_payment`, `settle_payment`, …), the service calls it.
 - **One error shape:** throw `HttpError(status, message)`; the handler renders `{ error }`. Express 5 forwards async errors — no try/catch boilerplate. Never log tokens or secrets.
 

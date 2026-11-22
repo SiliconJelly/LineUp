@@ -20,7 +20,7 @@ With no environment variables the app runs as an **offline demo** on seeded data
 | Area | State |
 | --- | --- |
 | App (players, owners, referees) | Built, runs in the demo on iOS, Android and web |
-| Database (`backend/supabase/migrations`) | 9 migrations; 181 security and money rules pass in PGlite (`npm run test:db`) |
+| Database (`backend/supabase/migrations`) | 10 migrations; 203 security and money rules pass in PGlite (`npm run test:db`) |
 | API server (`backend/src`) | Express, modular; auth, payments and drinks-machine (`iot`) modules; the app signs in and pays through it; data modules next |
 | Live backend | Wired and type-checked, **not yet run end to end against a hosted Supabase project** |
 | Payments | Three gateways: SSLCommerz checkout, bKash's own checkout, and Bangla QR (top-ups and drinks machines, settled by the acquirer's signed notification). Unit-tested against each gateway's documented answers; settle-once checked on hosted (`smoke:hosted`). Needs SSLCommerz and bKash credentials and a Bangla QR acquirer |
