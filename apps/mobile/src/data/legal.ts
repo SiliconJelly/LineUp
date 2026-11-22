@@ -56,7 +56,7 @@ export const privacy: LegalSection[] = [
   },
   {
     heading: 'Services we use',
-    body: ['Supabase hosts our database, EPS processes payments, and an SMS provider delivers sign-in codes. Each handles your data only to provide that service to us.'],
+    body: ['Supabase hosts our database, SSLCommerz processes payments, and an SMS provider delivers sign-in codes. Each handles your data only to provide that service to us.'],
   },
   {
     heading: 'How long we keep it',
@@ -96,7 +96,7 @@ export const terms: LegalSection[] = [
     heading: 'Bookings and payments',
     body: [
       'Turfs set their own prices. What you pay for a slot, membership or cup entry goes to the turf.',
-      'Online payments are processed by EPS. You can cancel a booking before kick-off; anything you paid online comes back to your LineUp balance. Cash paid at the desk is between you and the turf.',
+      'Online payments are processed by SSLCommerz. You can cancel a booking before kick-off; anything you paid online comes back to your LineUp balance. Cash paid at the desk is between you and the turf.',
       'Each turf’s own rules apply there.',
     ],
   },

@@ -14,6 +14,19 @@ export const paymentsLimiter = rateLimit({
 });
 
 /**
+ * The gateway's notifications all come from SSLCommerz's few servers, so one
+ * IP carries every customer's IPN. Each one is re-checked with SSLCommerz
+ * before it counts, so a generous cap only stops a flood.
+ */
+export const ipnLimiter = rateLimit({
+  windowMs: 60_000,
+  limit: 600,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many notifications. Try again in a minute.' },
+});
+
+/**
  * Texting a sign-in code costs money per SMS: a few per client per 10 minutes.
  * Supabase Auth also limits sends per project (dashboard → Auth → Rate limits).
  */

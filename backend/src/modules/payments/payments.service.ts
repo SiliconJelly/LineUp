@@ -1,41 +1,51 @@
 /**
- * Payments business logic. Ported from the app's EPS API routes: the server
- * prices the order (via the tested start_payment() SQL function), opens EPS's
- * checkout, and records EPS's answer (settle_payment()). The money moves inside
- * those SQL functions, so a retry or a forged notification can't double-credit.
+ * Payments business logic. The server prices the order (the tested
+ * start_payment() SQL function), opens SSLCommerz's hosted checkout, and
+ * records what SSLCommerz itself says when asked (settle_payment()). The money
+ * moves inside those SQL functions, so a retry, a repeated notification or a
+ * forged one can't double-credit.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { HttpError } from '../../middleware/error';
-import { demoAllowed, epsConfig, initialize, newTransactionId, verify } from '../../lib/eps';
-import { asServer, serverBackend, settleFromEps } from '../../lib/supabase';
+import { demoAllowed, gatewayConfig, initialize, LIMITS, verify, type GatewayStatus } from '../../lib/sslcommerz';
+import { asServer, payMethodFrom, serverBackend, settleConfirmed, type PayMethod } from '../../lib/supabase';
 import type { InitiateBody } from './payments.schema';
 
 export type StartResult = {
-  mode: 'demo' | 'eps';
+  /** test: no gateway on this (development) server; the app shows its test checkout. */
+  mode: 'test' | 'gateway';
   merchantTransactionId: string;
   amount: number;
   redirectUrl?: string;
 };
 
 export type VerifyResult = {
-  mode: 'demo' | 'eps';
-  status?: string;
+  mode: 'test' | 'gateway';
+  /** paid, or pending (not paid yet, cancelled, failed, or held for review). */
+  status?: 'paid' | 'pending';
   amount?: number;
-  epsTransactionId?: string;
-  method?: string;
+  method?: PayMethod | null;
+  providerRef?: string;
+  /** Why a payment that went through is being held instead of settled. */
+  held?: string;
 };
 
-/** Starts a payment: prices and records it, then opens EPS's checkout. */
-export async function startPayment(args: {
-  db: SupabaseClient | null;
-  body: InitiateBody;
-  origin: string;
-}): Promise<StartResult> {
+/** Without a database: a time-based, digits-only id, unique per attempt. */
+function localTransactionId(): string {
+  const d = new Date();
+  const p = (n: number, w = 2) => String(n).padStart(w, '0');
+  const rand = String(Math.floor(Math.random() * 1e4)).padStart(4, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}${p(d.getMilliseconds(), 3)}${rand}`;
+}
+
+/** Starts a payment: prices and records it, then opens SSLCommerz's checkout. */
+export async function startPayment(args: { db: SupabaseClient | null; body: InitiateBody; origin: string }): Promise<StartResult> {
   const { db, body, origin } = args;
 
   let amount = Math.round(Number(body.amount));
-  let merchantTransactionId = newTransactionId();
+  let merchantTransactionId = localTransactionId();
   let productName = String(body.purpose ?? 'LineUp').slice(0, 60);
+  const category = body.order?.purpose ?? 'payment';
 
   if (serverBackend()) {
     if (!db) throw new HttpError(401, 'Sign in to pay.');
@@ -50,84 +60,110 @@ export async function startPayment(args: {
     amount = row.amount;
     merchantTransactionId = row.merchant_txn_id;
     productName = row.description.slice(0, 60);
-  } else if (!Number.isFinite(amount) || amount < 10 || amount > 100000) {
-    throw new HttpError(400, 'Amount must be between ৳10 and ৳1,00,000.');
+  } else if (!Number.isFinite(amount) || amount < LIMITS.min || amount > LIMITS.max) {
+    throw new HttpError(400, 'Amount must be between ৳10 and ৳5,00,000.');
   }
 
-  const c = epsConfig();
+  const c = gatewayConfig();
   if (!c) {
-    if (demoAllowed()) return { mode: 'demo', merchantTransactionId, amount };
+    if (demoAllowed()) return { mode: 'test', merchantTransactionId, amount };
     throw new HttpError(503, 'Payments aren’t set up on this server yet.');
   }
+  if (amount < LIMITS.min) throw new HttpError(400, `Online payments start at ৳${LIMITS.min}.`);
 
   const base = c.publicUrl || origin;
   const back = encodeURIComponent(body.returnTo ?? 'lineup://payments/return');
   try {
     const { redirectUrl } = await initialize(c, {
-      merchantTransactionId,
-      orderId: String(body.order?.ref ?? body.orderId ?? merchantTransactionId).slice(0, 40),
+      tranId: merchantTransactionId,
       amount,
       productName,
+      category,
       customer: { name: body.customer?.name || 'LineUp player', phone: body.customer?.phone || '' },
-      returnUrl: (status) =>
-        `${base}/api/payments/eps/return?status=${status}&merchantTransactionId=${merchantTransactionId}&to=${back}`,
+      returnUrl: (outcome) => `${base}/api/payments/return?outcome=${outcome}&txn=${merchantTransactionId}&to=${back}`,
+      ipnUrl: `${base}/api/payments/ipn`,
     });
-    return { mode: 'eps', redirectUrl, merchantTransactionId, amount };
+    return { mode: 'gateway', redirectUrl, merchantTransactionId, amount };
   } catch (e) {
-    throw new HttpError(502, e instanceof Error ? e.message : 'EPS couldn’t start the payment.');
+    throw new HttpError(502, e instanceof Error ? e.message : 'SSLCommerz couldn’t start the payment.');
   }
 }
 
-/** The source of truth for whether a payment went through: asks EPS, records it. */
-export async function verifyPayment(args: {
-  db: SupabaseClient | null;
-  merchantTransactionId: string;
-  test: boolean;
-}): Promise<VerifyResult> {
-  const { db, merchantTransactionId: id, test } = args;
-  const c = epsConfig();
+const result = (v: GatewayStatus): VerifyResult => ({
+  mode: 'gateway',
+  status: v.status,
+  amount: v.amount,
+  method: payMethodFrom(v.method),
+  providerRef: v.providerRef,
+  held: v.held,
+});
 
-  if (!c) {
+/** Asks SSLCommerz how a payment went and records the answer. */
+async function checkAndSettle(txn: string): Promise<GatewayStatus> {
+  const c = gatewayConfig();
+  if (!c) throw new HttpError(503, 'Payments aren’t set up on this server.');
+  const v = await verify(c, txn);
+  if (serverBackend()) await settleConfirmed(txn, v);
+  return v;
+}
+
+/** Whether a payment went through, for the person who started it. */
+export async function verifyPayment(args: { db: SupabaseClient | null; merchantTransactionId: string; test: boolean }): Promise<VerifyResult> {
+  const { db, merchantTransactionId: txn, test } = args;
+
+  if (serverBackend()) {
+    // Read as the caller: RLS shows only their own payments (or their turf's).
+    if (!db) throw new HttpError(401, 'Sign in first.');
+    const own = await db.from('payments').select('id').eq('merchant_txn_id', txn).maybeSingle();
+    if (!own.data) throw new HttpError(403, 'That isn’t your payment.');
+  }
+
+  if (!gatewayConfig()) {
     if (!demoAllowed()) throw new HttpError(503, 'Payments aren’t set up on this server yet.');
-    // Development without EPS: a signed-in test payment of your own is marked paid.
+    // Development without a gateway: a test payment of your own is marked paid.
     if (serverBackend() && test) {
-      const own = db ? await db.from('payments').select('id').eq('merchant_txn_id', id).maybeSingle() : null;
-      if (!own?.data) throw new HttpError(403, 'That isn’t your payment.');
       if (!asServer()) throw new HttpError(503, 'Set SUPABASE_SECRET_KEY on the dev server to test payments.');
-      await settleFromEps(id, { status: 'Success', amount: 0, epsTransactionId: `TEST-${id.slice(-6)}`, method: 'bKash' });
-      return { mode: 'demo', status: 'Success' };
+      await settleConfirmed(txn, { status: 'paid', amount: 0, providerRef: `TEST-${txn.slice(-6)}`, method: 'bKash' });
+      return { mode: 'test', status: 'paid', method: 'bKash' };
     }
-    return { mode: 'demo' };
+    return { mode: 'test' };
   }
 
   try {
-    const v = await verify(c, id);
-    if (serverBackend()) await settleFromEps(id, v);
-    return { mode: 'eps', ...v };
+    return result(await checkAndSettle(txn));
   } catch (e) {
+    if (e instanceof HttpError) throw e;
     throw new HttpError(502, e instanceof Error ? e.message : 'Couldn’t check the payment.');
   }
 }
 
 /**
- * EPS's server-to-server notification. The body only hints which payment
- * changed; we ask EPS for the real status, so a forged notification settles
- * nothing. Throws 5xx so EPS retries.
+ * SSLCommerz's server-to-server notification (IPN). It only tells us which
+ * payment changed; we ask SSLCommerz for the real status, so a forged
+ * notification settles nothing. Throws 5xx so SSLCommerz tries again.
  */
 export async function handleIpn(txn: string): Promise<{ received: true; status: string }> {
-  const c = epsConfig();
-  if (!c || !serverBackend()) throw new HttpError(503, 'Payments aren’t set up on this server.');
-  const v = await verify(c, txn);
-  const status = await settleFromEps(txn, v);
-  return { received: true, status: status ?? v.status };
+  if (!gatewayConfig() || !serverBackend()) throw new HttpError(503, 'Payments aren’t set up on this server.');
+  const v = await checkAndSettle(txn);
+  return { received: true, status: v.status };
 }
 
-/** Where EPS's browser return should bounce to — only LineUp's own destinations. */
-export function returnDestination(args: { status: string; txn: string; to: string; origin: string }): string {
-  const { status, txn, to, origin } = args;
+/**
+ * The customer is back from the checkout. If it says success, settle it now
+ * (in case the IPN is slow and the app was closed), then bounce to the app.
+ * Never throws: the app checks again with verify.
+ */
+export async function settleOnReturn(outcome: string, txn: string): Promise<void> {
+  if (outcome !== 'success' || !/^\d{10,30}$/.test(txn) || !gatewayConfig() || !serverBackend()) return;
+  await checkAndSettle(txn).catch(() => undefined);
+}
+
+/** Where the checkout's return should bounce to: only LineUp's own destinations. */
+export function returnDestination(args: { outcome: string; txn: string; to: string; origin: string }): string {
+  const { outcome, txn, to, origin } = args;
   const allowed = /^(lineup|exp|exps):\/\//.test(to) || to.startsWith(`${origin}/`);
   const dest = new URL(allowed ? to : 'lineup://payments/return');
-  dest.searchParams.set('status', status);
+  dest.searchParams.set('status', ['success', 'fail', 'cancel'].includes(outcome) ? outcome : 'fail');
   dest.searchParams.set('merchantTransactionId', txn);
   return dest.toString();
 }

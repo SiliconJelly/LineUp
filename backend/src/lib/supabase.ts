@@ -2,7 +2,7 @@
  * Supabase access for the server. Two clients, as in the app's original API
  * routes: one scoped to the caller's JWT (so RLS and the tested SQL functions
  * enforce the caller's own permissions), and one with the secret key that
- * bypasses RLS — used only to settle payments EPS has confirmed.
+ * bypasses RLS — used only to settle payments the gateway has confirmed.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { env, hasDatabase } from '../config/env';
@@ -60,36 +60,40 @@ export function asServer(): SupabaseClient | null {
 
 export type PayMethod = 'bKash' | 'Nagad' | 'Rocket' | 'Card' | 'Bank' | 'Bangla QR';
 
-/** EPS names the wallet or bank used as a "financial entity". */
-export function payMethodFrom(entity?: string): PayMethod | null {
-  const e = (entity ?? '').toLowerCase();
+/**
+ * The wallet, card or bank SSLCommerz says was used (its card_type, such as
+ * "BKash", "DBBL Mobile Banking" or "VISA-Dutch Bangla"), in LineUp's words.
+ */
+export function payMethodFrom(cardType?: string): PayMethod | null {
+  const e = (cardType ?? '').toLowerCase();
   if (!e) return null;
   if (e.includes('bkash')) return 'bKash';
   if (e.includes('nagad')) return 'Nagad';
-  if (e.includes('rocket')) return 'Rocket';
+  // Rocket is Dutch-Bangla Bank's mobile banking.
+  if (e.includes('rocket') || /dbbl\s*mobile/.test(e)) return 'Rocket';
   if (e.includes('qr')) return 'Bangla QR';
-  if (/visa|master|amex|card/.test(e)) return 'Card';
+  if (/visa|master|amex|nexus|unionpay|card/.test(e)) return 'Card';
   return 'Bank';
 }
 
 /**
- * Records what EPS says about a payment. Only final answers settle it; a
- * pending one is left for the next check or EPS's notification. Delegates the
- * money move to the tested settle_payment() SQL function.
+ * Records a payment the gateway has confirmed. Only a paid answer settles it;
+ * anything else is left pending for the next check or notification. The
+ * money moves inside the tested settle_payment() SQL function, which is safe
+ * to call more than once for the same payment.
  */
-export async function settleFromEps(
+export async function settleConfirmed(
   txn: string,
-  v: { status: string; amount: number; epsTransactionId?: string; method?: string },
+  v: { status: 'paid' | 'pending'; amount: number; providerRef?: string; method?: string },
 ): Promise<string | null> {
-  const s = v.status.toLowerCase();
-  if (s !== 'success' && s !== 'failed' && s !== 'fail' && s !== 'cancel' && s !== 'cancelled') return null;
+  if (v.status !== 'paid') return null;
   const admin = asServer();
   if (!admin) throw new Error('SUPABASE_SECRET_KEY isn’t set on this server, so payments can’t be recorded.');
   const { data, error } = await admin.rpc('settle_payment', {
     txn,
-    ok: s === 'success',
-    provider_ref: v.epsTransactionId ?? null,
-    paid_amount: s === 'success' && v.amount ? Math.round(v.amount) : null,
+    ok: true,
+    provider_ref: v.providerRef ?? null,
+    paid_amount: v.amount ? Math.round(v.amount) : null,
     paid_method: payMethodFrom(v.method),
   });
   if (error) throw new Error(error.message);

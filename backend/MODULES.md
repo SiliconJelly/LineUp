@@ -44,10 +44,9 @@ Balance, points (৳1 each), ledger, top-ups.
 - Server: `backend/src/modules/wallet` at `/api/wallet` — `POST pay` (points), `POST topups/qr` (Bangla QR top-up), `GET payments/:payment` (status).
 
 ### `payments`
-EPS gateway, Bangla QR, settlement of confirmed payments.
-- DB: payments table, settle RPC (service-role only).
-- Edge: `payments-initiate`, `payments-verify`, `payments-ipn`, `payments-return`.
-- Server: `backend/src/modules/payments` at `/api/payments/eps/*` (initiate, verify, ipn, return).
+SSLCommerz gateway, Bangla QR, settlement of confirmed payments.
+- DB: payments table (`provider` is `sslcommerz` / `wallet` / `cash`, migration 009), settle RPC (service-role only).
+- Server: `backend/src/modules/payments` at `/api/payments` — `POST initiate`, `GET verify`, `POST ipn` (SSLCommerz, form-encoded), `GET|POST return`. Gateway client: `backend/src/lib/sslcommerz.ts`. Nothing settles on the IPN's or the browser's word: the server asks SSLCommerz by `tran_id` first (ARCHITECTURE ADR #9).
 
 ### `vending`
 Drinks machines, the vend protocol, orders.

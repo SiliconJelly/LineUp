@@ -36,7 +36,7 @@ test('an unknown route is a JSON 404', async () => {
 
 test('payment initiate with no body is rejected, not crashed', async () => {
   await withServer(async (base) => {
-    const res = await fetch(`${base}/api/payments/eps/initiate`, { method: 'POST' });
+    const res = await fetch(`${base}/api/payments/initiate`, { method: 'POST' });
     // 400 (bad body) in demo mode; never a 500.
     assert.ok(res.status === 400 || res.status === 401, `got ${res.status}`);
   });

@@ -37,7 +37,7 @@ All three talk to **one Supabase project per environment** (dev / staging / prod
 The existing app already enforces every permission and money rule in **Postgres RLS + `security definer` functions**, with **154 rules tested in PGlite** (`backend/tests`). That is the backend's business-logic tier, and it's done and proven. Putting a Node API in front of it would re-home that logic into services, double the surface to secure, and add a process to scale — for no gain on a 7-day timeline. So:
 
 - **Data + authorization + money rules** live in SQL (tables, RLS, `security definer` functions). Functions raise human-readable errors the clients show as-is.
-- **Server-side logic that can't live in the DB** (signing machine commands, calling the EPS payment gateway, cron jobs, inbound webhooks) lives in **Edge Functions** (Deno). These hold the service key.
+- **Server-side logic that can't live in the DB** (signing machine commands, calling the SSLCommerz payment gateway, cron jobs, inbound webhooks) lives in **Edge Functions** (Deno). These hold the service key.
 - **Clients** (mobile, web) only ever call the SDK, which calls supabase-js (RLS applies) or an Edge Function.
 
 "Modular backend" here means **vertical slices across these layers**, not a folder of controllers. See [Modules](#modules).
@@ -54,7 +54,7 @@ A module is one domain owned end-to-end: its SQL, its edge functions (if any), i
 | `matchmaking` | lobbies, meet, invites, chat | lobbies, connections, messages | — | `matchmaking.ts` | `matchmaking.ts` |
 | `games` | games, matches, referee, stats, cups | games, events, stats, tournaments | — | `games.ts` | `games.ts` |
 | `wallet` | balance, points, ledger, top-ups | `wallet_ledger`, points | — | `wallet.ts` | `wallet.ts` |
-| `payments` | EPS, Bangla QR, settlement | payments table, settle RPC | `payments-*` | `payments.ts` | `payments.ts` |
+| `payments` | SSLCommerz, Bangla QR, settlement | payments table, settle RPC | `payments-*` | `payments.ts` | `payments.ts` |
 | `vending` | drinks machines, vend protocol | machines, orders | `iot-*` | `vending.ts` | `vending.ts` |
 
 **Module boundaries are a hard rule.** A screen in `matchmaking` must not read a `wallet` table directly — it calls `sdk.wallet.*`. Cross-module reads go through the owning module's SDK. This is what lets us scale the team and, later, extract a module if one ever needs its own service.
@@ -139,5 +139,6 @@ Getting from today's single-app repo to this is [MONOREPO.md](MONOREPO.md) (Day 
 | 7 | **Frontend → backend API → database**; dissolve the shared `packages/` folder; **revises #4** (retire `packages/sdk`) | 2026-11-21 | The apps reach data only through the backend's HTTP APIs; only the backend touches Supabase. No shared client SDK — the direct-to-Supabase `packages/sdk` is retired. `theme` + `shared` types moved into `apps/mobile` (it owns them); `config` inlined. Each project is self-contained, no root `packages/`. **In progress:** the mobile app's live mode still calls Supabase directly until its paths move behind the backend API. |
 
 | 8 | **All app data through the backend; realtime stays direct.** Completes #7 for the mobile app | 2026-11-22 | Reads are one `GET /api/world` (one round trip instead of ~35 on a phone network, and the queries can change without shipping an app build); writes are per-module routes calling the same SQL functions as the caller. Two things stay on supabase-js in the app: the sign-in **session** (stored and refreshed on the phone) and the **realtime subscription**, because an Express server on Vercel can't hold websockets and Supabase Realtime already filters by RLS. It only carries signals; what changed is fetched through the API. Photos upload at a one-time signed URL the backend issues for the caller's own folder, so image bytes skip the server. Verified end to end on hosted by `npm run smoke:hosted`. |
+| 9 | **SSLCommerz is the payment gateway; EPS is removed** | 2026-11-22 | One hosted checkout for bKash, Nagad, Rocket, cards and banks. The server never trusts the browser return or the IPN: each only says *which* payment changed, and the server asks SSLCommerz itself (transaction query by our `tran_id`). Only a `VALID`/`VALIDATED` attempt in taka, for the right amount and not flagged high-risk, settles, through the same `settle_payment()`. That also means we don't depend on the IPN's `verify_sign`, whose hash SSLCommerz's docs don't specify. Failed attempts are never recorded as final, because the customer can retry in the same session; an unpaid payment just stays pending. Routes don't name the gateway (`/api/payments/*`). Migration 009 renames the provider to `sslcommerz`. |
 
 Supersede a row with a new dated row; don't edit history.

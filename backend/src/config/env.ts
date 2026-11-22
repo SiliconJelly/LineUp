@@ -26,8 +26,19 @@ export const env = {
     secretKey: str('SUPABASE_SECRET_KEY'),
   },
 
+  /** Where this server is publicly reachable, for the gateway's return and IPN URLs. */
+  publicUrl: str('PUBLIC_URL').replace(/\/$/, ''),
+
+  /** SSLCommerz, the payment gateway (src/lib/sslcommerz.ts). Empty = test mode outside production. */
+  sslcommerz: {
+    storeId: str('SSLCOMMERZ_STORE_ID'),
+    storePassword: str('SSLCOMMERZ_STORE_PASSWORD'),
+    /** "false" for live payments; anything else uses the sandbox. */
+    sandbox: str('SSLCOMMERZ_SANDBOX') !== 'false',
+  },
+
   banglaQr: {
-    /** Bangla QR network id from EPS merchant onboarding. Placeholder until then. */
+    /** Bangla QR network id from the acquirer's merchant onboarding. Placeholder until then. */
     network: str('BANGLA_QR_NETWORK', 'BD.LINEUP.TEST'),
     /** The merchant account drinks-machine QRs pay into. */
     vendAccount: str('BANGLA_QR_MERCHANT_ACCOUNT', 'LINEUP-VEND'),

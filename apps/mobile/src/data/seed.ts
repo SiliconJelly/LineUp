@@ -557,9 +557,9 @@ export const payments: Payment[] = turfs.flatMap((t) => {
 const H = 60 * 60 * 1000;
 /** A little history so the wallet isn't empty on first open. */
 export const walletTxns: WalletTxn[] = [
-  { id: 'w-1', amount: 2000, title: 'Top up', kind: 'topup', method: 'Bangla QR', at: now - 50 * H, ref: 'EPS2611040091' },
+  { id: 'w-1', amount: 2000, title: 'Top up', kind: 'topup', method: 'Bangla QR', at: now - 50 * H, ref: 'SSL2611040091' },
   { id: 'w-2', amount: -320, title: 'Lakeview Rooftop Arena, your share', kind: 'split', method: 'Wallet', at: now - 47 * H },
-  { id: 'w-3', amount: 1500, title: 'Top up', kind: 'topup', method: 'Bangla QR', at: now - 26 * H, ref: 'EPS2611050417' },
+  { id: 'w-3', amount: 1500, title: 'Top up', kind: 'topup', method: 'Bangla QR', at: now - 26 * H, ref: 'SSL2611050417' },
   { id: 'w-4', amount: -250, title: 'Kalabagan Cage, paid by Bangla QR', kind: 'qr', method: 'Bangla QR', at: now - 22 * H },
   { id: 'w-5', amount: 500, title: 'Golden Boot, Dhanmondi Night League', kind: 'prize', method: 'Wallet', at: now - 6 * H },
 ];

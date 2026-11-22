@@ -6,13 +6,18 @@
  *   npm run smoke:hosted -- --yes
  *
  * It makes throwaway accounts (smoke-*@lineup.test), a test turf, bookings,
- * a lobby, a chat and a game, checks each step and the realtime signal, then
- * deletes everything it made, also on failure. It needs SUPABASE_SECRET_KEY
+ * a lobby, a chat and a game, top-ups, and two throwaway drinks machines
+ * (vm-smoke-*, with random keys, never the public dev keys), checks each
+ * step and the realtime signal, then deletes everything it made, also on
+ * failure. Payments settle through the development switch
+ * (LINEUP_DEV_SETTLE, on for this in-process server only) and the payment
+ * test mode, exactly as a confirmed SSLCommerz or bank payment would. It needs SUPABASE_SECRET_KEY
  * (to make and remove the accounts, and to verify the test turf, which is
  * LineUp's job). Nothing else runs as the server: every app call goes through
  * the API as the signed-in test user, so RLS and the SQL functions apply.
  */
 import { createClient } from '@supabase/supabase-js';
+import { randomBytes, randomInt } from 'node:crypto';
 import { existsSync } from 'node:fs';
 
 if (existsSync(new URL('../.env', import.meta.url))) process.loadEnvFile(new URL('../.env', import.meta.url));
@@ -29,7 +34,12 @@ if (!URL_ || !PUB || !SECRET) {
 }
 console.log(`Smoke test against ${new URL(URL_).host}\n`);
 
+// This in-process server may pretend payments were confirmed; never production.
+process.env.LINEUP_DEV_SETTLE = '1';
+if (process.env.NODE_ENV === 'production') process.env.NODE_ENV = 'development';
+delete process.env.SSLCOMMERZ_STORE_ID;
 const { createApp } = await import('../src/app.ts');
+const P = await import('../src/lib/iot/protocol.ts');
 const server = createApp().listen(0);
 await new Promise((r) => server.once('listening', r));
 const BASE = `http://127.0.0.1:${server.address().port}`;
@@ -75,7 +85,7 @@ const PEOPLE = {
   owner: { email: 'smoke-owner@lineup.test', role: 'owner', name: 'Smoke Owner' },
   ref: { email: 'smoke-referee@lineup.test', role: 'referee', name: 'Smoke Referee', phone: REF_PHONE },
 };
-const made = { turf: null, chats: new Set(), storage: [], kyc: [] };
+const made = { turf: null, chats: new Set(), storage: [], kyc: [], machines: [] };
 const JPEG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64');
 
 /* ---------- Clean up (before, in case a run died, and after) ---------- */
@@ -93,6 +103,10 @@ async function cleanUp() {
     await admin.from('payments').delete().in('profile_id', ids);
   }
   for (const t of turfs) {
+    // Orders hold on to their turf, so they go first, then the shelf and machines.
+    await admin.from('shop_orders').delete().eq('turf_id', t);
+    await admin.from('turf_items').delete().eq('turf_id', t);
+    await admin.from('vending_machines').delete().eq('turf_id', t);
     const { data: g } = await admin.from('games').select('id').eq('turf_id', t);
     if (g?.length) await admin.from('games').delete().in('id', g.map((x) => x.id));
     await admin.from('payments').delete().eq('turf_id', t);
@@ -107,6 +121,7 @@ async function cleanUp() {
     if (del.error) console.log(`  (couldn't remove test turf ${t}: ${del.error.message})`);
   }
   await admin.from('referees').delete().eq('phone', `+${REF_PHONE}`);
+  await admin.from('vending_machines').delete().like('id', 'vm-smoke-%');
   if (made.chats.size) await admin.from('chats').delete().in('id', [...made.chats]);
   if (made.storage.length) await admin.storage.from('avatars').remove(made.storage);
   if (made.kyc.length) await admin.storage.from('kyc').remove(made.kyc);
@@ -347,6 +362,159 @@ try {
   ok('wallet: the SQL’s own limit comes back as-is', tooSmall.status === 400 && /৳50/.test(tooSmall.body.error ?? ''), tooSmall.body);
   const broke = await call(p1, 'POST', '/api/wallet/pay', { purpose: 'booking', ref: booking });
   ok('wallet: paying with no points is refused (readable)', broke.status === 400 && typeof broke.body.error === 'string', broke.body);
+
+  /* ---------- Money: a top-up settles once, however often it's confirmed ---------- */
+
+  const ledger = async (uid) => (await admin.from('wallet_ledger').select('amount, kind, title, payment_id').eq('profile_id', uid)).data ?? [];
+  const balance = async (uid) => (await ledger(uid)).reduce((a, r) => a + r.amount, 0);
+  const rowsFor = async (paymentId) => (await admin.from('wallet_ledger').select('id').eq('payment_id', paymentId)).data?.length ?? 0;
+  const settle = (txn) => call(null, 'POST', '/api/iot/dev-settle', { txn });
+
+  const s1st = await settle(top.body.txn);
+  ok('money: the bank confirms the QR top-up', s1st.status === 200 && s1st.body.status === 'paid', s1st.body);
+  ok('money: it reads paid', (await call(p1, 'GET', `/api/wallet/payments/${top.body.id}`)).body.status === 'paid');
+  const s2nd = await settle(top.body.txn);
+  ok('money: confirmed again, it stays paid', s2nd.status === 200 && s2nd.body.status === 'paid', s2nd.body);
+  ok('money: and is credited once', (await rowsFor(top.body.id)) === 1 && (await balance(uids.p1)) === 500, { rows: await rowsFor(top.body.id), balance: await balance(uids.p1) });
+  const wTop = await call(p1, 'GET', '/api/world', undefined, { night: TOMORROW });
+  ok('world: the player sees the top-up in their ledger', !!wTop.body.ledger?.find((r) => r.amount === 500 && r.kind === 'topup'), wTop.body.ledger);
+
+  // The app's checkout, in test mode: no gateway on this server, so the server marks it paid as SSLCommerz would.
+  const init = await call(p1, 'POST', '/api/payments/initiate', { amount: 200, purpose: 'Top up', order: { purpose: 'topup' } });
+  ok('payments: a checkout starts (test mode, no gateway here)', init.status === 200 && init.body.mode === 'test' && init.body.amount === 200, init.body);
+  const txn2 = init.body.merchantTransactionId;
+  const spy = await call(p2, 'GET', '/api/payments/verify', undefined, { merchantTransactionId: txn2, test: '1' });
+  ok('payments: someone else can’t confirm or read it', spy.status === 403, spy.body);
+  const v1 = await call(p1, 'GET', '/api/payments/verify', undefined, { merchantTransactionId: txn2, test: '1' });
+  const v2 = await call(p1, 'GET', '/api/payments/verify', undefined, { merchantTransactionId: txn2, test: '1' });
+  const pay2 = (await admin.from('payments').select('id, status').eq('merchant_txn_id', txn2).single()).data;
+  ok('payments: confirming it twice credits it once', v1.body.status === 'paid' && v2.body.status === 'paid' && pay2?.status === 'paid' && (await rowsFor(pay2.id)) === 1, { v1: v1.body, v2: v2.body, pay2 });
+  ok('money: the balance is both top-ups', (await balance(uids.p1)) === 700, await balance(uids.p1));
+
+  const pend = await call(p1, 'POST', '/api/wallet/topups/qr', { amount: 300 });
+  const ipn = await call(null, 'POST', '/api/payments/ipn', { tran_id: pend.body.txn, status: 'VALID', amount: '300.00' });
+  ok('payments: an IPN settles nothing on a server with no gateway', ipn.status === 503, ipn.body);
+  ok('payments: so a forged one leaves it pending', (await call(p1, 'GET', `/api/wallet/payments/${pend.body.id}`)).body.status === 'pending');
+  for (const method of ['GET', 'POST']) {
+    const back = await fetch(`${BASE}/api/payments/return?outcome=success&txn=${pend.body.txn}&to=${encodeURIComponent('https://evil.example/x')}`, { method, redirect: 'manual' });
+    const loc = back.headers.get('location') ?? '';
+    ok(`payments: the checkout’s ${method} return only bounces to the app`, back.status === 303 && loc.startsWith('lineup://payments/return?status=success'), `${back.status} ${loc}`);
+  }
+
+  const desk = await call(p1, 'POST', '/api/wallet/pay', { purpose: 'desk', ref: turf, amount: 100 });
+  ok('wallet: a player pays ৳100 at the desk from their points', desk.status === 200, desk.body);
+  ok('money: the balance drops by exactly that', (await balance(uids.p1)) === 600, await balance(uids.p1));
+
+  /* ---------- Vending: a machine, paired, stocked, polled, paid, dropped ---------- */
+
+  const hex = (n) => randomBytes(n).toString('hex');
+  const shelf = { id: `vm-smoke-${hex(3)}`, secret: hex(32) };
+  const fresh = { id: `vm-smoke-${hex(3)}`, secret: hex(32), code: String(randomInt(100000, 999999)) };
+  made.machines.push(shelf.id, fresh.id);
+  // The turf's first machine, installed by LineUp, with one drink on its shelf.
+  const vm = await admin.from('vending_machines').insert([{ id: shelf.id, turf_id: turf, name: 'Smoke shelf' }, { id: fresh.id, name: 'Drinks machine' }]);
+  const vmKeys = await admin.from('machine_keys').insert([{ machine_id: shelf.id, secret: shelf.secret, pairing_code: null }, { machine_id: fresh.id, secret: fresh.secret, pairing_code: fresh.code }]);
+  const drink = await admin.from('turf_items').insert({ turf_id: turf, kind: 'drink', name: 'Smoke Cola', detail: '250 ml can', price: 60, stock: 0, art: 'can', tone: 'ember', machine: 'Smoke shelf', slot: 'A1', machine_id: shelf.id });
+  ok('vending: two throwaway machines with random keys', !vm.error && !vmKeys.error && !drink.error, vm.error ?? vmKeys.error ?? drink.error);
+
+  const wrong = await call(owner, 'POST', `/api/shop/machines/${fresh.id}/claim`, { code: '000000', turf });
+  ok('vending: a wrong pairing code is refused (readable)', wrong.status === 400 && /screen/.test(wrong.body.error ?? ''), wrong.body);
+  const stranger = await call(p1, 'POST', `/api/shop/machines/${fresh.id}/claim`, { code: fresh.code, turf });
+  ok('vending: a player can’t pair it', stranger.status === 403, stranger.body);
+  const claim = await call(owner, 'POST', `/api/shop/machines/${fresh.id}/claim`, { code: fresh.code, turf, name: 'Door machine' });
+  ok('vending: the owner pairs it with the code on its screen', claim.status === 200, claim.body);
+  const loaded = (await admin.from('turf_items').select('id, stock, slot, price').eq('machine_id', fresh.id)).data ?? [];
+  ok('vending: it comes loaded like the turf’s other machine, empty', loaded.length === 1 && loaded[0].stock === 0 && loaded[0].slot === 'A1', loaded);
+  const item = loaded[0]?.id;
+  const empty = await call(p1, 'POST', '/api/iot/vend', { machine: fresh.id, item, method: 'bKash' });
+  ok('vending: an empty slot says so', empty.status === 400 && /ran out/.test(empty.body.error ?? ''), empty.body);
+  const stock = await call(owner, 'PATCH', `/api/shop/items/${item}`, { stock: 5 });
+  ok('vending: the owner counts 5 cans in', stock.status === 200, stock.body);
+  const stockP = await call(p1, 'PATCH', `/api/shop/items/${item}`, { stock: 999 });
+  ok('vending: a player can’t', stockP.status >= 400 && stockP.status < 500, stockP.body);
+
+  /** The machine checks in, signed with its key, as firmware/lineup-vend does. */
+  let seq = 0;
+  const event = (t, order, note) => P.sign.event(P.webHmac, fresh.secret, { t, m: fresh.id, order, note, seq: ++seq });
+  async function poll(nonce, events = [], { key = fresh.secret, ts = Math.floor(Date.now() / 1000) } = {}) {
+    const body = JSON.stringify({ fw: 'smoke-1.0.0', nonce, events });
+    const sig = await P.webHmac(key, P.canonical.poll(fresh.id, ts, body));
+    const res = await fetch(`${BASE}/api/iot/poll`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-lineup-machine': fresh.id, 'x-lineup-ts': String(ts), 'x-lineup-sig': sig },
+      body,
+    });
+    return { status: res.status, body: await res.json().catch(() => ({})) };
+  }
+  const signed = (c) => P.commandSignedBy(P.webHmac, fresh.secret, fresh.id, c);
+
+  ok('vending: a poll signed with the wrong key is refused', (await poll('nonceaaa1', [], { key: hex(32) })).status === 401);
+  ok('vending: a replayed old poll is refused', (await poll('nonceaaa1', [], { ts: Math.floor(Date.now() / 1000) - 3600 })).status === 401);
+  let nonce = hex(6);
+  const idle = await poll(nonce);
+  ok('vending: the machine checks in and is told to wait', idle.status === 200 && idle.body.t === 'idle', idle.body);
+
+  // Paid from a wallet app: the machine shows a QR, the bank confirms, the machine drops it.
+  const buy = await call(p1, 'POST', '/api/iot/vend', { machine: fresh.id, item, method: 'bKash' });
+  const order = buy.body.order;
+  ok('vending: a player buys a can with bKash; it waits for payment', buy.status === 200 && buy.body.status === 'awaiting_payment' && buy.body.amount === 60 && typeof buy.body.qr === 'string', buy.body);
+  ok('vending: the can is held for them', (await admin.from('turf_items').select('stock').eq('id', item).single()).data?.stock === 4);
+  const queue = await call(p2, 'POST', '/api/iot/vend', { machine: fresh.id, item, method: 'Nagad' });
+  ok('vending: one customer at the screen at a time (readable)', queue.status === 400 && /Someone/.test(queue.body.error ?? ''), queue.body);
+  const show = await poll(nonce);
+  ok('vending: the machine is told to show that QR, signed for its nonce', show.body.t === 'show' && show.body.order === order && show.body.nonce === nonce && show.body.qr === buy.body.qr && (await signed(show.body)), show.body);
+  const ble = await call(p1, 'POST', '/api/iot/command', { order, nonce });
+  ok('vending: the phone can carry the same QR over Bluetooth', ble.status === 200 && ble.body.command?.t === 'show' && (await signed(ble.body.command)), ble.body);
+  ok('vending: but not someone else’s order', (await call(p2, 'POST', '/api/iot/command', { order, nonce })).status === 404);
+  const paidOnce = await settle(buy.body.txn);
+  const paidTwice = await settle(buy.body.txn);
+  ok('vending: the bank confirms (twice, harmlessly)', paidOnce.body.status === 'paid' && paidTwice.body.status === 'paid', { paidOnce: paidOnce.body, paidTwice: paidTwice.body });
+  ok('vending: the order reads paid', (await call(p1, 'GET', `/api/iot/orders/${order}`)).body.status === 'paid');
+  const drop = await poll(nonce);
+  ok('vending: the machine is told to drop it from A1', drop.body.t === 'vend' && drop.body.order === order && drop.body.slot === 'A1' && (await signed(drop.body)), drop.body);
+  const dropped = [await event('vending', order), await event('dispensed', order)];
+  nonce = hex(6);
+  const after = await poll(nonce, dropped);
+  ok('vending: it reports dropping, then dropped', after.status === 200 && after.body.recorded?.map((r) => r.status).join() === 'dispensing,dispensed' && after.body.t === 'idle', after.body);
+  const replay = await call(p1, 'POST', '/api/iot/relay', { events: dropped });
+  ok('vending: the same events carried again by a phone change nothing', replay.status === 200 && replay.body.recorded?.every((r) => r.status === 'dispensed'), replay.body);
+  const forged = await call(p1, 'POST', '/api/iot/relay', { events: [await P.sign.event(P.webHmac, hex(32), { t: 'failed', m: fresh.id, order, seq: 99 })] });
+  ok('vending: a phone can’t forge a machine’s event', forged.status === 200 && forged.body.recorded?.[0]?.error === 'Bad signature', forged.body);
+  ok('vending: the order is done', (await call(p1, 'GET', `/api/iot/orders/${order}`)).body.status === 'dispensed');
+  ok('money: a bKash can doesn’t touch the points balance', (await balance(uids.p1)) === 600, await balance(uids.p1));
+
+  // Paid with points, but the coil jams: the points come back, once.
+  const pts = await call(p1, 'POST', '/api/iot/vend', { machine: fresh.id, item, method: 'LineUp wallet' });
+  ok('vending: a can paid with points is paid on the spot', pts.status === 200 && pts.body.status === 'paid', pts.body);
+  ok('money: 60 points come off', (await balance(uids.p1)) === 540, await balance(uids.p1));
+  const jam = await poll(nonce);
+  ok('vending: the machine is told to drop it', jam.body.t === 'vend' && jam.body.order === pts.body.order, jam.body);
+  const failedTwice = await poll(nonce, [await event('failed', pts.body.order, 'Coil A1 jammed'), await event('failed', pts.body.order, 'Coil A1 jammed')]);
+  ok('vending: it reports the jam (twice)', failedTwice.body.recorded?.[0]?.status === 'failed' && failedTwice.body.recorded?.[1]?.status === 'failed', failedTwice.body);
+  const refunds = (await ledger(uids.p1)).filter((r) => r.kind === 'refund');
+  ok('money: the points come back exactly once', (await balance(uids.p1)) === 600 && refunds.length === 1, { balance: await balance(uids.p1), refunds });
+
+  // Changed their mind, then the wallet app paid anyway: nobody loses.
+  const late = await call(p1, 'POST', '/api/iot/vend', { machine: fresh.id, item, method: 'Nagad' });
+  const cancel = await call(p1, 'POST', `/api/iot/orders/${late.body.order}/cancel`);
+  ok('vending: a player cancels before paying', cancel.status === 200 && cancel.body.status === 'cancelled', cancel.body);
+  const clear = await call(p1, 'POST', '/api/iot/command', { order: late.body.order, nonce });
+  ok('vending: the phone gets the signed command that clears the screen', clear.body.command?.t === 'cancel' && (await signed(clear.body.command)), clear.body);
+  // 5 in: one dropped, one jammed (not back on sale: nobody knows where it is), this one released.
+  ok('vending: the can goes back on sale', (await admin.from('turf_items').select('stock').eq('id', item).single()).data?.stock === 3);
+  await settle(late.body.txn);
+  const keptRow = (await ledger(uids.p1)).find((r) => r.payment_id && r.kind === 'topup' && r.amount === 60);
+  ok('money: a late payment is kept as points', !!keptRow && (await balance(uids.p1)) === 660, { keptRow, balance: await balance(uids.p1) });
+
+  // The machine says it's broken: nobody can buy until it says it's fixed.
+  await poll(nonce, [await event('fault', undefined, 'Door open')]);
+  const broken = await call(p2, 'POST', '/api/iot/vend', { machine: fresh.id, item, method: 'bKash' });
+  ok('vending: a machine with a fault sells nothing (readable)', broken.status === 400 && /Door open/.test(broken.body.error ?? ''), broken.body);
+  await poll(nonce, [await event('ok')]);
+  const wv = await call(owner, 'GET', '/api/world', undefined, { night: TOMORROW, turf });
+  const seen = wv.body.machines?.find((m) => m.id === fresh.id);
+  ok('world: the owner sees the machine, seen just now and fixed', !!seen && seen.fault === null && !!seen.last_seen_at && seen.name === 'Door machine', seen);
+  ok('world: and its orders', ['dispensed', 'failed', 'cancelled'].every((st) => wv.body.orders?.some((o) => o.machine_id === fresh.id && o.status === st)), wv.body.orders?.map((o) => o.status));
 
   /* ---------- Identity ---------- */
 

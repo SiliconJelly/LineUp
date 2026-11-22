@@ -20,10 +20,10 @@ With no environment variables the app runs as an **offline demo** on seeded data
 | Area | State |
 | --- | --- |
 | App (players, owners, referees) | Built, runs in the demo on iOS, Android and web |
-| Database (`backend/supabase/migrations`) | 8 migrations; 166 security and money rules pass in PGlite (`npm run test:db`) |
+| Database (`backend/supabase/migrations`) | 9 migrations; 172 security and money rules pass in PGlite (`npm run test:db`) |
 | API server (`backend/src`) | Express, modular; auth, payments and drinks-machine (`iot`) modules; the app signs in and pays through it; data modules next |
 | Live backend | Wired and type-checked, **not yet run end to end against a hosted Supabase project** |
-| Payments | EPS and Bangla QR code written; needs EPS merchant credentials and the acquirer's notification |
+| Payments | SSLCommerz checkout, IPN and status check written and unit-tested; top-ups and vends settle once on hosted in test mode (`smoke:hosted`). Needs SSLCommerz store credentials; machine Bangla QRs need an acquirer |
 | Drinks machine | Protocol tested (`test:iot`, `test:firmware`); firmware not yet run on hardware |
 | Store config | Bundle ids, icons, splash, permissions, iOS privacy manifest, EAS profiles done |
 

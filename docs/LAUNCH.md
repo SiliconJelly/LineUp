@@ -7,7 +7,8 @@
 - [ ] App Store Connect app; put its id in `eas.json` (`ascAppId`)
 - [ ] Hosted Supabase project: `npx supabase db push`, phone auth on, test OTP numbers for reviewers
 - [ ] SMS provider for Bangladeshi numbers (Supabase Send SMS hook or Twilio)
-- [ ] EPS merchant account; set `EPS_*` on the server
+- [ ] SSLCommerz merchant store (sandbox first: developer.sslcommerz.com/registration); set `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`, `SSLCOMMERZ_SANDBOX=false` and an https `PUBLIC_URL` on the server; allow SSLCommerz's IPN IPs at the firewall if there is one
+- [ ] A Bangla QR acquirer for the drinks machines (dynamic QR with our reference, and a notification we can match), or switch machine payments to SSLCommerz's checkout
 - [ ] Deploy API routes: `npx expo export --platform web` then `npx eas-cli@latest deploy`; set `origin` on the `expo-router` plugin
 - [ ] Real support email and company details in `src/data/legal.ts`
 - [ ] Confirm you may show the Red Bull can in the app and screenshots

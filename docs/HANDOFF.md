@@ -83,3 +83,10 @@ What moving the app's data behind the backend found (core data, 2026-11-22, by `
 - **Realtime needs a real session, not just a token.** A supabase-js client given only `realtime.setAuth(token)` joins as anon, and RLS hides every row from it. The app is fine (it holds the session via `setSession`); test clients must do the same.
 - **A batch insert fails whole on one duplicate.** A retried game upload used to lose the new events alongside the repeated one. Event inserts are now `ON CONFLICT DO NOTHING`.
 - **Web export in live mode crashed** at server rendering (`installBackend` saving to `localStorage` in Node). It's skipped there now; the browser installs it on load.
+
+What running money and vending on hosted found (Day 5, 2026-11-22, by `npm run smoke:hosted`, 125 checks):
+- **A bulk insert through PostgREST sends `null` for any column one row sets and another doesn't**, and that overrides the column's default. Two machines inserted in one call, one with a name and one without, failed on `name not null`. Give every row the same keys, or insert separately.
+- **A can that jams isn't put back on sale.** `release_vend` refunds a paid order that failed, but leaves the stock down, because nobody knows whether the can is stuck in the coil or fell. The turf recounts. Only an unpaid order that's cancelled or expires restocks.
+- **The realtime check can be flaky.** One run in four, `p2 hears the message live` missed the signal while the server's own subscriber heard it. Rerun before you chase it; if it repeats, look at the subscribe timing in the smoke test, not the app.
+- **SSLCommerz's docs don't define `verify_sign`,** or how the return URLs are called. So the server reads our own query string on return (GET or POST), never SSLCommerz's form, and settles only after asking SSLCommerz by `tran_id`.
+

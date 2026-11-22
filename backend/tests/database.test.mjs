@@ -181,10 +181,12 @@ await as(p3, `select public.register_team('tr1', 't2')`);
 await fails('only captains enter teams', p2, `select public.register_team('tr1', 't1')`, /Only the captain/);
 const quote = await one(p1, `select * from public.start_payment('entry', 'tr1:t1', 'bKash')`);
 ok('the entry fee comes from the cup', quote.amount === 1000, JSON.stringify(quote));
-ok('payment ids are digits EPS accepts', /^\d{19}$/.test(quote.merchant_txn_id), quote.merchant_txn_id);
-await fails('EPS paying a different amount is refused', 'server', `select public.settle_payment('${quote.merchant_txn_id}', true, 'EPS123', 999)`, /reports ৳999/);
-ok('the server settles a payment', (await one('server', `select public.settle_payment($1, true, 'EPS123', 1000) r`, [quote.merchant_txn_id])).r === 'paid');
-ok('settling twice is harmless', (await one('server', `select public.settle_payment($1, true, 'EPS123') r`, [quote.merchant_txn_id])).r === 'paid');
+ok('payment ids are digits SSLCommerz accepts as a tran_id', /^\d{19}$/.test(quote.merchant_txn_id), quote.merchant_txn_id);
+await fails('the gateway paying a different amount is refused', 'server', `select public.settle_payment('${quote.merchant_txn_id}', true, 'SSL123', 999)`, /reports ৳999/);
+ok('the server settles a payment', (await one('server', `select public.settle_payment($1, true, 'SSL123', 1000) r`, [quote.merchant_txn_id])).r === 'paid');
+ok('settling twice is harmless', (await one('server', `select public.settle_payment($1, true, 'SSL123') r`, [quote.merchant_txn_id])).r === 'paid');
+ok('online payments are SSLCommerz’s', (await one('server', `select provider from public.payments where merchant_txn_id = $1`, [quote.merchant_txn_id])).provider === 'sslcommerz');
+await fails('no payment is recorded under the old gateway', 'server', `insert into public.payments (purpose, amount, method, provider, payer, description) values ('topup', 100, 'bKash', 'eps', 'x', 'x')`, /payments_provider_check/);
 ok('the entry is paid', (await one('anon', `select paid from public.tournament_teams where team_id = 't1'`)).paid === true);
 await fails('players can’t settle payments', p1, `select public.settle_payment('${quote.merchant_txn_id}', true)`, /permission denied/);
 await as(owner, `insert into public.fixtures (id, tournament_id, turf_id, home_id, away_id, kickoff, referee_id) values ('fx1', 'tr1', 'f-kala', 't1', 't2', now() + interval '1 day', 'ref-rumi')`);
@@ -206,6 +208,9 @@ ok('the golden boot reads the timeline', boot.length === 1 && boot[0].profile_id
 /* Wallet */
 const top = await one(p1, `select * from public.start_payment('topup', null, 'Nagad', 2000)`);
 await one('server', `select public.settle_payment($1, true)`, [top.merchant_txn_id]);
+// The return, the IPN and the app's own check can all settle the same top-up.
+ok('a top-up settled again isn’t credited again', (await one('server', `select public.settle_payment($1, true, 'SSL-RETRY', 2000) r`, [top.merchant_txn_id])).r === 'paid');
+ok('so the top-up is in the ledger once', (await one('server', `select count(*)::int n from public.wallet_ledger where payment_id = $1`, [top.payment_id])).n === 1);
 await fails('the wallet can’t go below zero', p1, `select public.pay_with_wallet('booking', '${b1}')`, /Your balance is ৳2000/);
 const top2 = await one(p1, `select * from public.start_payment('topup', null, 'bKash', 1000)`);
 await one('server', `select public.settle_payment($1, true)`, [top2.merchant_txn_id]);
@@ -325,6 +330,8 @@ ok('the machine is told to show that QR', next.cmd === 'show' && next.order_id =
 ok('polling marks the machine seen', (await one('anon', `select firmware, last_seen_at from public.vending_machines where id = 'vm-kala'`)).firmware === '1.0.1');
 await fails('a wrong amount from the bank is refused', 'server', `select public.settle_payment('${vend.merchant_txn_id}', true, 'BK1', 1, 'bKash')`, /reports/);
 await as('server', `select public.settle_payment($1, true, 'BK123', $2, 'bKash')`, [vend.merchant_txn_id, can.price]);
+ok('a machine payment is SSLCommerz’s too', (await one('server', `select provider from public.payments where merchant_txn_id = $1`, [vend.merchant_txn_id])).provider === 'sslcommerz');
+ok('the bank telling us twice changes nothing', (await one('server', `select public.settle_payment($1, true, 'BK123', $2, 'bKash') r`, [vend.merchant_txn_id, can.price])).r === 'paid');
 ok('paying unlocks the drink', (await one(p3, `select status from public.shop_orders where id = $1`, [vend.order_id])).status === 'paid');
 next = await one('server', `select * from public.machine_next('vm-kala')`);
 ok('the machine is told to drop it', next.cmd === 'vend' && next.order_id === vend.order_id && next.slot === 'A1', JSON.stringify(next));

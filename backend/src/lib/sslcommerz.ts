@@ -1,0 +1,146 @@
+/**
+ * SSLCommerz payment gateway, server side (developer.sslcommerz.com/doc/v4).
+ * bKash, Nagad, Rocket, cards and bank apps all pay through its hosted page.
+ *
+ *   1. POST gwprocess/v4/api.php (form-encoded) with the order and our
+ *      success/fail/cancel/IPN URLs. The answer has GatewayPageURL, the
+ *      hosted checkout to open.
+ *   2. The customer pays there. SSLCommerz sends them back to one of our
+ *      return URLs, and separately POSTs an IPN to ours.
+ *   3. Neither of those is trusted. We ask SSLCommerz ourselves
+ *      (merchantTransIDvalidationAPI.php, by our tran_id) and only a VALID or
+ *      VALIDATED transaction for the right amount, in taka, settles anything.
+ *      So a forged return or IPN can't credit a payment, and we don't depend
+ *      on the IPN's verify_sign, whose hash the docs don't specify.
+ *
+ * Environment (never commit real values):
+ *   SSLCOMMERZ_STORE_ID, SSLCOMMERZ_STORE_PASSWORD
+ *   SSLCOMMERZ_SANDBOX  "false" for live payments, anything else uses the sandbox
+ *   PUBLIC_URL          where this server is reachable, for the return and IPN URLs
+ */
+import { env } from '../config/env';
+
+export type GatewayConfig = {
+  storeId: string;
+  storePassword: string;
+  sandbox: boolean;
+  publicUrl: string;
+};
+
+export function gatewayConfig(): GatewayConfig | null {
+  const c = env.sslcommerz;
+  return c.storeId && c.storePassword ? { ...c, publicUrl: env.publicUrl } : null;
+}
+
+/** Test mode is only allowed outside production, so a misconfigured live server fails closed. */
+export const demoAllowed = () => env.nodeEnv !== 'production';
+
+const base = (c: GatewayConfig) => (c.sandbox ? 'https://sandbox.sslcommerz.com' : 'https://securepay.sslcommerz.com');
+
+/** SSLCommerz's own limits on one payment, in taka. */
+export const LIMITS = { min: 10, max: 500_000 } as const;
+
+export type InitInput = {
+  /** Our id for the payment (start_payment's merchant_txn_id): 30 characters at most. */
+  tranId: string;
+  amount: number;
+  productName: string;
+  /** booking | membership | entry | desk | topup | vend, for SSLCommerz's records. */
+  category: string;
+  customer: { name: string; phone: string; email?: string };
+  /** Where SSLCommerz sends the customer back, by outcome. */
+  returnUrl: (outcome: 'success' | 'fail' | 'cancel') => string;
+  ipnUrl: string;
+};
+
+/** Opens a checkout session. Returns the hosted page to send the customer to. */
+export async function initialize(c: GatewayConfig, i: InitInput, fetcher: typeof fetch = fetch): Promise<{ redirectUrl: string; sessionKey?: string }> {
+  const form = new URLSearchParams({
+    store_id: c.storeId,
+    store_passwd: c.storePassword,
+    total_amount: i.amount.toFixed(2),
+    currency: 'BDT',
+    tran_id: i.tranId,
+    success_url: i.returnUrl('success'),
+    fail_url: i.returnUrl('fail'),
+    cancel_url: i.returnUrl('cancel'),
+    ipn_url: i.ipnUrl,
+    product_name: i.productName.slice(0, 255),
+    product_category: i.category.slice(0, 50),
+    product_profile: 'non-physical-goods',
+    shipping_method: 'NO',
+    num_of_item: '1',
+    cus_name: (i.customer.name || 'LineUp player').slice(0, 50),
+    cus_email: (i.customer.email || 'player@lineup.app').slice(0, 50),
+    cus_phone: (i.customer.phone || '01700000000').slice(0, 20),
+    cus_add1: 'Dhaka',
+    cus_city: 'Dhaka',
+    cus_postcode: '1000',
+    cus_country: 'Bangladesh',
+    value_a: i.tranId,
+  });
+  const res = await fetcher(`${base(c)}/gwprocess/v4/api.php`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form.toString(),
+  });
+  const data = (await res.json().catch(() => ({}))) as { status?: string; GatewayPageURL?: string; sessionkey?: string; failedreason?: string };
+  if (!res.ok || data.status !== 'SUCCESS' || !data.GatewayPageURL) {
+    throw new Error(data.failedreason || `SSLCommerz couldn’t start the payment (${res.status})`);
+  }
+  return { redirectUrl: data.GatewayPageURL, sessionKey: data.sessionkey };
+}
+
+/** One transaction as SSLCommerz's query API returns it. */
+type Txn = {
+  status?: string;
+  tran_id?: string;
+  val_id?: string;
+  amount?: string;
+  currency_amount?: string;
+  currency_type?: string;
+  currency?: string;
+  card_type?: string;
+  bank_tran_id?: string;
+  risk_level?: string;
+};
+
+/** What SSLCommerz says about one of our payments, reduced to what we act on. */
+export type GatewayStatus = {
+  /** paid: settle it. pending: nothing final yet (or held for review). */
+  status: 'paid' | 'pending';
+  amount: number;
+  /** SSLCommerz's own id for the money movement (bank_tran_id), once paid. */
+  providerRef?: string;
+  /** The wallet, card or bank used, as SSLCommerz names it (card_type). */
+  method?: string;
+  /** Set when a paid transaction is held: high risk, or not in taka. */
+  held?: string;
+};
+
+/**
+ * Reads SSLCommerz's answer for a tran_id. A tran_id can carry several
+ * attempts (the customer retried in the same session); any VALID or
+ * VALIDATED one means the money arrived. Failed attempts are never final
+ * here, because a later attempt in the same session can still succeed.
+ */
+export function readTransactions(data: { APIConnect?: string; element?: Txn[] }, tranId: string): GatewayStatus {
+  if (data.APIConnect && data.APIConnect !== 'DONE') throw new Error(`SSLCommerz refused the status check (${data.APIConnect})`);
+  const ok = (data.element ?? []).find((t) => (t.status === 'VALID' || t.status === 'VALIDATED') && (t.tran_id ?? tranId) === tranId);
+  if (!ok) return { status: 'pending', amount: 0 };
+  const currency = ok.currency_type ?? ok.currency ?? 'BDT';
+  const amount = Number(currency === 'BDT' ? (ok.currency_amount ?? ok.amount) : ok.amount);
+  const base = { amount: Number.isFinite(amount) ? amount : 0, providerRef: ok.bank_tran_id || ok.val_id, method: ok.card_type };
+  if (currency !== 'BDT') return { status: 'pending', ...base, held: `Paid in ${currency}, not taka` };
+  // SSLCommerz's docs: hold the service when it flags a payment as high risk.
+  if (ok.risk_level === '1') return { status: 'pending', ...base, held: 'SSLCommerz flagged it for review' };
+  return { status: 'paid', ...base };
+}
+
+/** Asks SSLCommerz how one of our payments went. The only source of truth. */
+export async function verify(c: GatewayConfig, tranId: string, fetcher: typeof fetch = fetch): Promise<GatewayStatus> {
+  const q = new URLSearchParams({ tran_id: tranId, store_id: c.storeId, store_passwd: c.storePassword, format: 'json', v: '1' });
+  const res = await fetcher(`${base(c)}/validator/api/merchantTransIDvalidationAPI.php?${q}`);
+  if (!res.ok) throw new Error(`SSLCommerz status check failed (${res.status})`);
+  return readTransactions((await res.json()) as { APIConnect?: string; element?: Txn[] }, tranId);
+}
