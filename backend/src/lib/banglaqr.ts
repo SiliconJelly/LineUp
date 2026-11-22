@@ -25,7 +25,7 @@ export function crc16(input: string): string {
 export type QrMerchant = {
   merchantName: string;
   city?: string;
-  /** Merchant account issued by EPS. */
+  /** Merchant account issued by the acquirer. */
   account: string;
   /** Fixed amount for a dynamic code. Leave out for a printed desk code. */
   amount?: number;
@@ -33,7 +33,7 @@ export type QrMerchant = {
   reference?: string;
   /** Merchant category: 7941 is sports clubs, 5814 is fast food / drinks. */
   mcc?: string;
-  /** Bangla QR network id EPS assigns. Defaults to the server's configured one. */
+  /** Bangla QR network id the acquirer assigns. Defaults to the server's configured one. */
   network?: string;
 };
 

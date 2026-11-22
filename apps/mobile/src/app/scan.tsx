@@ -13,7 +13,7 @@ import { useLineUp } from '@/store/useLineUp';
 import { color, radius, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
-/** Scan the Bangla QR on a turf's desk and pay from your balance or through EPS. */
+/** Scan the Bangla QR on a turf's desk and pay from your balance or through SSLCommerz. */
 export default function Scan() {
   const [permission, requestPermission] = useCameraPermissions();
   const here = useHere();
@@ -106,8 +106,8 @@ export default function Scan() {
           title={`${scanned.merchantName}, paid by Bangla QR`}
           kind="qr"
           orderId={scanned.reference}
-          // Turf desk codes carry EPS-<turf id> as the merchant account.
-          order={{ purpose: 'desk', ref: scanned.account?.replace(/^EPS-/, '').toLowerCase() }}
+          // Turf desk codes carry LINEUP-<turf id> as the merchant account.
+          order={{ purpose: 'desk', ref: scanned.account?.replace(/^LINEUP-/, '').toLowerCase() }}
           onPaid={() => {
             setPaid(true);
             toast(`Paid ${taka(value)} to ${scanned.merchantName}`);

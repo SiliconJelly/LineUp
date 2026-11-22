@@ -15,7 +15,7 @@ export type Order = { purpose: 'booking' | 'membership' | 'entry' | 'desk' | 'to
 
 export type CheckoutRequest = {
   amount: number;
-  /** Shown on EPS's checkout and the receipt, e.g. "LineUp top up". */
+  /** Shown on the checkout page and the receipt, e.g. "LineUp top up". */
   purpose: string;
   /** Your order: a booking, membership, entry or top-up id. */
   orderId: string;
@@ -33,52 +33,49 @@ export type CheckoutOutcome =
 
 const api = (path: string) => `${paymentsConfig.apiBase}${path}`;
 
-/** EPS reports the wallet or bank used as a "financial entity". */
-function methodFrom(entity?: string): WalletMethod {
-  const e = (entity ?? '').toLowerCase();
-  if (e.includes('bkash')) return 'bKash';
-  if (e.includes('nagad')) return 'Nagad';
-  if (e.includes('rocket')) return 'Rocket';
-  if (e.includes('qr')) return 'Bangla QR';
-  if (e.includes('visa') || e.includes('master') || e.includes('amex') || e.includes('card')) return 'Card';
-  return 'Bank';
-}
+/** What the server says after asking SSLCommerz. The method is already in LineUp's words. */
+type Verified = { status?: 'paid' | 'pending'; method?: WalletMethod | null; providerRef?: string; held?: string; error?: string };
 
 /**
- * Pays through EPS: our server starts the payment, EPS's hosted checkout
- * opens in an in-app browser (bKash, Nagad, Rocket, cards, banks), and when
- * it hands back we ask the server to confirm with EPS.
+ * Pays through SSLCommerz: our server starts the payment, SSLCommerz's hosted
+ * checkout opens in an in-app browser (bKash, Nagad, Rocket, cards, banks),
+ * and when it hands back we ask the server, which asks SSLCommerz itself.
  */
 export async function checkout(req: CheckoutRequest): Promise<CheckoutOutcome> {
   const returnTo = Linking.createURL('payments/return');
   let init: { mode?: string; redirectUrl?: string; merchantTransactionId?: string; error?: string };
   try {
-    const res = await fetch(api('/api/payments/eps/initiate'), {
+    const res = await fetch(api('/api/payments/initiate'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
       body: JSON.stringify({ ...req, returnTo }),
     });
     init = await res.json();
-    if (!res.ok) return { kind: 'failed', message: init.error ?? 'EPS couldn’t start the payment.' };
+    if (!res.ok) return { kind: 'failed', message: init.error ?? 'Couldn’t start the payment. Try again.' };
   } catch {
     // Development builds without the payments server still let you try the flow.
     return __DEV__ ? { kind: 'test' } : { kind: 'failed', message: 'Couldn’t reach payments. Check your connection and try again.' };
   }
-  if (init.mode === 'demo') return { kind: 'test', txn: init.merchantTransactionId };
-  if (!init.redirectUrl || !init.merchantTransactionId) return { kind: 'failed', message: 'EPS didn’t return a checkout page.' };
+  if (init.mode === 'test') return { kind: 'test', txn: init.merchantTransactionId };
+  if (!init.redirectUrl || !init.merchantTransactionId) return { kind: 'failed', message: 'The checkout page didn’t open. Try again.' };
 
   const session = await WebBrowser.openAuthSessionAsync(init.redirectUrl, returnTo);
   if (session.type !== 'success') return { kind: 'cancelled' };
 
   try {
-    const res = await fetch(api(`/api/payments/eps/verify?merchantTransactionId=${init.merchantTransactionId}`), { headers: await authHeader() });
-    const v = (await res.json()) as { status?: string; method?: string; epsTransactionId?: string; error?: string };
+    const res = await fetch(api(`/api/payments/verify?merchantTransactionId=${init.merchantTransactionId}`), { headers: await authHeader() });
+    const v = (await res.json()) as Verified;
     if (!res.ok) return { kind: 'failed', message: v.error ?? 'Couldn’t confirm the payment.' };
-    if (v.status?.toLowerCase() === 'success') return { kind: 'paid', method: methodFrom(v.method), ref: v.epsTransactionId ?? init.merchantTransactionId };
+    if (v.status === 'paid') return { kind: 'paid', method: v.method ?? 'Bank', ref: v.providerRef ?? init.merchantTransactionId };
+    if (v.held) return { kind: 'failed', message: 'SSLCommerz is reviewing this payment. It shows up here once it clears.' };
     const back = new URL(session.url).searchParams.get('status');
-    return back === 'cancel' ? { kind: 'cancelled' } : { kind: 'failed', message: v.status === 'Pending' ? 'EPS is still processing this payment. We’ll update you when it clears.' : 'The payment didn’t go through. No money was taken.' };
+    if (back === 'cancel') return { kind: 'cancelled' };
+    return {
+      kind: 'failed',
+      message: back === 'success' ? 'SSLCommerz is still processing this payment. It shows up here once it clears.' : 'The payment didn’t go through. No money was taken.',
+    };
   } catch {
-    return { kind: 'failed', message: 'Couldn’t confirm the payment. If money left your account, it will show up here once EPS confirms.' };
+    return { kind: 'failed', message: 'Couldn’t confirm the payment. If money left your account, it shows up here once SSLCommerz confirms.' };
   }
 }
 
@@ -89,9 +86,9 @@ async function authHeader(): Promise<Record<string, string>> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-/** Development servers without EPS: marks a test payment paid, as EPS would. Refused in production. */
+/** Development servers without a gateway: marks a test payment paid, as SSLCommerz would. Refused in production. */
 export async function confirmTest(txn: string) {
-  const res = await fetch(api(`/api/payments/eps/verify?merchantTransactionId=${encodeURIComponent(txn)}&test=1`), { headers: await authHeader() });
-  const v = (await res.json()) as { status?: string; error?: string };
-  if (!res.ok || v.status?.toLowerCase() !== 'success') throw new Error(v.error ?? 'The test payment didn’t go through.');
+  const res = await fetch(api(`/api/payments/verify?merchantTransactionId=${encodeURIComponent(txn)}&test=1`), { headers: await authHeader() });
+  const v = (await res.json()) as Verified;
+  if (!res.ok || v.status !== 'paid') throw new Error(v.error ?? 'The test payment didn’t go through.');
 }

@@ -4,8 +4,8 @@
  * in a CRC. Any bKash, Nagad, Rocket or bank app that supports Bangla QR can
  * pay one. This encodes and reads that format.
  *
- * The network identifier and each turf's merchant account come from EPS when
- * a turf signs up as a merchant. Until then the values below are placeholders
+ * The network identifier and merchant accounts come from the Bangla QR
+ * acquirer once LineUp is onboarded as a merchant. Until then the values below are placeholders
  * and the codes only work inside LineUp's test mode.
  */
 
@@ -26,7 +26,7 @@ export function crc16(input: string) {
 export type QrMerchant = {
   merchantName: string;
   city?: string;
-  /** Merchant account issued by EPS. */
+  /** Merchant account issued by the acquirer. */
   account: string;
   /** Fixed amount for a dynamic code. Leave out for a printed desk code. */
   amount?: number;
@@ -100,4 +100,4 @@ export function parseBanglaQR(payload: string): ScannedQr | null {
 }
 
 /** The desk code for a turf: static, the player types the amount. */
-export const turfQr = (turf: { id: string; name: string }) => encodeBanglaQR({ merchantName: turf.name, account: `EPS-${turf.id.toUpperCase()}` });
+export const turfQr = (turf: { id: string; name: string }) => encodeBanglaQR({ merchantName: turf.name, account: `LINEUP-${turf.id.toUpperCase()}` });

@@ -4,7 +4,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { Txt } from '@/components/ui';
 import { color, space } from '@/theme/tokens';
 
-// On the web, EPS's checkout opens in a pop-up that lands here; this hands the result back to the app window.
+// On the web, SSLCommerz's checkout opens in a pop-up that lands here; this hands the result back to the app window.
 WebBrowser.maybeCompleteAuthSession();
 
 export default function PaymentReturn() {

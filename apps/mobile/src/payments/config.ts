@@ -21,7 +21,7 @@ function devApiBase(): string {
 }
 
 /**
- * Payment settings the app is allowed to see. There are no secrets here: EPS
+ * Payment settings the app is allowed to see. There are no secrets here: SSLCommerz
  * credentials and machine keys live only on the backend server (backend/src).
  */
 export const paymentsConfig = {
@@ -31,6 +31,6 @@ export const paymentsConfig = {
    * in development it defaults to the backend on the dev server's computer.
    */
   apiBase: (process.env.EXPO_PUBLIC_API_BASE || devApiBase()).replace(/\/$/, ''),
-  /** Bangla QR network id EPS assigns. Placeholder until merchant onboarding. */
+  /** Bangla QR network id the acquirer assigns. Placeholder until merchant onboarding. */
   banglaQrNetwork: process.env.EXPO_PUBLIC_BANGLA_QR_NETWORK ?? 'BD.LINEUP.TEST',
 };

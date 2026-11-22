@@ -236,12 +236,6 @@ const styles = themed(() => StyleSheet.create({
     lineHeight: 62,
     color: color.inkDim,
   },
-  eps: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginTop: space.sm,
-  },
   txnIcon: {
     width: 40,
     height: 40,

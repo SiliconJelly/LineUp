@@ -297,14 +297,14 @@ export default function TurfSettings() {
             <QRCode value={turfQr(turf)} size={168} color={color.board} backgroundColor={color.onBoard} />
           </View>
           <Txt v="label" style={{ textAlign: 'center' }}>
-            Print this for your desk. Players scan it in LineUp and pay from their balance or through EPS.
+            Print this for your desk. Players scan it in LineUp and pay from their balance, bKash, Nagad, a card or their bank.
           </Txt>
         </Card>
         <List>
           <ListRow
             left={<Icon name="shield-lock-outline" />}
-            title="Payments by EPS"
-            subtitle="Bookings, memberships and desk payments settle to your EPS merchant account"
+            title="Payments by SSLCommerz"
+            subtitle="Bookings, memberships and desk payments come in through SSLCommerz. LineUp pays out to the account in your verification"
             right={<Pill label="Test mode" tone="warn" />}
             chevron={false}
           />

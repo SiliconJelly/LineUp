@@ -344,7 +344,7 @@ export interface Payment {
 
 /* ---------- Wallet ---------- */
 
-/** How money came in or went out. EPS covers wallets, cards, banks and Bangla QR. */
+/** How money came in or went out. SSLCommerz covers wallets, cards and banks. */
 export type WalletMethod = 'bKash' | 'Nagad' | 'Rocket' | 'Card' | 'Bank' | 'Bangla QR' | 'Wallet';
 
 export interface WalletTxn {
@@ -355,7 +355,7 @@ export interface WalletTxn {
   kind: 'topup' | 'booking' | 'membership' | 'entry' | 'qr' | 'prize' | 'split' | 'shop' | 'refund';
   method: WalletMethod;
   at: number;
-  /** EPS transaction id, when the money moved through the gateway. */
+  /** The gateway's transaction id, when the money moved through SSLCommerz. */
   ref?: string;
 }
 
