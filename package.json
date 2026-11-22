@@ -12,6 +12,7 @@
     "test:iot": "npm run test:iot --prefix backend",
     "test:api": "npm run test --prefix backend",
     "smoke:hosted": "npm run smoke:hosted --prefix backend --",
+    "jobs": "npm run jobs --prefix backend --",
     "sandbox:gateways": "npm run sandbox:gateways --prefix backend --",
     "test:firmware": "sh firmware/lineup-vend/test/native/run.sh",
     "seed:sql": "npm run seed:sql --prefix backend",

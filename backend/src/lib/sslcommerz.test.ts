@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { initialize, readTransactions, verify, type GatewayConfig } from './sslcommerz';
-import { payMethodFrom } from './supabase';
-import { returnDestination } from '../modules/payments/payments.service';
+import { initialize, readTransactions, verify, type GatewayConfig } from './sslcommerz.js';
+import { payMethodFrom } from './supabase.js';
+import { returnDestination } from '../modules/payments/payments.service.js';
 
 const c: GatewayConfig = { storeId: 'lineup0test', storePassword: 'secret@ssl', sandbox: true, publicUrl: 'https://api.lineup.test' };
 const TXN = '2611221830001234567';

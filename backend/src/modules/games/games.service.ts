@@ -7,10 +7,10 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { z } from 'zod';
-import { dbError, done, rows, rpc } from '../../lib/http';
-import { HttpError } from '../../middleware/error';
-import { EVENT_COLS, GAME_COLS } from '../world/world.service';
-import type { syncBody } from './games.schema';
+import { dbError, done, rows, rpc } from '../../lib/http.js';
+import { HttpError } from '../../middleware/error.js';
+import { EVENT_COLS, GAME_COLS } from '../world/world.service.js';
+import type { syncBody } from './games.schema.js';
 
 /** One game with its timeline, for when Realtime says it changed. */
 export async function get(db: SupabaseClient, game: string) {

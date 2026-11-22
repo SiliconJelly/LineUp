@@ -1,6 +1,6 @@
 /** Request shapes for turfs, slots, bookings, plans, members and turf referees. */
 import { z } from 'zod';
-import { hour, id, lat, lng, night, payMethod, personId, taka } from '../../lib/http';
+import { hour, id, lat, lng, night, payMethod, personId, taka } from '../../lib/http.js';
 
 export const format = z.enum(['5-a-side', '6-a-side', '7-a-side']);
 const bdPhone = z.string().trim().min(10, 'Enter a mobile number.').max(20);

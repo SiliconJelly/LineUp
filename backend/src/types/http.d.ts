@@ -9,7 +9,7 @@ declare global {
       /** The verified signed-in user, set by identify or requireUser. */
       user?: { id: string } | null;
       /** What identify made of the token, checked against the project's signing keys. */
-      verdict?: import('../lib/jwt').Verdict;
+      verdict?: import('../lib/jwt.js').Verdict;
       /** The exact request body bytes as text, for signature checks (machine polls). */
       rawBody?: string;
     }

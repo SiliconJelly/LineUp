@@ -10,8 +10,8 @@
  *   DELETE /account
  */
 import { Router } from 'express';
-import { requireUser, requireUserStrict } from '../../middleware/auth';
-import * as c from './identity.controller';
+import { requireUser, requireUserStrict } from '../../middleware/auth.js';
+import * as c from './identity.controller.js';
 
 export const identityRoutes = Router();
 

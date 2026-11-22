@@ -18,7 +18,7 @@
  *   SSLCOMMERZ_SANDBOX  "false" for live payments, anything else uses the sandbox
  *   PUBLIC_URL          where this server is reachable, for the return and IPN URLs
  */
-import { env } from '../config/env';
+import { env } from '../config/env.js';
 
 export type GatewayConfig = {
   storeId: string;

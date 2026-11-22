@@ -12,13 +12,13 @@
  * or a forged one can't double-credit.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { env } from '../../config/env';
-import { notificationOk } from '../../lib/banglaqr';
-import { Bkash, bkashConfig, BkashError, readPayment } from '../../lib/bkash';
-import { demoAllowed, gatewayConfig, initialize, LIMITS, verify, type GatewayStatus } from '../../lib/sslcommerz';
-import { asServer, payMethodFrom, serverBackend, settleConfirmed, type PayMethod } from '../../lib/supabase';
-import { HttpError } from '../../middleware/error';
-import { qrNotification, type InitiateBody } from './payments.schema';
+import { env } from '../../config/env.js';
+import { notificationOk } from '../../lib/banglaqr.js';
+import { Bkash, bkashConfig, BkashError, readPayment } from '../../lib/bkash.js';
+import { demoAllowed, gatewayConfig, initialize, LIMITS, verify, type GatewayStatus } from '../../lib/sslcommerz.js';
+import { asServer, payMethodFrom, serverBackend, settleConfirmed, type PayMethod } from '../../lib/supabase.js';
+import { HttpError } from '../../middleware/error.js';
+import { qrNotification, type InitiateBody } from './payments.schema.js';
 
 export type Gateway = 'sslcommerz' | 'bkash' | 'banglaqr';
 /** live: real money. test: development server without credentials, the app's test checkout. off: not offered. */
@@ -287,6 +287,88 @@ export async function banglaQrNotify(h: { ts: string; sig: string; raw: string; 
     if (/isn.t paid through|reports ৳/.test(m)) throw new HttpError(409, m);
     throw new HttpError(500, 'Couldn’t record the payment. Try again.');
   }
+}
+
+/**
+ * The reconcile job (modules/jobs): checkout payments still pending a few
+ * minutes after they started, asked about again. The IPN or the player's
+ * return usually settles a payment within seconds; this catches the ones
+ * where neither arrived (the app was closed, the IPN was lost). Only a
+ * gateway's "paid" changes anything, through the same settle_payment as
+ * every other path, so asking twice is harmless. A payment is never marked
+ * failed here: if the player pays later after all, it still has to settle.
+ *
+ * Each run takes the payments asked about longest ago (checked_at), so
+ * abandoned checkouts don't crowd out newer ones, and stops starting new
+ * checks once its time is up, to stay inside a serverless time limit.
+ * Bangla QRs aren't asked about: their acquirer notifies us.
+ */
+export const RECONCILE = {
+  /** Give the IPN and the return this long first. */
+  afterMs: 5 * 60_000,
+  /** Checkout sessions are long gone after this; stop asking. */
+  withinMs: 3 * 24 * 60 * 60_000,
+  batch: 50,
+  /** Checks at once, so one slow gateway answer doesn't hold up the rest. */
+  parallel: 5,
+  budgetMs: 8_000,
+} as const;
+
+export type ReconcileResult = { checked: number; settled: number; pending: number; skipped: number; errors: number };
+
+export async function reconcilePending(opts: Partial<typeof RECONCILE> = {}): Promise<ReconcileResult & { error?: string }> {
+  const o = { ...RECONCILE, ...opts };
+  const db = admin();
+  const now = Date.now();
+  const picked = await db
+    .from('payments')
+    .select('merchant_txn_id, provider, gateway_ref')
+    .eq('status', 'pending')
+    .in('provider', ['sslcommerz', 'bkash'])
+    .lt('created_at', new Date(now - o.afterMs).toISOString())
+    .gt('created_at', new Date(now - o.withinMs).toISOString())
+    .order('checked_at', { ascending: true, nullsFirst: true })
+    .order('created_at', { ascending: true })
+    .limit(o.batch);
+  if (picked.error) throw new Error(picked.error.message);
+  const rows = (picked.data ?? []) as { merchant_txn_id: string; provider: Gateway; gateway_ref: string | null }[];
+  const out: ReconcileResult & { error?: string } = { checked: 0, settled: 0, pending: 0, skipped: 0, errors: 0 };
+  if (!rows.length) return out;
+  // Marked first, so a run that overlaps this one picks others.
+  const marked = await db.from('payments').update({ checked_at: new Date(now).toISOString() }).in('merchant_txn_id', rows.map((r) => r.merchant_txn_id));
+  if (marked.error) throw new Error(marked.error.message);
+
+  const deadline = now + o.budgetMs;
+  const queue = [...rows];
+  const one = async (p: (typeof rows)[number]) => {
+    // A gateway without credentials (test mode) has nobody to ask.
+    if (!configured[p.provider]() || (p.provider === 'bkash' && !p.gateway_ref)) {
+      out.skipped++;
+      return;
+    }
+    try {
+      const v = p.provider === 'sslcommerz' ? await checkSslcommerz(p.merchant_txn_id) : await checkBkash(p.merchant_txn_id, p.gateway_ref!, false);
+      out.checked++;
+      if (v.status === 'paid') out.settled++;
+      else out.pending++;
+    } catch (e) {
+      out.errors++;
+      out.error ??= `${p.provider} ${p.merchant_txn_id}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(o.parallel, queue.length) }, async () => {
+      for (let p = queue.shift(); p; p = queue.shift()) {
+        if (Date.now() > deadline) {
+          out.skipped += queue.length + 1;
+          queue.length = 0;
+          return;
+        }
+        await one(p);
+      }
+    }),
+  );
+  return out;
 }
 
 /** Where a checkout's return should bounce to: only LineUp's own destinations. */

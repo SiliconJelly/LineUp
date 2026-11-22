@@ -12,7 +12,7 @@
  */
 import type { Request } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
-import { e164 } from '../modules/auth/auth.schema';
+import { e164 } from '../modules/auth/auth.schema.js';
 
 type Key = (req: Request) => string;
 
@@ -70,6 +70,9 @@ export const machineLimiter = limit(MIN, 300, 'Polling too fast. Slow down.', ip
 
 /** The app's vend calls: it checks an open order every ~2.5s while the player waits. */
 export const iotLimiter = limit(MIN, 120, 'Too many requests. Wait a moment and try again.');
+
+/** Scheduled jobs: a scheduler calls a few times an hour; this only stops someone guessing the secret. */
+export const jobsLimiter = limit(MIN, 30, 'Too many job runs. Wait a minute.', ip);
 
 /**
  * The app's data (world, identity, turfs, matchmaking, games, shop, wallet):

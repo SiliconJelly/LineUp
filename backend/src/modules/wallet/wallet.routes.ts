@@ -6,9 +6,9 @@
  *   GET  /payments/:payment       → { status }
  */
 import { Router } from 'express';
-import { requireUser } from '../../middleware/auth';
-import { paymentsLimiter } from '../../middleware/rateLimit';
-import * as c from './wallet.controller';
+import { requireUser } from '../../middleware/auth.js';
+import { paymentsLimiter } from '../../middleware/rateLimit.js';
+import * as c from './wallet.controller.js';
 
 export const walletRoutes = Router();
 

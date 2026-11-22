@@ -5,9 +5,9 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { z } from 'zod';
-import { done, rpc } from '../../lib/http';
-import { HttpError } from '../../middleware/error';
-import type { kycBody, profileBody, reportBody, uploadBody } from './identity.schema';
+import { done, rpc } from '../../lib/http.js';
+import { HttpError } from '../../middleware/error.js';
+import type { kycBody, profileBody, reportBody, uploadBody } from './identity.schema.js';
 
 export async function updateProfile(db: SupabaseClient, uid: string, p: z.infer<typeof profileBody>) {
   // A missing key means "leave it"; PostgREST leaves undefined keys out of the update.

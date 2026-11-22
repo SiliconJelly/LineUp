@@ -1,6 +1,6 @@
 /** Request shapes for games (the referee console), results, fixtures and cups. */
 import { z } from 'zod';
-import { id, personId } from '../../lib/http';
+import { id, personId } from '../../lib/http.js';
 
 const iso = z.iso.datetime({ offset: true }).nullable();
 const person = personId.nullable();

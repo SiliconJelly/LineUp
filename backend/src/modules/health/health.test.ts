@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import test from 'node:test';
-import { createApp } from '../../app';
+import { createApp } from '../../app.js';
 
 async function withServer(fn: (base: string) => Promise<void>): Promise<void> {
   const server = createApp().listen(0);

@@ -16,7 +16,8 @@
     "test:iot": "node --import tsx tests/iot.test.mjs",
     "machine:sim": "node --import tsx scripts/vm-sim.mjs",
     "smoke:hosted": "node --import tsx scripts/smoke-hosted.mjs",
-    "sandbox:gateways": "node --import tsx scripts/sandbox-gateways.mjs"
+    "sandbox:gateways": "node --import tsx scripts/sandbox-gateways.mjs",
+    "jobs": "node --import tsx scripts/run-jobs.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",
@@ -26,6 +27,7 @@
     "helmet": "^8.1.0",
     "pino": "^9.5.0",
     "pino-http": "^10.3.0",
+    "tsx": "^4.23.15",
     "zod": "^4.1.13"
   },
   "devDependencies": {
@@ -33,7 +35,6 @@
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.0",
-    "tsx": "^4.19.2",
     "typescript": "~6.0.3"
   }
 }

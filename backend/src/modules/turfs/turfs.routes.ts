@@ -20,8 +20,8 @@
  *   POST   /members/:member/payments       { method }                              staff
  */
 import { Router } from 'express';
-import { requireUser } from '../../middleware/auth';
-import * as c from './turfs.controller';
+import { requireUser } from '../../middleware/auth.js';
+import * as c from './turfs.controller.js';
 
 export const turfsRoutes = Router();
 

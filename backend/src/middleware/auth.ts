@@ -6,9 +6,9 @@
  */
 import type { NextFunction, Request, Response } from 'express';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { env } from '../config/env';
-import { Jwks, verifyJwt, type Verdict } from '../lib/jwt';
-import { clientForToken, serverBackend } from '../lib/supabase';
+import { env } from '../config/env.js';
+import { Jwks, verifyJwt, type Verdict } from '../lib/jwt.js';
+import { clientForToken, serverBackend } from '../lib/supabase.js';
 
 /** The Bearer token on a request, or null. */
 export function bearer(req: Request): string | null {

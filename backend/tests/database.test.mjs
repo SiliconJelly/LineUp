@@ -426,6 +426,56 @@ await as(rumi, `select public.submit_result('g3')`);
 await db.exec(`update public.games set submitted_at = now() - interval '25 hours' where id = 'g3'`);
 ok('undisputed results count after a day', (await one('server', `select public.confirm_overdue_results() n`)).n === 1);
 
+/* Scheduled jobs (migration 011; the server runs them at /api/jobs/<name>) */
+await fails('only the server reads job runs', p1, `select * from public.jobs`, /permission denied/);
+await fails('the turf can’t either', owner, `select * from public.jobs`, /permission denied/);
+await fails('players can’t refund vends', p1, `select public.refund_stuck_vends()`, /permission denied/);
+await fails('players can’t free held drinks', p1, `select public.expire_all_vends()`, /permission denied/);
+await fails('players can’t record a run', p1, `select public.record_job('tick', now(), '{}')`, /permission denied/);
+await db.exec(`update public.turf_items set stock = 10 where id = 'f-kala-d3'`);
+const d3Stock = async () => (await one('anon', `select stock from public.turf_items where id = 'f-kala-d3'`)).stock;
+
+// tick: a QR left on a machine that stopped polling.
+const abandoned = await one(p1, `select * from public.start_vend('vm-kala', 'f-kala-d3', 'bKash')`);
+const heldAt = await d3Stock();
+await db.exec(`update public.shop_orders set created_at = now() - interval '4 minutes' where id = '${abandoned.order_id}'`);
+ok('tick frees a QR nobody paid, with no poll from its machine', (await one('server', `select public.expire_all_vends() n`)).n === 1 && (await d3Stock()) === heldAt + 1 && (await one(p1, `select status from public.shop_orders where id = $1`, [abandoned.order_id])).status === 'cancelled');
+ok('a second tick finds nothing', (await one('server', `select public.expire_all_vends() n`)).n === 0);
+const waiting = await one(p1, `select * from public.start_vend('vm-kala', 'f-kala-d3', 'bKash')`);
+ok('tick leaves a QR that’s still on time', (await one('server', `select public.expire_all_vends() n`)).n === 0 && (await one(p1, `select status from public.shop_orders where id = $1`, [waiting.order_id])).status === 'awaiting_payment');
+await as(p1, `select public.cancel_vend($1)`, [waiting.order_id]);
+
+// refunds: paid with points, never dropped.
+const beforeStuck = await ledger(p1);
+const stuck = await one(p1, `select * from public.start_vend('vm-kala', 'f-kala-d3', 'LineUp wallet')`);
+ok('a drink paid just now isn’t refunded', (await one('server', `select public.refund_stuck_vends() n`)).n === 0 && (await ledger(p1)) === beforeStuck - stuck.amount);
+await db.exec(`update public.shop_orders set created_at = now() - interval '31 minutes' where id = '${stuck.order_id}'`);
+ok('a paid drink that never dropped goes back as points', (await one('server', `select public.refund_stuck_vends() n`)).n === 1 && (await ledger(p1)) === beforeStuck && (await one(p1, `select status from public.shop_orders where id = $1`, [stuck.order_id])).status === 'failed');
+ok('refunding again gives nothing more', (await one('server', `select public.refund_stuck_vends() n`)).n === 0 && (await ledger(p1)) === beforeStuck);
+const afterRefund = await one('server', `select * from public.machine_next('vm-kala')`);
+ok('the machine isn’t told to drop it any more', !(afterRefund.cmd === 'vend' && afterRefund.order_id === stuck.order_id), JSON.stringify(afterRefund));
+ok('a drop reported after the refund takes the refund back', (await one('server', `select public.machine_report('vm-kala', $1, 'dispensed') s`, [stuck.order_id])).s === 'dispensed' && (await ledger(p1)) === beforeStuck - stuck.amount);
+ok('only once', (await one('server', `select public.machine_report('vm-kala', $1, 'dispensed') s`, [stuck.order_id])).s === 'dispensed' && (await ledger(p1)) === beforeStuck - stuck.amount);
+
+// refunds: paid from a wallet app, started dropping, then nothing.
+const beforePaidByQr = await ledger(p1);
+const paidByQr = await one(p1, `select * from public.start_vend('vm-kala', 'f-kala-d3', 'bKash')`);
+await as('server', `select public.settle_payment($1, true, 'BK77', $2, 'bKash', 'banglaqr')`, [paidByQr.merchant_txn_id, paidByQr.amount]);
+await as('server', `select public.machine_report('vm-kala', $1, 'vending')`, [paidByQr.order_id]);
+await db.exec(`update public.shop_orders set created_at = now() - interval '2 hours' where id = '${paidByQr.order_id}'`);
+ok('a drink paid minutes ago counts from when it was paid, not ordered', (await one('server', `select public.refund_stuck_vends() n`)).n === 0);
+await db.exec(`update public.payments set paid_at = now() - interval '31 minutes' where merchant_txn_id = '${paidByQr.merchant_txn_id}'`);
+ok('a wallet-app payment for a drop that never finished comes back as points', (await one('server', `select public.refund_stuck_vends() n`)).n === 1 && (await ledger(p1)) === beforePaidByQr + paidByQr.amount);
+ok('a machine’s own failure after the refund changes nothing', (await one('server', `select public.machine_report('vm-kala', $1, 'failed') s`, [paidByQr.order_id])).s === 'failed' && (await ledger(p1)) === beforePaidByQr + paidByQr.amount);
+
+// Last runs.
+await as('server', `select public.record_job('tick', now(), '{"expiredVends": 1}')`);
+await as('server', `select public.record_job('tick', now(), null, 'The gateway timed out')`);
+const run = await one('server', `select * from public.jobs where name = 'tick'`);
+ok('a failed run shows its error beside the last good result', run.runs === 2 && run.failures === 1 && run.last_error === 'The gateway timed out' && run.last_result?.expiredVends === 1 && !!run.last_ok_at, JSON.stringify(run));
+await as('server', `select public.record_job('tick', now(), '{"expiredVends": 0}')`);
+ok('the next good run clears the error', (await one('server', `select last_error from public.jobs where name = 'tick'`)).last_error === null);
+
 /* Hot paths (migration 010; timings in npm run bench:db) */
 const unindexed = await as(
   'server',

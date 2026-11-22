@@ -23,8 +23,8 @@
  * "Bearer <id_token>", its curl sample sends the bare id_token. We send the
  * bare token, as the sample does (BKASH_AUTH_BEARER=1 switches).
  */
-import { env } from '../config/env';
-import { asServer } from './supabase';
+import { env } from '../config/env.js';
+import { asServer } from './supabase.js';
 
 export type BkashConfig = typeof env.bkash;
 

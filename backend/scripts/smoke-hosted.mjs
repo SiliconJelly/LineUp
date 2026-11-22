@@ -42,6 +42,9 @@ delete process.env.SSLCOMMERZ_STORE_ID;
 delete process.env.BKASH_APP_KEY;
 const QR_SECRET = randomBytes(24).toString('hex');
 process.env.BANGLA_QR_WEBHOOK_SECRET = QR_SECRET;
+// The scheduler's secret, made up for this run, so the jobs can be run through /api/jobs.
+const CRON = randomBytes(24).toString('hex');
+process.env.CRON_SECRET = CRON;
 // Only failures from the in-process server; this script prints its own results.
 process.env.LOG_LEVEL ??= 'error';
 const { createApp } = await import('../src/app.ts');
@@ -51,10 +54,11 @@ await new Promise((r) => server.once('listening', r));
 const BASE = `http://127.0.0.1:${server.address().port}`;
 const admin = createClient(URL_, SECRET, { auth: { persistSession: false, autoRefreshToken: false } });
 
-// The server and the database go out together: this needs migrations 009 (payment gateways) and 010 (hot paths).
+// The server and the database go out together: this needs migrations 009 (payment gateways), 010 (hot paths) and 011 (jobs).
 for (const [file, probe] of [
   ['20261122000009_payment_gateways.sql', () => admin.from('payments').select('gateway_ref').limit(1)],
   ['20261122000010_hot_paths.sql', () => admin.rpc('visible_booking_ids', { since: '2026-01-01' })],
+  ['20261123000011_jobs.sql', () => admin.from('jobs').select('name').limit(1)],
 ]) {
   const behind = await probe();
   if (behind.error) {
@@ -592,6 +596,36 @@ try {
   const seen = wv.body.machines?.find((m) => m.id === fresh.id);
   ok('world: the owner sees the machine, seen just now and fixed', !!seen && seen.fault === null && !!seen.last_seen_at && seen.name === 'Door machine', seen);
   ok('world: and its orders', ['dispensed', 'failed', 'cancelled'].every((st) => wv.body.orders?.some((o) => o.machine_id === fresh.id && o.status === st)), wv.body.orders?.map((o) => o.status));
+
+  /* ---------- Scheduled jobs (on the same throwaway machine) ---------- */
+
+  const job = (name, secret = CRON) => fetch(`${BASE}/api/jobs/${name}`, { method: 'POST', headers: { Authorization: `Bearer ${secret}` } }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
+  ok('jobs: refused without the scheduler’s secret', (await job('tick', 'not-the-secret')).status === 401 && (await job('tick', p1)).status === 401);
+
+  // Paid with points, then the machine goes quiet: after half an hour the points come back.
+  const quiet = await call(p1, 'POST', '/api/iot/vend', { machine: fresh.id, item, method: 'LineUp wallet' });
+  ok('jobs: a can paid with points, then no word from the machine', quiet.status === 200 && quiet.body.status === 'paid' && (await balance(uids.p1)) === 600, quiet.body);
+  await admin.from('shop_orders').update({ created_at: new Date(Date.now() - 31 * 60_000).toISOString() }).eq('id', quiet.body.order);
+  const refundRun = await job('refunds');
+  ok('jobs: refunds gives the points back', refundRun.status === 200 && refundRun.body.result?.refundedVends >= 1 && (await balance(uids.p1)) === 660, refundRun.body);
+  ok('jobs: the order reads failed', (await call(p1, 'GET', `/api/iot/orders/${quiet.body.order}`)).body.status === 'failed');
+  ok('jobs: running refunds again gives nothing more', (await job('refunds')).status === 200 && (await balance(uids.p1)) === 660);
+  const lateDrop = await poll(nonce, [await event('dispensed', quiet.body.order)]);
+  ok('jobs: the machine, back online, says it dropped it after all; the refund is taken back', lateDrop.body.recorded?.[0]?.status === 'dispensed' && (await balance(uids.p1)) === 600, { recorded: lateDrop.body.recorded, balance: await balance(uids.p1) });
+
+  // A QR left on a machine that stopped polling: tick puts the can back on sale.
+  const stockOf = async () => (await admin.from('turf_items').select('stock').eq('id', item).single()).data?.stock;
+  const leftQr = await call(p2, 'POST', '/api/iot/vend', { machine: fresh.id, item, method: 'bKash' });
+  const heldStock = await stockOf();
+  await admin.from('shop_orders').update({ created_at: new Date(Date.now() - 4 * 60_000).toISOString() }).eq('id', leftQr.body.order);
+  const tickRun = await job('tick');
+  ok('jobs: tick frees a QR nobody paid, with no poll from the machine', tickRun.status === 200 && tickRun.body.result?.expiredVends >= 1 && (await stockOf()) === heldStock + 1, { tick: tickRun.body, stock: await stockOf() });
+  ok('jobs: the order reads cancelled', (await call(p2, 'GET', `/api/iot/orders/${leftQr.body.order}`)).body.status === 'cancelled');
+
+  const reconcileRun = await job('reconcile');
+  ok('jobs: reconcile runs (checkout gateways are in test mode here, so nothing to ask)', reconcileRun.status === 200 && typeof reconcileRun.body.result?.skipped === 'number', reconcileRun.body);
+  const runs = await fetch(`${BASE}/api/jobs`, { headers: { Authorization: `Bearer ${CRON}` } }).then((r) => r.json());
+  ok('jobs: each job’s last run is recorded', ['tick', 'refunds', 'reconcile'].every((n) => runs.jobs?.find((j) => j.name === n)?.lastOkAt && !runs.jobs.find((j) => j.name === n).lastError), runs);
 
   /* ---------- Identity ---------- */
 

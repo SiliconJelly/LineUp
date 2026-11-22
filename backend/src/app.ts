@@ -7,22 +7,23 @@ import { randomUUID } from 'node:crypto';
 import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
-import pinoHttp from 'pino-http';
-import { env } from './config/env';
-import { identify } from './middleware/auth';
-import { errorHandler, notFound } from './middleware/error';
-import { apiLimiter } from './middleware/rateLimit';
-import { authRoutes } from './modules/auth/auth.routes';
-import { gamesRoutes } from './modules/games/games.routes';
-import { healthRoutes } from './modules/health/health.routes';
-import { identityRoutes } from './modules/identity/identity.routes';
-import { iotRoutes } from './modules/iot/iot.routes';
-import { matchmakingRoutes } from './modules/matchmaking/matchmaking.routes';
-import { paymentsRoutes } from './modules/payments/payments.routes';
-import { shopRoutes } from './modules/shop/shop.routes';
-import { turfsRoutes } from './modules/turfs/turfs.routes';
-import { walletRoutes } from './modules/wallet/wallet.routes';
-import { worldRoutes } from './modules/world/world.routes';
+import { pinoHttp } from 'pino-http';
+import { env } from './config/env.js';
+import { identify } from './middleware/auth.js';
+import { errorHandler, notFound } from './middleware/error.js';
+import { apiLimiter } from './middleware/rateLimit.js';
+import { authRoutes } from './modules/auth/auth.routes.js';
+import { gamesRoutes } from './modules/games/games.routes.js';
+import { healthRoutes } from './modules/health/health.routes.js';
+import { identityRoutes } from './modules/identity/identity.routes.js';
+import { iotRoutes } from './modules/iot/iot.routes.js';
+import { jobsRoutes } from './modules/jobs/jobs.routes.js';
+import { matchmakingRoutes } from './modules/matchmaking/matchmaking.routes.js';
+import { paymentsRoutes } from './modules/payments/payments.routes.js';
+import { shopRoutes } from './modules/shop/shop.routes.js';
+import { turfsRoutes } from './modules/turfs/turfs.routes.js';
+import { walletRoutes } from './modules/wallet/wallet.routes.js';
+import { worldRoutes } from './modules/world/world.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -69,6 +70,8 @@ export function createApp(): Express {
   app.use('/api/auth', authRoutes);
   app.use('/api/payments', paymentsRoutes);
   app.use('/api/iot', iotRoutes);
+  // Scheduled jobs, for a scheduler holding CRON_SECRET (not the app).
+  app.use('/api/jobs', jobsRoutes);
   // The app's data, as the caller (RLS applies): one read model, then one module per domain.
   app.use(['/api/world', '/api/identity', '/api/turfs', '/api/matchmaking', '/api/games', '/api/shop', '/api/wallet'], apiLimiter);
   app.use('/api/world', worldRoutes);

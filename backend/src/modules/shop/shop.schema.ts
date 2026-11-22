@@ -1,6 +1,6 @@
 /** Request shapes for the turf's shop: desk orders, stock, and claiming a drinks machine. */
 import { z } from 'zod';
-import { id, lat, lng } from '../../lib/http';
+import { id, lat, lng } from '../../lib/http.js';
 
 export const buyBody = z.object({
   turf: id,

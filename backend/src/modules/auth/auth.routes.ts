@@ -15,9 +15,9 @@
  *   POST /email/link       Bearer { email, password } add email sign-in to this account
  */
 import { Router } from 'express';
-import { requireUser, requireUserStrict } from '../../middleware/auth';
-import { otpSendLimiter, refreshLimiter, signInLimiter } from '../../middleware/rateLimit';
-import * as c from './auth.controller';
+import { requireUser, requireUserStrict } from '../../middleware/auth.js';
+import { otpSendLimiter, refreshLimiter, signInLimiter } from '../../middleware/rateLimit.js';
+import * as c from './auth.controller.js';
 
 export const authRoutes = Router();
 

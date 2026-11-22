@@ -1,6 +1,6 @@
 /** Request shapes for open games (lobbies), connections, chat and team requests. */
 import { z } from 'zod';
-import { hour, id, night, personId } from '../../lib/http';
+import { hour, id, night, personId } from '../../lib/http.js';
 
 const position = z.enum(['GK', 'DEF', 'MID', 'FWD']);
 

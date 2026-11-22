@@ -9,7 +9,7 @@
  * app's public config). test:iot decodes the vend QR the server makes.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { env } from '../config/env';
+import { env } from '../config/env.js';
 
 const tlv = (id: string, value: string) => `${id}${String(value.length).padStart(2, '0')}${value}`;
 

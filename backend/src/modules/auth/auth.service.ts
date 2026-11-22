@@ -11,9 +11,9 @@
  * token). One human stays one profile across all of them.
  */
 import type { AuthError, Session, SupabaseClient, User } from '@supabase/supabase-js';
-import { anonClient, authRest } from '../../lib/supabase';
-import { HttpError } from '../../middleware/error';
-import type { OnboardingBody } from './auth.schema';
+import { anonClient, authRest } from '../../lib/supabase.js';
+import { HttpError } from '../../middleware/error.js';
+import type { OnboardingBody } from './auth.schema.js';
 
 /** What a successful sign-in returns: the session to keep, and who it is. */
 export type SignedIn = {

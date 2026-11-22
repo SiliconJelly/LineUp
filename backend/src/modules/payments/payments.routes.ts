@@ -16,9 +16,9 @@
  * A Bangla QR top-up starts at POST /api/wallet/topups/qr; a machine's QR at POST /api/iot/vend.
  */
 import { Router } from 'express';
-import { attachToken } from '../../middleware/auth';
-import { ipnLimiter, paymentsLimiter } from '../../middleware/rateLimit';
-import * as c from './payments.controller';
+import { attachToken } from '../../middleware/auth.js';
+import { ipnLimiter, paymentsLimiter } from '../../middleware/rateLimit.js';
+import * as c from './payments.controller.js';
 
 export const paymentsRoutes = Router();
 

@@ -6,8 +6,8 @@
  *   GET /?night=YYYY-MM-DD&turf=…   Bearer   → every row the caller can see (world.service.ts)
  */
 import { Router } from 'express';
-import { requireUser } from '../../middleware/auth';
-import * as c from './world.controller';
+import { requireUser } from '../../middleware/auth.js';
+import * as c from './world.controller.js';
 
 export const worldRoutes = Router();
 

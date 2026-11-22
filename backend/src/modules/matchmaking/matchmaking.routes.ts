@@ -16,8 +16,8 @@
  *   POST /chats/:chat/read
  */
 import { Router } from 'express';
-import { requireUser } from '../../middleware/auth';
-import * as c from './matchmaking.controller';
+import { requireUser } from '../../middleware/auth.js';
+import * as c from './matchmaking.controller.js';
 
 export const matchmakingRoutes = Router();
 

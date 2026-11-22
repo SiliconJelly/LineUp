@@ -69,6 +69,9 @@ export const env = {
 
   /** Development only: lets POST /api/iot/dev-settle pretend the bank confirmed a vend. */
   devSettle: str('LINEUP_DEV_SETTLE') === '1',
+
+  /** What a scheduler sends (Bearer <this>) to run /api/jobs/*. Empty = jobs can't be run over HTTP. */
+  cronSecret: str('CRON_SECRET'),
 } as const;
 
 export const isProd = () => env.nodeEnv === 'production';

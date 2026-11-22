@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import test from 'node:test';
-import { createApp } from '../app';
-import { NOTIFY_SKEW_S, notificationOk, signNotification } from './banglaqr';
-import { Bkash, memoryTokenStore, readPayment, type BkashConfig } from './bkash';
+import { createApp } from '../app.js';
+import { NOTIFY_SKEW_S, notificationOk, signNotification } from './banglaqr.js';
+import { Bkash, memoryTokenStore, readPayment, type BkashConfig } from './bkash.js';
 
 const c: BkashConfig = { appKey: 'key', appSecret: 'secret', username: 'merchant', password: 'pw', baseUrl: 'https://tokenized.sandbox.bka.sh/v2/tokenized-checkout' };
 const TXN = '2611221830001234567';

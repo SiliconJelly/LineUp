@@ -5,7 +5,7 @@
  * bypasses RLS — used only to settle payments the gateway has confirmed.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { env, hasDatabase } from '../config/env';
+import { env, hasDatabase } from '../config/env.js';
 
 const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } } as const;
 
