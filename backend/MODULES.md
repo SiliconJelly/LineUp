@@ -61,9 +61,15 @@ Drinks machines, the vend protocol, orders.
 - Protocol: the no-import spec `apps/mobile/src/iot/protocol.ts`, mirrored by firmware `protocol.cpp` and copied byte-for-byte to `backend/src/lib/iot/protocol.ts`; vectors in `test:iot` (`backend/tests/iot.test.mjs`, also checks the copy hasn't drifted) + firmware `selfTest()` + dev keys in `seed.sql` — all change together.
 - The turf's shop: `backend/src/modules/shop` at `/api/shop` — `POST orders` (`buy_at_turf`), `orders/:order/status` (`mark_order`), `PATCH items/:item` (stock), `machines/:machine/claim` (`claim_machine`).
 
+### `jobs`
+Scheduled work, for a scheduler holding `CRON_SECRET`, never the app. Each job calls into the module that owns the work and doesn't own data itself, except its own last runs.
+- DB: `jobs` (last run, result, error; server only), `record_job`, `expire_all_vends` (tick), `refund_stuck_vends` + `vend_refund_after` (refunds), `machine_report` taking back a refund when a drop is reported after it, `shop_orders.auto_refunded_at`, `payments.checked_at`, partial indexes on open orders and pending payments. Migration 011.
+- Server: `backend/src/modules/jobs` at `/api/jobs`: `GET /` (last runs, `late`), `POST|GET /:job` for `tick`, `refunds`, `reconcile`. `reconcile` is `reconcilePending()` in the payments service (it asks the gateways).
+- Script: `npm run jobs -- --yes [job]` / `--status` (`scripts/run-jobs.mjs`). Scheduling: [AGENTS.md](AGENTS.md#scheduled-jobs).
+
 ## Cross-cutting (not a module)
 - **Read model** — `backend/src/modules/world` at `/api/world`: `GET /session` (role, turf, referee record) and `GET /?night=&turf=` (every row the caller can see, ~35 queries in three waves, as the caller). Sections are grouped by owning module in `world.service.ts`; the app maps the rows (`apps/mobile/src/backend/map.ts`).
 - **Data-module plumbing** — `backend/src/lib/http.ts`: `handle(schema, fallback, fn)` (validate body + query + params, run as the caller), `rpc`/`rows`/`done`, and `dbError` (a SQL function's own message goes back word for word; Postgres's built-in denials get plain words).
 - **Hosted smoke test** — `backend/scripts/smoke-hosted.mjs` (`npm run smoke:hosted -- --yes`): every live path through the API against a real project, with throwaway accounts it removes after.
 - **Realtime transport** — `RealtimeClient` + `RealtimeEvent` union; mock (demo) vs Supabase. Events belong to the module that emits them.
-- **Jobs/cron** — `jobs-tick`, `jobs-refunds`, `jobs-reconcile` (referenced in `.env.example`, not built yet). Each job calls into a module; it doesn't own data.
+- **Jobs** — now a module (`jobs`, above).

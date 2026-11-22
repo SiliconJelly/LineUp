@@ -20,9 +20,9 @@ With no environment variables the app runs as an **offline demo** on seeded data
 | Area | State |
 | --- | --- |
 | App (players, owners, referees) | Built, runs in the demo on iOS, Android and web |
-| Database (`backend/supabase/migrations`) | 10 migrations; 203 security and money rules pass in PGlite (`npm run test:db`) |
-| API server (`backend/src`) | Express, modular; auth, payments and drinks-machine (`iot`) modules; the app signs in and pays through it; data modules next |
-| Live backend | Wired and type-checked, **not yet run end to end against a hosted Supabase project** |
+| Database (`backend/supabase/migrations`) | 11 migrations; 222 security and money rules pass in PGlite (`npm run test:db`) |
+| API server (`backend/src`) | Express, modular: auth, the read model (`world`), identity, turfs, matchmaking, games, shop, wallet, payments, drinks machines (`iot`) and scheduled jobs. All app data goes through it. Ready to deploy (Vercel or any Node host), not deployed yet |
+| Live backend | Every app path runs end to end against the hosted Supabase project through the API (`npm run smoke:hosted`); not yet on a device build. What works, feature by feature: [docs/FEATURES.md](docs/FEATURES.md) |
 | Payments | Three gateways: SSLCommerz checkout, bKash's own checkout, and Bangla QR (top-ups and drinks machines, settled by the acquirer's signed notification). Unit-tested against each gateway's documented answers; settle-once checked on hosted (`smoke:hosted`). Needs SSLCommerz and bKash credentials and a Bangla QR acquirer |
 | Drinks machine | Protocol tested (`test:iot`, `test:firmware`); firmware not yet run on hardware |
 | Store config | Bundle ids, icons, splash, permissions, iOS privacy manifest, EAS profiles done |
