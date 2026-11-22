@@ -1,4 +1,3 @@
-import { create } from 'zustand';
 
 import { signOutHere } from '@/auth';
 import { nightKey } from '@/data/game';
@@ -10,11 +9,12 @@ import { api, seg, uploadPhoto } from './api';
 import { problem, supabase } from './client';
 import { myUid, remoteEventId, remoteIds, setMe, toRemote } from './ids';
 import { loadAll, loadSession, type Loaded, type Who } from './load';
+import { useSync } from './status';
 import type { EventRow, GameRow, SlotRow } from './map';
 
 /* ---------- Status the screens can show ---------- */
 
-export const useSync = create<{ ready: boolean; error: string | null }>(() => ({ ready: false, error: null }));
+export { useSync };
 
 /* ---------- Ids made on the phone, and what the server calls them ---------- */
 // Screens navigate to a lobby, chat or member the moment it's made, before the
@@ -64,6 +64,41 @@ async function uploadDocs(docs: Partial<Record<keyof typeof DOC_KEYS, string>>) 
 let loading: Promise<void> | null = null;
 let again = false;
 
+/* A failed load tries again by itself: 5 s, 10 s, 20 s … then every minute, until it works or you sign out. */
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retries = 0;
+let lastWho: Who | null = null;
+function stopRetrying() {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+  retries = 0;
+}
+function loaded() {
+  stopRetrying();
+  useSync.setState({ ready: true, error: null, retrying: false });
+}
+function failed(e: unknown) {
+  useSync.setState({ ready: true, error: problem(e), retrying: false });
+  if (retryTimer || !myUid()) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    void retryNow();
+  }, Math.min(60_000, 5_000 * 2 ** retries++));
+}
+
+/** Loads again now: everything, or first who you are if that didn't load. */
+export function retryNow(): Promise<void> {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+  const uid = myUid();
+  if (!uid) return Promise.resolve();
+  if (useSync.getState().error) useSync.setState({ retrying: true });
+  const session = useLineUp.getState().session;
+  if (session?.userId) return refresh();
+  return lastWho ? begin(uid, lastWho) : Promise.resolve();
+}
+useSync.setState({ retry: () => void retryNow() });
+
 /** Reloads everything this person can see. Calls made while it runs fold into one more pass. */
 export function refresh(): Promise<void> {
   if (loading) {
@@ -76,11 +111,11 @@ export function refresh(): Promise<void> {
       const session = useLineUp.getState().session;
       if (!session?.userId || !myUid()) break;
       try {
-        const loaded = relabel(await loadAll(session));
-        useLineUp.setState(loaded);
-        useSync.setState({ ready: true, error: null });
+        const world = relabel(await loadAll(session));
+        useLineUp.setState(world);
+        loaded();
       } catch (e) {
-        useSync.setState({ ready: true, error: problem(e) });
+        failed(e);
       }
     } while (again);
   })().finally(() => {
@@ -146,13 +181,14 @@ const blank = (name = ''): Partial<State> => ({
 /** Signed in (or still signed in from last time): find out who this is and load their world. */
 export async function begin(uid: string, who: Who) {
   setMe(uid);
+  lastWho = who;
   try {
     const session = await loadSession(who);
     useLineUp.setState({ ...blank(session.name), session, themePref: useLineUp.getState().themePref });
     if (session.userId) await refresh();
-    else useSync.setState({ ready: true, error: null });
+    else loaded();
   } catch (e) {
-    useSync.setState({ ready: true, error: problem(e) });
+    failed(e);
   }
 }
 
@@ -166,10 +202,11 @@ export function reloadSession() {
 /** Signed out, here or on another device. */
 export function end() {
   setMe(null);
+  lastWho = null;
   toServer.clear();
   toPhone.clear();
   useLineUp.setState({ ...blank(), session: null });
-  useSync.setState({ ready: true, error: null });
+  loaded();
 }
 
 /* ---------- Sign in ---------- */

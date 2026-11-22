@@ -23,7 +23,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useSync } from '@/backend/status';
 import type { Result } from '@/data/types';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useLineUp } from '@/store/useLineUp';
 import { avatarTint, color, font, grad, radius, size, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
@@ -115,6 +117,7 @@ export function Screen({
   const insets = useSafeAreaInsets();
   const top = (
     <>
+      <SyncBanner />
       {back || right ? (
         <View style={styles.topBar}>
           {back ? <IconButton icon="arrow-left" label="Back" onPress={goBack} /> : <View />}
@@ -640,14 +643,52 @@ export function StatTile({ icon, value, label, hint, tone }: { icon: IconName; v
 
 /* ---------- Feedback ---------- */
 
+/**
+ * Says so when the phone couldn't load from the server (offline, a slow
+ * connection, the server down), so an empty list never pretends there's
+ * nothing there. Tries again by itself (sync.ts); this offers it now. Live
+ * mode only: the demo never sets an error.
+ */
+export function SyncBanner() {
+  const error = useSync((s) => s.error);
+  const retrying = useSync((s) => s.retrying);
+  const retry = useSync((s) => s.retry);
+  if (!error) return null;
+  return (
+    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.syncBanner}>
+      <Icon name="wifi-off" size={18} tint={color.warn} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Txt v="label" tint={color.warn}>
+          Not up to date
+        </Txt>
+        <Txt v="caption">{error}</Txt>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ busy: retrying, disabled: retrying }}
+        disabled={retrying}
+        hitSlop={10}
+        onPress={() => {
+          tap();
+          retry();
+        }}>
+        <Txt v="label" tint={color.accent}>
+          {retrying ? 'Trying…' : 'Try again'}
+        </Txt>
+      </Pressable>
+    </View>
+  );
+}
+
 /** A bottom sheet. Tap outside or the close button to dismiss. */
 export function Sheet({ open, title, onClose, children, dark }: { open: boolean; title: string; onClose: () => void; children: ReactNode; dark?: boolean }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+  const reduced = useReducedMotion();
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={open} transparent animationType={reduced ? 'fade' : 'slide'} onRequestClose={onClose} statusBarTranslucent>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Pressable accessibilityLabel="Close" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: color.scrim }]} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: color.scrim }]} />
         <View
           accessibilityViewIsModal
           style={[styles.sheet, dark && { backgroundColor: color.board }, { paddingBottom: insets.bottom + space.lg, maxHeight: height * 0.85 }]}>
@@ -670,14 +711,17 @@ export function Sheet({ open, title, onClose, children, dark }: { open: boolean;
 export function ToastHost() {
   const toast = useLineUp((s) => s.toast);
   const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
   const [y] = useState(() => new Animated.Value(-120));
   useEffect(() => {
     if (!toast) return;
     const native = Platform.OS !== 'web';
-    Animated.spring(y, { toValue: 0, useNativeDriver: native, damping: 18 }).start();
-    const t = setTimeout(() => Animated.timing(y, { toValue: -140, duration: 180, useNativeDriver: native }).start(), 3200);
+    // Less motion: it appears and goes, without sliding.
+    if (reduced) y.setValue(0);
+    else Animated.spring(y, { toValue: 0, useNativeDriver: native, damping: 18 }).start();
+    const t = setTimeout(() => (reduced ? y.setValue(-140) : Animated.timing(y, { toValue: -140, duration: 180, useNativeDriver: native }).start()), 3200);
     return () => clearTimeout(t);
-  }, [toast, y]);
+  }, [toast, y, reduced]);
   if (!toast) return null;
   return (
     <Animated.View
@@ -804,6 +848,17 @@ const styles = themed(() => StyleSheet.create({
   sheet: { backgroundColor: color.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet },
   grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: color.lineStrong, marginTop: space.sm },
   sheetHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.lg, paddingRight: space.sm, paddingTop: space.sm, paddingBottom: space.xs },
+  syncBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: color.warn,
+    backgroundColor: color.warnSoft,
+  },
   toast: {
     position: 'absolute',
     left: space.lg,

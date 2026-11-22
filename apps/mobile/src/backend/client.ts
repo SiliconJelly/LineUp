@@ -42,6 +42,7 @@ export function db(): SupabaseClient {
 export function problem(e: unknown): string {
   const m = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : '';
   if (/Failed to fetch|Network request failed|NetworkError/i.test(m)) return 'You’re offline. Check your connection and try again.';
+  if ((e instanceof Error && e.name === 'AbortError') || /aborted/i.test(m)) return 'The connection is too slow right now. Try again.';
   if (/JWT|not authenticated|Sign in first/i.test(m)) return 'Your sign-in expired. Sign in again.';
   if (/permission denied|row-level security/i.test(m)) return 'You don’t have access to that.';
   return m || 'Something went wrong. Try again.';
