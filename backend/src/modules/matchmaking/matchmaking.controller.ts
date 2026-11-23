@@ -16,3 +16,14 @@ export const requestTeam = handle(s.teamRequestBody, 'Pick a team.', ({ db, uid,
 export const openDm = handle(s.playerBody, 'That person couldn’t be found.', ({ db, input }) => mm.openDm(db, input.player));
 export const send = handle(s.messageBody, 'Write a message.', ({ db, uid, input }) => mm.send(db, uid, input.chat, input.body));
 export const markRead = handle(s.chatParam, 'Pick a chat.', ({ db, uid, input }) => mm.markRead(db, uid, input.chat));
+
+export const holdSlot = handle(s.holdBody, 'Pick a turf and an hour.', ({ db, input }) => mm.holdSlot(db, input));
+export const setMaxPlayers = handle(s.maxPlayersBody, 'Pick a number of players.', ({ db, input }) => mm.setMaxPlayers(db, input.booking, input.players));
+export const leaveSlot = handle(s.bookingParam, 'Pick a game.', ({ db, input }) => mm.leaveSlot(db, input.booking));
+export const giveUpSeat = handle(s.bookingParam, 'Pick a game.', ({ db, input }) => mm.giveUpSeat(db, input.booking));
+export const payForFriend = handle(s.friendBody, 'Add your friend’s name.', ({ db, input }) => mm.payForFriend(db, input.booking, input.guestName));
+export const cancelSlot = handle(s.bookingParam, 'Pick a game.', ({ db, input }) => mm.cancelSlot(db, input.booking));
+export const requestSeat = handle(s.seatRequestBody, 'Pick a game.', ({ db, input }) => mm.requestSeat(db, input.lobby, input.note));
+export const inviteToSlot = handle(s.seatInviteBody, 'Pick who to invite.', ({ db, input }) => mm.inviteToSlot(db, input.lobby, input.player));
+export const answerSeatRequest = handle(s.answerBody, 'Say yes or no.', ({ db, input }) => mm.answerSeatRequest(db, input.id, input.approve));
+export const withdrawSeatRequest = handle(s.requestParam, 'Pick a request.', ({ db, input }) => mm.withdrawSeatRequest(db, input.id));

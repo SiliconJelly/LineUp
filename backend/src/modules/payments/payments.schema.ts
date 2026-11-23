@@ -1,7 +1,8 @@
 /** Request shapes for the payments module, validated at the edge with zod. */
 import { z } from 'zod';
 
-export const purpose = z.enum(['booking', 'membership', 'entry', 'desk', 'topup']);
+/** share: one player's seat in a shared slot (ref = the share's id). */
+export const purpose = z.enum(['booking', 'membership', 'entry', 'desk', 'topup', 'share']);
 
 /**
  * Start a payment. With a database the price comes from `order` (the server

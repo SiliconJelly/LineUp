@@ -53,6 +53,6 @@ test('health says whether jobs can run', async () => {
 });
 
 test('only the known jobs can be named', () => {
-  for (const job of ['tick', 'refunds', 'reconcile']) assert.equal(jobParam.safeParse({ job }).success, true);
+  for (const job of ['tick', 'refunds', 'reconcile', 'payouts']) assert.equal(jobParam.safeParse({ job }).success, true);
   for (const job of ['', 'drop_table', 'TICK', '../world']) assert.equal(jobParam.safeParse({ job }).success, false);
 });

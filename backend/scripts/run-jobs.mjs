@@ -3,7 +3,7 @@
  * project in backend/.env, the same way POST /api/jobs/<name> does on the
  * deployed server (and records each run in `jobs`).
  *
- *   npm run jobs -- --yes                   tick, refunds, reconcile
+ *   npm run jobs -- --yes                   tick, refunds, reconcile, payouts
  *   npm run jobs -- --yes refunds           one of them
  *   npm run jobs -- --status                last runs only, changes nothing
  *

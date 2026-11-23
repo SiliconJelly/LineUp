@@ -107,5 +107,5 @@ export const hour = z.coerce.number().int().min(0).max(23);
 export const lat = z.number().min(-90).max(90);
 export const lng = z.number().min(-180).max(180);
 export const payMethod = z.enum(['Cash', 'bKash', 'Nagad', 'Rocket', 'Card', 'Bank', 'Bangla QR', 'LineUp wallet']);
-export const paymentPurpose = z.enum(['booking', 'membership', 'entry', 'desk', 'topup']);
+export const paymentPurpose = z.enum(['booking', 'membership', 'entry', 'desk', 'topup', 'share']);
 export const taka = z.number().int().min(0).max(1_000_000);

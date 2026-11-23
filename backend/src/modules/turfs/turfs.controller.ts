@@ -21,3 +21,4 @@ export const removeReferee = handle(s.removeRefereeBody, 'Pick a referee.', ({ d
 
 export const addMember = handle(s.addMemberBody, 'Enter the member’s name, number and plan.', ({ db, input }) => turfs.addMember(db, input));
 export const recordPayment = handle(s.memberPaymentBody, 'Pick how they paid.', ({ db, input }) => turfs.recordPayment(db, input.member, input.method));
+export const declineHold = handle(s.declineHoldBody, 'Say why in a few words.', ({ db, input }) => turfs.declineHold(db, input.booking, input.reason));

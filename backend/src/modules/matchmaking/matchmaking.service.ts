@@ -8,7 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { z } from 'zod';
 import { done, rpc } from '../../lib/http.js';
 import { HttpError } from '../../middleware/error.js';
-import type { hostBody } from './matchmaking.schema.js';
+import type { holdBody, hostBody } from './matchmaking.schema.js';
 
 /* ---------- Open games ---------- */
 
@@ -82,4 +82,66 @@ export async function send(db: SupabaseClient, uid: string, chat: string, body: 
 
 export async function markRead(db: SupabaseClient, uid: string, chat: string) {
   done(await db.from('chat_members').update({ last_read_at: new Date().toISOString() }).match({ chat_id: chat, profile_id: uid }));
+}
+
+/* ---------- Shared slots ---------- */
+// Holding a slot by paying a share, asking and approving, and the seat moves.
+// Every rule (who may, how much, until when) is in the SQL functions of
+// migration 012; these only pass the caller's request on.
+
+type HoldRow = { booking_id: string; lobby_id: string; share_id: string; amount: number };
+
+/** Holds a slot for the caller. They then pay `share` (purpose 'share') within 15 minutes. */
+export async function holdSlot(db: SupabaseClient, h: z.infer<typeof holdBody>) {
+  const rows = await rpc<HoldRow[]>(db, 'hold_slot', {
+    t: h.turf,
+    n: h.night,
+    h: h.hour,
+    format: h.format ?? null,
+    level: h.level,
+    wants: h.wants,
+    note: h.note,
+  });
+  const r = rows[0];
+  return { booking: r.booking_id, lobby: r.lobby_id, share: r.share_id, amount: r.amount };
+}
+
+export async function setMaxPlayers(db: SupabaseClient, booking: string, players: number) {
+  await rpc(db, 'set_max_players', { b: booking, n: players });
+}
+
+export async function leaveSlot(db: SupabaseClient, booking: string) {
+  await rpc(db, 'leave_slot', { b: booking });
+}
+
+export async function giveUpSeat(db: SupabaseClient, booking: string) {
+  await rpc(db, 'give_up_seat', { b: booking });
+}
+
+/** An extra seat in the caller's name for a friend who isn't on LineUp. Pay `share` next. */
+export async function payForFriend(db: SupabaseClient, booking: string, guestName: string) {
+  return { share: await rpc<string>(db, 'pay_for_friend', { b: booking, guest: guestName }) };
+}
+
+/** The booker cancels before it's confirmed: every share goes back the way it was paid. */
+export async function cancelSlot(db: SupabaseClient, booking: string) {
+  await rpc(db, 'cancel_booking', { b: booking });
+}
+
+export async function requestSeat(db: SupabaseClient, lobby: string, note: string) {
+  return { id: await rpc<string>(db, 'request_seat', { l: lobby, note }) };
+}
+
+/** A pre-approved invite: the player only has to pay. Null when it can't reach them. */
+export async function inviteToSlot(db: SupabaseClient, lobby: string, player: string) {
+  return { id: await rpc<string | null>(db, 'invite_to_slot', { l: lobby, p: player }) };
+}
+
+/** The booker's yes (the new seat to pay for) or no (null). */
+export async function answerSeatRequest(db: SupabaseClient, request: string, approve: boolean) {
+  return { share: await rpc<string | null>(db, 'answer_seat_request', { r: request, approve }) };
+}
+
+export async function withdrawSeatRequest(db: SupabaseClient, request: string) {
+  await rpc(db, 'withdraw_seat_request', { r: request });
 }

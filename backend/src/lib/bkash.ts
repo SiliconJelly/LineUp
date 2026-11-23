@@ -219,4 +219,72 @@ export class Bkash {
       throw e;
     }
   }
+
+  /**
+   * Gives back (part of) a completed payment. bKash's advice: if this doesn't
+   * answer within 30 seconds, ask refundStatus before trying again, since the
+   * refund may have gone through. So a timeout is thrown, never retried here.
+   */
+  async refund(i: { paymentId: string; trxId: string; amount: number; reason: string; sku: string }): Promise<RefundAnswer> {
+    try {
+      return readRefund(
+        (await this.authed('refund/payment/transaction', {
+          paymentId: i.paymentId,
+          trxId: i.trxId,
+          refundAmount: i.amount.toFixed(2),
+          sku: i.sku.replace(/[<>&]/g, '').slice(0, 255) || 'lineup',
+          reason: i.reason.replace(/[<>&]/g, '').slice(0, 255) || 'Refund',
+        })) as RefundReply,
+      );
+    } catch (e) {
+      // bKash answered with a reason: that's final for this attempt.
+      if (e instanceof BkashError && e.code) return { outcome: 'refused', error: e.message, retry: !REFUND_FINAL.has(e.code) };
+      throw e;
+    }
+  }
+
+  /** The refunds bKash has made against a payment, by its paymentId and original trxId. */
+  async refundStatus(i: { paymentId: string; trxId: string }): Promise<RefundState> {
+    return readRefundStatus((await this.authed('refund/payment/status', { paymentId: i.paymentId, trxId: i.trxId })) as RefundStatusReply);
+  }
+}
+
+/* ---------- Refunds (developer.bka.sh/docs/refund, /refund-status, /refund-error-codes) ---------- */
+//
+// API v2, under the same base URL as checkout:
+//   refund/payment/transaction  { paymentId, trxId, refundAmount, sku, reason }
+//                               → { originalTrxId, refundTrxId, refundTransactionStatus: "Completed", refundAmount, completedTime, ... }
+//   refund/payment/status       { paymentId, trxId }
+//                               → { originalTrxId, refundTransactions: [{ refundTrxId, refundTransactionStatus, refundAmount, completedTime }] }
+// Errors come back as { externalCode, errorMessageEn }. Up to 10 refunds per
+// payment within 60 days, and no duplicate within 10 minutes.
+
+/** Refusals that won't change by asking again. The rest (2023 low balance, 2079 token, 2127 not completed) may. */
+const REFUND_FINAL = new Set(['2071', '2072', '2073', '2074', '2075', '2076', '2077', '2078', '2080', '2081', '2082', '3045']);
+
+/** The same shapes as SSLCommerz's refund answers (lib/sslcommerz.ts). */
+export type RefundAnswer =
+  | { outcome: 'sent'; ref?: string }
+  | { outcome: 'done'; ref?: string }
+  | { outcome: 'refused'; error: string; retry: boolean };
+/** none: bKash has no refund for this payment at all. */
+export type RefundState = { state: 'done' | 'pending' | 'none'; ref?: string };
+
+type RefundReply = { refundTrxId?: string; refundTrxID?: string; refundTransactionStatus?: string; transactionStatus?: string };
+type RefundStatusReply = { refundTransactions?: RefundReply[] } & RefundReply;
+
+export function readRefund(d: RefundReply): RefundAnswer {
+  const ref = s(d.refundTrxId) ?? s(d.refundTrxID);
+  const status = d.refundTransactionStatus ?? d.transactionStatus;
+  if (status === 'Completed') return { outcome: 'done', ref };
+  // Accepted but not completed yet: refundStatus will tell.
+  return { outcome: 'sent', ref };
+}
+
+export function readRefundStatus(d: RefundStatusReply): RefundState {
+  const list = d.refundTransactions ?? (s(d.refundTrxId) ?? s(d.refundTrxID) ? [d] : []);
+  if (!list.length) return { state: 'none' };
+  const done = list.find((r) => (r.refundTransactionStatus ?? r.transactionStatus) === 'Completed');
+  if (done) return { state: 'done', ref: s(done.refundTrxId) ?? s(done.refundTrxID) };
+  return { state: 'pending', ref: s(list[0].refundTrxId) ?? s(list[0].refundTrxID) };
 }

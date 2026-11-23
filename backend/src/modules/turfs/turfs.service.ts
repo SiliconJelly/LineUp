@@ -63,6 +63,11 @@ export async function book(db: SupabaseClient, b: z.infer<typeof bookBody>) {
   return { id: await rpc<string>(db, 'book_slot', { t: b.turf, n: b.night, h: b.hour, team: b.team ?? null }) };
 }
 
+/** Staff decline a shared slot's hold, as an exception: everyone is refunded the way they paid. */
+export async function declineHold(db: SupabaseClient, booking: string, reason: string) {
+  await rpc(db, 'decline_hold', { b: booking, reason });
+}
+
 export async function markPaid(db: SupabaseClient, booking: string, method: string) {
   await rpc(db, 'mark_booking_paid', { b: booking, method });
 }

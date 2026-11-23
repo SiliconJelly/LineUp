@@ -144,3 +144,89 @@ export async function verify(c: GatewayConfig, tranId: string, fetcher: typeof f
   if (!res.ok) throw new Error(`SSLCommerz status check failed (${res.status})`);
   return readTransactions((await res.json()) as { APIConnect?: string; element?: Txn[] }, tranId);
 }
+
+/* ---------- Refunds (developer.sslcommerz.com/doc/v4, "Refund API") ---------- */
+//
+// Both calls are GETs to the same validator endpoint as the status check:
+//   initiate  bank_tran_id, refund_trans_id, refund_amount, refund_remarks, refe_id
+//             → { APIConnect, bank_tran_id, trans_id, refund_ref_id, status: success | failed | processing, errorReason }
+//   status    refund_ref_id
+//             → { APIConnect, bank_tran_id, tran_id, refund_ref_id, initiated_on, refunded_on, status: refunded | processing | cancelled, errorReason }
+// Live calls only work from a server IP registered with SSLCommerz.
+
+export type RefundInput = {
+  /** SSLCommerz's id for the money movement we're returning: the payment's provider_txn_id. */
+  bankTranId: string;
+  amount: number;
+  /** Why, in words (SSLCommerz requires it; 255 characters at most). */
+  remarks: string;
+  /** Our own reference for reconciliation (refe_id, 50 at most): the refunds row id. */
+  refId: string;
+  /**
+   * Our unique id for this refund (refund_trans_id, 30 at most; required since
+   * February 2025). One refund per payment, so "R" + the payment's merchant_txn_id.
+   */
+  refundTransId: string;
+};
+
+/** What a refund request came to. "sent": SSLCommerz took it and is processing it. */
+export type RefundAnswer =
+  | { outcome: 'sent'; ref?: string }
+  | { outcome: 'done'; ref?: string }
+  | { outcome: 'refused'; error: string; retry: boolean };
+
+type RefundReply = { APIConnect?: string; status?: string; refund_ref_id?: string; errorReason?: string };
+
+/**
+ * Reads SSLCommerz's answer to a refund request. "processing" means one was
+ * already started for this transaction, so it counts as sent, never as a
+ * reason to send again. A connection that wasn't accepted (bad credentials,
+ * inactive store) started nothing, so it can be retried once that's fixed.
+ */
+export function readRefund(data: RefundReply): RefundAnswer {
+  if (data.APIConnect !== 'DONE') {
+    return { outcome: 'refused', error: `SSLCommerz refused the refund request (${data.APIConnect ?? 'no answer'})`, retry: data.APIConnect !== 'INVALID_REQUEST' };
+  }
+  const ref = data.refund_ref_id || undefined;
+  if (data.status === 'success' || data.status === 'processing') return { outcome: 'sent', ref };
+  return { outcome: 'refused', error: data.errorReason || `SSLCommerz couldn’t start the refund (${data.status ?? 'no status'})`, retry: false };
+}
+
+/** Sends one refund to SSLCommerz. Throws only when the outcome is unknown (no answer, or not JSON). */
+export async function refund(c: GatewayConfig, r: RefundInput, fetcher: typeof fetch = fetch): Promise<RefundAnswer> {
+  const q = new URLSearchParams({
+    bank_tran_id: r.bankTranId,
+    refund_trans_id: r.refundTransId.slice(0, 30),
+    refund_amount: r.amount.toFixed(2),
+    refund_remarks: r.remarks.slice(0, 255) || 'Refund',
+    refe_id: r.refId.slice(0, 50),
+    store_id: c.storeId,
+    store_passwd: c.storePassword,
+    format: 'json',
+    v: '1',
+  });
+  const res = await fetcher(`${base(c)}/validator/api/merchantTransIDvalidationAPI.php?${q}`);
+  if (!res.ok) throw new Error(`SSLCommerz refund request failed (${res.status})`);
+  return readRefund((await res.json()) as RefundReply);
+}
+
+/** Where a refund has got to. "done": the money is back with the payer. */
+export type RefundState = { state: 'done' | 'pending' | 'cancelled'; ref?: string; error?: string };
+
+type RefundStatusReply = RefundReply & { refunded_on?: string };
+
+export function readRefundStatus(data: RefundStatusReply): RefundState {
+  if (data.APIConnect !== 'DONE') throw new Error(`SSLCommerz refused the refund status check (${data.APIConnect ?? 'no answer'})`);
+  const ref = data.refund_ref_id || undefined;
+  if (data.status === 'refunded') return { state: 'done', ref };
+  if (data.status === 'cancelled') return { state: 'cancelled', ref, error: data.errorReason || 'SSLCommerz cancelled the refund' };
+  return { state: 'pending', ref };
+}
+
+/** Asks SSLCommerz about a refund it accepted, by the refund_ref_id it gave us. */
+export async function refundStatus(c: GatewayConfig, refundRefId: string, fetcher: typeof fetch = fetch): Promise<RefundState> {
+  const q = new URLSearchParams({ refund_ref_id: refundRefId, store_id: c.storeId, store_passwd: c.storePassword, format: 'json' });
+  const res = await fetcher(`${base(c)}/validator/api/merchantTransIDvalidationAPI.php?${q}`);
+  if (!res.ok) throw new Error(`SSLCommerz refund status check failed (${res.status})`);
+  return readRefundStatus((await res.json()) as RefundStatusReply);
+}

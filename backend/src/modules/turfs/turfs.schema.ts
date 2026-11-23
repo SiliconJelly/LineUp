@@ -42,3 +42,10 @@ export const addMemberBody = turfParam.extend({
   method: payMethod,
 });
 export const memberPaymentBody = z.object({ member: id, method: payMethod });
+
+/** The turf can't take a held slot after all (closed, maintenance). The players see the reason. */
+export const declineHoldBody = z.object({
+  turf: id,
+  booking: id,
+  reason: z.string().trim().min(3, 'Say why in a few words. The players see it.').max(200, 'Keep it under 200 letters.'),
+});

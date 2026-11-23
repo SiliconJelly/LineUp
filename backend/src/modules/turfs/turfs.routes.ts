@@ -14,6 +14,8 @@
  *   POST   /bookings/:booking/arrivals     { player }                              staff
  *   POST   /bookings/:booking/checkin      { lat, lng }                            the player, at the turf
  *
+ *   POST   /:turf/holds/:booking/decline   { reason }                              staff, an exception: everyone refunded
+ *
  *   POST   /:turf/referees                 { name, phone, fee? }   → { id }        staff
  *   DELETE /:turf/referees/:referee                                                staff
  *   POST   /:turf/members                  { plan, name, phone, player?, method } → { id }   staff
@@ -40,6 +42,7 @@ turfsRoutes.post('/', c.register);
 turfsRoutes.patch('/:turf', c.setPrice);
 turfsRoutes.post('/:turf/claim', c.claim);
 turfsRoutes.post('/:turf/bookings', c.book);
+turfsRoutes.post('/:turf/holds/:booking/decline', c.declineHold);
 turfsRoutes.post('/:turf/referees', c.addReferee);
 turfsRoutes.delete('/:turf/referees/:referee', c.removeReferee);
 turfsRoutes.post('/:turf/members', c.addMember);

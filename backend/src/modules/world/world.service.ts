@@ -36,7 +36,8 @@ const daysAgo = (n: number) => new Date(Date.now() - n * 86400_000).toISOString(
 export const GAME_COLS =
   'id, booking_id, fixture_id, turf_id, run_by, referee_id, format, mode, side_a, side_b, teams, status, period, banked_ms, running_since, best_id, result, started_at, ended_at, submitted_at, confirmed_at';
 export const EVENT_COLS = 'id, game_id, type, side, player_id, assist_id, victim_id, in_id, detail, period, clock_ms';
-const PROFILE_COLS = 'id, role, name, handle, area, position, foot, bio, availability, looking_for, kit, number, photo_url';
+const SHARE_COLS = 'id, booking_id, profile_id, guest_name, request_id, amount, status, pay_until, paid_at, rebate, refund_reason, created_at';
+const PROFILE_COLS ='id, role, name, handle, area, position, foot, bio, availability, looking_for, kit, number, photo_url';
 
 /** Who the caller is: their profile, the turf they run, or the referee record linked to them. */
 export async function session(db: SupabaseClient, uid: string) {
@@ -151,14 +152,48 @@ export async function world(db: SupabaseClient, uid: string, { night, turf }: Wo
     db.from('vending_machines').select('id, turf_id, name, firmware, fault, last_seen_at').then(rows<Row>),
   ]);
 
+  // Shared slots (migration 012): open listings over the next two weeks plus
+  // any the caller has a seat or an ask in (full or released too), each with
+  // the slot's public state; the caller's asks and the asks to slots they
+  // booked; their refunds; and, for an owner, what LineUp owes their turf.
+  const [openSlots, seatRequests, refunds, payouts] = await Promise.all([
+    rpc<({ id: string; host_id: string } & Row)[]>(db, 'slot_listings', { since: night, until: shiftNight(night, 14) }),
+    db
+      .from('seat_requests')
+      .select('id, lobby_id, booking_id, profile_id, kind, status, note, expires_at, decided_at, created_at')
+      .gte('created_at', daysAgo(14))
+      .order('created_at', { ascending: false })
+      .limit(300)
+      .then(rows<{ profile_id: string } & Row>),
+    db
+      .from('refunds')
+      .select('id, payment_id, share_id, amount, reason, via, status, created_at, done_at')
+      .eq('profile_id', uid)
+      .gte('created_at', daysAgo(60))
+      .then(rows<Row>),
+    myTurfs.then((ids) =>
+      ids.length
+        ? db
+            .from('payouts')
+            .select('id, turf_id, booking_id, amount, due_on, status, method, reference, sent_at, created_at')
+            .in('turf_id', ids)
+            .order('due_on', { ascending: false })
+            .limit(200)
+            .then(rows<Row>)
+        : ([] as Row[]),
+    ),
+  ]);
+
   const bookingIds = bookings.map((b) => b.id);
+  const sharedBookingIds = bookings.filter((b) => b.mode === 'shared').map((b) => b.id);
   const fixtureIds = fixtures.map((f) => f.id);
-  const lobbyIds = lobbies.map((l) => l.id);
+  const lobbyIds = uniq([...lobbies.map((l) => l.id), ...openSlots.map((l) => l.id)]);
   const chatIds = uniq(chatMembers.map((m) => m.chat_id));
 
-  // Wave 2: who's in the open games, the games behind bookings and fixtures, and chat history.
+  // Wave 2: who's in the open games, the games behind bookings and fixtures, chat history, and the seats in shared slots.
   type GameRow = { id: string; side_a: string[]; side_b: string[] } & Row;
-  const [lobbyPlayers, byBooking, byFixture, mine, chats, messages, turfReferees] = await Promise.all([
+  type ShareRow = { id: string; profile_id: string | null } & Row;
+  const [lobbyPlayers, byBooking, byFixture, mine, chats, messages, turfReferees, slotShares, myShares] = await Promise.all([
     inChunks<{ profile_id: string } & Row>(lobbyIds, (c) => db.from('lobby_players').select('lobby_id, profile_id, invited, joined_at').in('lobby_id', c) as never),
     inChunks<GameRow>(bookingIds, (c) => db.from('games').select(GAME_COLS).in('booking_id', c) as never),
     inChunks<GameRow>(fixtureIds, (c) => db.from('games').select(GAME_COLS).in('fixture_id', c) as never),
@@ -173,7 +208,11 @@ export async function world(db: SupabaseClient, uid: string, { night, turf }: Wo
     inChunks<Row>(chatIds, (c) => db.from('messages').select('id, chat_id, from_id, body, created_at').in('chat_id', c).order('created_at', { ascending: false }).limit(500) as never),
     // An owner also sees the phone numbers of their own referees.
     turf ? rpc<Row[]>(db, 'turf_referees', { t: turf }) : Promise.resolve([] as Row[]),
+    inChunks<ShareRow>(sharedBookingIds, (c) => db.from('booking_shares').select(SHARE_COLS).in('booking_id', c) as never),
+    // Seats the caller is paying for in slots they can't see yet (approved, not paid).
+    db.from('booking_shares').select(SHARE_COLS).eq('profile_id', uid).gte('created_at', daysAgo(30)).then(rows<ShareRow>),
   ]);
+  const shares = [...new Map([...slotShares, ...myShares].map((s) => [s.id, s])).values()];
   const games = [...new Map([...byBooking, ...byFixture, ...mine].map((g) => [g.id, g])).values()];
   const gameIds = games.map((g) => g.id);
 
@@ -183,6 +222,9 @@ export async function world(db: SupabaseClient, uid: string, { night, turf }: Wo
     ...teamMembers.map((m) => m.profile_id),
     ...teams.map((t) => t.captain_id),
     ...lobbies.map((l) => l.host_id),
+    ...openSlots.map((l) => l.host_id),
+    ...seatRequests.map((r) => r.profile_id),
+    ...shares.map((s) => s.profile_id),
     ...lobbyPlayers.map((p) => p.profile_id),
     ...bookingPlayers.map((p) => p.profile_id),
     ...games.flatMap((g) => [...(g.side_a ?? []), ...(g.side_b ?? [])]),
@@ -230,6 +272,11 @@ export async function world(db: SupabaseClient, uid: string, { night, turf }: Wo
     events,
     profiles,
     stats,
+    openSlots,
+    shares,
+    seatRequests,
+    refunds,
+    payouts,
   };
 }
 
