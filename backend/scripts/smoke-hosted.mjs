@@ -630,17 +630,18 @@ try {
 
   /* ---------- Shared slots (migration 012; docs/SOLO-PLAY.md) ---------- */
 
-  // Three nights out, so the 48-hour clock applies. The smoke turf is 5-a-side at ৳2,000: ৳200 each.
+  // Three nights out, so the 48-hour clock applies. The smoke turf is 5-a-side, so the share is its price ÷ 10.
   const SHARED_NIGHT = night(3);
+  const SHARE = Math.ceil((await admin.from('turfs').select('price_per_hour').eq('id', turf).single()).data.price_per_hour / 10);
   for (const k of ['p1', 'p2']) await admin.from('wallet_ledger').insert({ profile_id: uids[k], amount: 400, kind: 'topup', title: 'Smoke points', method: 'bKash' });
   const p1Points = await balance(uids.p1);
   const p2Points = await balance(uids.p2);
   const held = await call(p1, 'POST', '/api/matchmaking/slots', { turf, night: SHARED_NIGHT, hour: 21, note: 'Smoke split' });
-  ok('shared: a player holds a slot by paying a share of the price', held.status === 200 && held.body.amount === 200 && typeof held.body.share === 'string', held.body);
+  ok('shared: a player holds a slot by paying a share of the price', held.status === 200 && held.body.amount === SHARE && typeof held.body.share === 'string', held.body);
   const early2 = await call(p2, 'POST', `/api/matchmaking/lobbies/${held.body.lobby}/requests`, {});
   ok('shared: nobody asks before the booker has paid (readable)', early2.status === 400 && /isn.t taking players/.test(early2.body.error ?? ''), early2.body);
   const holdPaid = await call(p1, 'POST', '/api/wallet/pay', { purpose: 'share', ref: held.body.share });
-  ok('shared: the booker pays their share with points', holdPaid.status === 200 && (await balance(uids.p1)) === p1Points - 200, holdPaid.body);
+  ok('shared: the booker pays their share with points', holdPaid.status === 200 && (await balance(uids.p1)) === p1Points - SHARE, holdPaid.body);
   const asked = await call(p2, 'POST', `/api/matchmaking/lobbies/${held.body.lobby}/requests`, { note: 'Can play MID' });
   ok('shared: another player asks to join', asked.status === 200 && typeof asked.body.id === 'string', asked.body);
   const wrongAnswer = await call(p2, 'POST', `/api/matchmaking/requests/${asked.body.id}/answer`, { approve: true });
@@ -648,13 +649,13 @@ try {
   const yes = await call(p1, 'POST', `/api/matchmaking/requests/${asked.body.id}/answer`, { approve: true });
   ok('shared: the booker approves, which opens a seat to pay for', yes.status === 200 && typeof yes.body.share === 'string', yes.body);
   const seatPaid = await call(p2, 'POST', '/api/wallet/pay', { purpose: 'share', ref: yes.body.share });
-  ok('shared: the player pays the same share', seatPaid.status === 200 && (await balance(uids.p2)) === p2Points - 200, seatPaid.body);
+  ok('shared: the player pays the same share', seatPaid.status === 200 && (await balance(uids.p2)) === p2Points - SHARE, seatPaid.body);
   const wShared = await call(p1, 'GET', '/api/world', undefined, { night: SHARED_NIGHT });
   const heldRow = wShared.body.bookings?.find((b) => b.id === held.body.booking);
   ok('world: the booker sees the hold, its deadline and both seats', heldRow?.hold_status === 'held' && !!heldRow.pay_by && (wShared.body.shares ?? []).filter((s) => s.booking_id === held.body.booking && s.status === 'paid').length === 2, { heldRow, shares: wShared.body.shares });
   ok('world: and the ask they answered', !!wShared.body.seatRequests?.find((r) => r.id === asked.body.id && r.status === 'approved'));
   const wOpen = await call(owner, 'GET', '/api/world', undefined, { night: SHARED_NIGHT });
-  ok('world: the listing shows 8 seats open at ৳200', !!wOpen.body.openSlots?.find((l) => l.id === held.body.lobby && l.needed === 8 && l.split_per_head === 200), wOpen.body.openSlots);
+  ok('world: the listing shows 8 seats open at the share', !!wOpen.body.openSlots?.find((l) => l.id === held.body.lobby && l.needed === 8 && l.split_per_head === SHARE && l.paid_seats === 2), wOpen.body.openSlots);
   const tooFew = await call(p1, 'POST', `/api/matchmaking/slots/${held.body.booking}/max`, { players: 8 });
   ok('shared: the maximum can’t go below two sides (readable)', tooFew.status === 400 && /At least 10/.test(tooFew.body.error ?? ''), tooFew.body);
   const markIt = await call(owner, 'POST', `/api/turfs/bookings/${held.body.booking}/paid`, { method: 'Cash' });
