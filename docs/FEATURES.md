@@ -27,6 +27,9 @@ Last updated 2026-11-23 (Day 7).
 | Set up the booked game (format, halves) | `booking/[id]/setup` | ✅ | |
 | Check in at the turf | `pass`, realtime | ✅ checked on hosted | The pass identifies you to the desk; it can't take money |
 | Open games: host, join, leave, cancel, invite, confirm | `host`, `lobby/[id]`, `join/[turfId]` | ✅ checked on hosted | |
+| Split a slot: hold it by paying a share, fill it within 48 hours ([SOLO-PLAY.md](SOLO-PLAY.md)) | `turf/[id]`, `lobby/[id]` | ✅ in `test:db`; not on hosted yet | Needs migration 012 on hosted. The booker approves everyone; extra players' money comes back as points at kick-off; every other refund is cash back |
+| Play now: a deck of slots to ask to join, my requests, the booker's request deck | `solo/index`, `solo/deck`, `requests`, `lobby/[id]/requests` | ✅ demo; live untested | No map, pools, teams or push yet (phases 4–6) |
+| Cash-back refunds through SSLCommerz and bKash | (job) | ✅ unit tests; sandbox untested | Bangla QR refunds are sent by staff. `npm run sandbox:gateways -- --yes --pay --refund` tries a real one |
 | Meet players: ask to connect, accept, team requests | `meet`, `player/[id]` | ✅ checked on hosted | |
 | Messages: direct and team chats, read receipts | `messages`, `chat/[id]` | ✅ checked on hosted | New messages arrive by realtime |
 | Games: results, confirm a result, pick the best player, stats | `game/[id]`, `match/[id]` | ✅ checked on hosted | Undisputed results count after a day (`tick` job, and pg_cron) |
@@ -47,6 +50,7 @@ Last updated 2026-11-23 (Day 7).
 | Members: walk-ins, cash payments | `owner/members`, `member/[id]` | ✅ checked on hosted |
 | Referees: add and remove by phone number | `owner/account` | ✅ checked on hosted |
 | Statements: who paid what, by week or month | `owner/statements` | ✅ |
+| Shared slots held via LineUp: progress, deadline, decline as an exception; LineUp payouts | `owner/index`, `owner/statements` | ✅ in `test:db`; not on hosted yet |
 | Shop: order status, stock | `owner/account` | ✅ checked on hosted |
 | Pair a drinks machine with the code on its screen | `owner/account` | ✅ checked on hosted |
 
@@ -74,10 +78,11 @@ A scheduler calls these with `CRON_SECRET`. Each run is recorded (`GET /api/jobs
 
 | Job | Every | What it does |
 | --- | --- | --- |
-| `tick` | 5 min | A QR nobody paid within 3 minutes goes back on sale at every machine, including machines that stopped polling. Results nobody disputed within a day count. |
-| `refunds` | 10 min | A paid drink that hasn't dropped 30 minutes after it was paid comes back as points. If the machine later reports the drop after all, the refund is taken back, once. |
+| `tick` | 5 min | A QR nobody paid within 3 minutes goes back on sale at every machine, including machines that stopped polling. Results nobody disputed within a day count. Shared slots: a hold whose booker didn't pay in 15 minutes, or that didn't fill by its deadline, goes back on sale with every share refunded; unpaid seats and unanswered asks expire; at kick-off the money above the price comes back as points; payouts waiting on the owner's verification fall due once it's approved. |
+| `refunds` | 10 min | A paid drink that hasn't dropped 30 minutes after it was paid comes back as points. If the machine later reports the drop after all, the refund is taken back, once. Cash-back refunds for shares are sent to SSLCommerz or bKash once each, and followed up until the gateway says they're done. |
 | `reconcile` | 10 min | SSLCommerz and bKash payments still pending 5 minutes after they started (up to 3 days) are asked about again, in case the IPN or the return never arrived. Only the gateway's "paid" settles one. |
+| `payouts` | daily | Lists what LineUp owes turfs today and where to send it. Staff send each one and mark it sent. |
 
 ## Not built yet
 
-Google Calendar sync for turfs, the web app (`apps/web` is a scaffold), a Bangla QR acquirer's adapter, and a run of the firmware on real hardware.
+Solo play phases 4–6 (the Google map, teams, pools, Fill seats, push notifications), Google Calendar sync for turfs, the web app (`apps/web` is a scaffold), a Bangla QR acquirer's adapter, and a run of the firmware on real hardware.
