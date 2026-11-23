@@ -133,6 +133,8 @@ export interface Lobby {
   holdUntil?: number;
   /** Players the host invited directly. */
   invitedIds?: string[];
+  /** The public listing of a shared slot (see SharedSlot). Those never show here. */
+  shared?: boolean;
 }
 
 export interface Tournament {
@@ -197,6 +199,8 @@ export interface Booking {
   /** Start hour (24h). Slots after midnight belong to the same night. */
   hour: number;
   rosterIds: string[];
+  /** Split between players through LineUp (a SharedSlot with the same id). The turf never takes this money itself. */
+  shared?: boolean;
   /** Players confirmed at the turf, by location or marked by the referee. */
   checkedInIds: string[];
   gameIds: string[];
@@ -352,7 +356,7 @@ export interface WalletTxn {
   /** Positive is money in, negative is money out, in taka. */
   amount: number;
   title: string;
-  kind: 'topup' | 'booking' | 'membership' | 'entry' | 'qr' | 'prize' | 'split' | 'shop' | 'refund';
+  kind: 'topup' | 'booking' | 'membership' | 'entry' | 'qr' | 'prize' | 'split' | 'shop' | 'refund' | 'share';
   method: WalletMethod;
   at: number;
   /** The gateway's transaction id, when the money moved through SSLCommerz. */
@@ -451,4 +455,121 @@ export interface Kyc {
   submittedAt: number;
   reviewedAt?: number;
   note?: string;
+}
+
+/* ---------- Shared slots: one player holds a slot by paying a share ---------- */
+
+/**
+ * A turf slot held by paying one share (price ÷ minimum players). LineUp holds
+ * the money. It's confirmed once the shares add up to the price, within 48
+ * hours of the first share (or 2 hours before kick-off); otherwise it's
+ * released and everyone gets their money back the way they paid.
+ * Its id is the booking's id.
+ */
+export interface SharedSlot {
+  id: string;
+  /** The public listing people ask to join through. */
+  lobbyId: string;
+  turfId: string;
+  /** The turf night, YYYY-MM-DD. */
+  night: string;
+  hour: number;
+  format: Format;
+  bookerId: string;
+  level: 'Casual' | 'Competitive';
+  wants: Position[];
+  note: string;
+  /** The turf's price for the slot, fixed when it was held. */
+  price: number;
+  /** What each player pays up front: ceil(price ÷ minPlayers). */
+  share: number;
+  minPlayers: number;
+  maxPlayers: number;
+  /** pending: the booker's own share isn't paid yet (15 minutes). */
+  status: 'pending' | 'held' | 'confirmed' | 'released';
+  createdAt: number;
+  heldAt?: number;
+  /** Fill it by then, or it goes back on sale and everyone is refunded. */
+  payBy?: number;
+  confirmedAt?: number;
+  releasedAt?: number;
+  releaseReason?: 'unpaid' | 'deadline' | 'cancelled' | 'declined';
+  releaseNote?: string;
+  /** Points back paid out at kick-off. */
+  settledAt?: number;
+  /**
+   * False for a listing you're not in: its shares are private, so seats come
+   * from `paidSeats`, as the listing says.
+   */
+  known: boolean;
+  /** Seats paid, as the listing says. Only used when `known` is false. */
+  paidSeats: number;
+}
+
+/** One seat paid (or waiting to be paid) in a shared slot. */
+export interface Share {
+  id: string;
+  slotId: string;
+  /** Who pays. For a guest seat, the friend who paid for them. Empty if their account was deleted. */
+  playerId: string;
+  /** A friend who isn't on LineUp. */
+  guestName?: string;
+  requestId?: string;
+  amount: number;
+  /**
+   * pending: approved, not paid yet. given_up: paid, the slot's confirmed, and
+   * the seat is offered to someone else. lapsed: not paid in time.
+   */
+  status: 'pending' | 'paid' | 'given_up' | 'lapsed' | 'refunding' | 'refunded';
+  payUntil: number;
+  paidAt?: number;
+  /** How it was paid, so a refund goes back the same way. */
+  method?: WalletMethod;
+  /** Points back at kick-off. */
+  rebate: number;
+  refundReason?: Refund['reason'];
+}
+
+/** Asking to join a shared slot (ask), or the booker asking you (invite). */
+export interface SeatRequest {
+  id: string;
+  lobbyId: string;
+  slotId: string;
+  playerId: string;
+  kind: 'ask' | 'invite';
+  status: 'pending' | 'approved' | 'declined' | 'expired' | 'withdrawn' | 'filled';
+  note: string;
+  expiresAt: number;
+  decidedAt?: number;
+  createdAt: number;
+}
+
+/** Money going back the way it was paid (bKash to bKash, card to card). Points come straight back as a wallet entry instead. */
+export interface Refund {
+  id: string;
+  shareId?: string;
+  amount: number;
+  reason: 'deadline' | 'declined' | 'cancelled' | 'left' | 'replaced' | 'filled' | 'late';
+  /** manual: a Bangla QR payment, refunded by LineUp staff by hand. */
+  via: 'sslcommerz' | 'bkash' | 'manual';
+  status: 'queued' | 'sending' | 'sent' | 'done' | 'failed';
+  /** How it was paid, when known, for the words ("to your bKash"). */
+  method?: WalletMethod;
+  createdAt: number;
+  doneAt?: number;
+}
+
+/** What LineUp owes a turf for a confirmed shared slot. */
+export interface Payout {
+  id: string;
+  turfId: string;
+  slotId: string;
+  amount: number;
+  /** YYYY-MM-DD: the next working day (Sunday to Thursday) after it was confirmed. */
+  dueOn: string;
+  /** held: the turf's verification isn't done yet. clawed_back: taken off the next payout after a decline. */
+  status: 'due' | 'held' | 'sent' | 'cancelled' | 'clawed_back';
+  method?: string;
+  reference?: string;
+  sentAt?: number;
 }

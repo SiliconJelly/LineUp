@@ -29,6 +29,19 @@ const alias = (local: string, remote: string) => {
 export const serverId = (id: string) => toServer.get(id) ?? id;
 export const phoneId = (id: string) => toPhone.get(id) ?? id;
 
+/** Records still being made on the server, by the phone's id. */
+const creating = new Map<string, Promise<unknown>>();
+/**
+ * The server's id for something made on this phone, once the server has
+ * made it. A share you pay for straight after holding a slot needs this:
+ * the pay sheet asks the server to charge for the server's share.
+ */
+export async function serverIdSoon(id: string): Promise<string> {
+  const p = creating.get(id);
+  if (p) await p.catch(() => undefined);
+  return serverId(id);
+}
+
 /** Puts the phone's ids back on records that came from the server. */
 function relabel(l: Loaded): Loaded {
   if (!toPhone.size) return l;
@@ -42,6 +55,11 @@ function relabel(l: Loaded): Loaded {
     lobbies: l.lobbies.map((x) => ({ ...x, id: phoneId(x.id), bookingId: x.bookingId && phoneId(x.bookingId) })),
     games: Object.fromEntries(Object.values(l.games).map((g) => [g.id, { ...g, bookingId: g.bookingId && phoneId(g.bookingId) }])),
     orders: rekey(l.orders),
+    slots: Object.fromEntries(Object.values(l.slots).map((x) => [phoneId(x.id), { ...x, id: phoneId(x.id), lobbyId: phoneId(x.lobbyId) }])),
+    shares: Object.fromEntries(Object.values(l.shares).map((x) => [phoneId(x.id), { ...x, id: phoneId(x.id), slotId: phoneId(x.slotId), requestId: x.requestId && phoneId(x.requestId) }])),
+    seatRequests: Object.fromEntries(Object.values(l.seatRequests).map((x) => [phoneId(x.id), { ...x, id: phoneId(x.id), slotId: phoneId(x.slotId), lobbyId: phoneId(x.lobbyId) }])),
+    refunds: Object.fromEntries(Object.values(l.refunds).map((x) => [x.id, { ...x, shareId: x.shareId && phoneId(x.shareId) }])),
+    payouts: Object.fromEntries(Object.values(l.payouts).map((x) => [x.id, { ...x, slotId: phoneId(x.slotId) }])),
   };
 }
 
@@ -176,6 +194,11 @@ const blank = (name = ''): Partial<State> => ({
   orders: {},
   kyc: {},
   machines: {},
+  slots: {},
+  shares: {},
+  seatRequests: {},
+  refunds: {},
+  payouts: {},
 });
 
 /** Signed in (or still signed in from last time): find out who this is and load their world. */
@@ -205,6 +228,7 @@ export function end() {
   lastWho = null;
   toServer.clear();
   toPhone.clear();
+  creating.clear();
   useLineUp.setState({ ...blank(), session: null });
   loaded();
 }
@@ -450,12 +474,13 @@ export function installBackend() {
     },
 
     /* Booking */
-    bookSlot: (turfId, hour) => {
+    bookSlot: (turfId, hour, night) => {
       const team = st().players[ME_ID]?.teamIds[0] ?? null;
-      orig.bookSlot(turfId, hour);
-      const local = `b-${turfId}-${hour}`;
+      orig.bookSlot(turfId, hour, night);
+      const date = night ?? nightKey();
+      const local = date === nightKey() ? `b-${turfId}-${hour}` : `b-${turfId}-${date}-${hour}`;
       server(async () => {
-        const made = await api<{ id: string }>(`/api/turfs/${seg(turfId)}/bookings`, { body: { night: nightKey(), hour, team } });
+        const made = await api<{ id: string }>(`/api/turfs/${seg(turfId)}/bookings`, { body: { night: date, hour, team } });
         alias(local, made.id);
         refreshSoon();
       });
@@ -585,6 +610,114 @@ export function installBackend() {
     },
     // The server books the slot itself when the last player joins.
     confirmLobby: () => refreshSoon(0),
+
+    /* Shared slots (docs/SOLO-PLAY.md). The phone shows the change at once; the server's answer replaces it. */
+    holdSlot: (g) => {
+      const r = orig.holdSlot(g);
+      if (!r.ok) return r;
+      const lobby = st().slots[r.slotId]?.lobbyId;
+      const job = (async () => {
+        const made = await api<{ booking: string; lobby: string; share: string; amount: number }>('/api/matchmaking/slots', {
+          body: { turf: g.turfId, night: g.night ?? nightKey(), hour: g.hour, format: g.format, level: g.level, wants: g.wants, note: g.note },
+        });
+        alias(r.slotId, made.booking);
+        if (lobby) alias(lobby, made.lobby);
+        alias(r.shareId, made.share);
+        // The server's price is the one you pay.
+        useLineUp.setState((s) => (s.shares[r.shareId] ? { shares: { ...s.shares, [r.shareId]: { ...s.shares[r.shareId], amount: made.amount } } } : s));
+      })();
+      creating.set(r.slotId, job);
+      creating.set(r.shareId, job);
+      server(() => job);
+      return r;
+    },
+    requestSeat: (slotId, note) => {
+      const slot = st().slots[slotId];
+      const r = orig.requestSeat(slotId, note);
+      if (!r.ok || !slot) return r;
+      if (toServer.has(r.requestId) || toPhone.has(r.requestId)) return r;
+      const job = api<{ id: string }>(`/api/matchmaking/lobbies/${seg(serverId(slot.lobbyId))}/requests`, { body: { note: note ?? '' } }).then((made) => alias(r.requestId, made.id));
+      creating.set(r.requestId, job);
+      server(() => job);
+      return r;
+    },
+    withdrawSeatRequest: (requestId) => {
+      orig.withdrawSeatRequest(requestId);
+      server(async () => {
+        await api(`/api/matchmaking/requests/${seg(await serverIdSoon(requestId))}/withdraw`);
+        refreshSoon();
+      });
+    },
+    answerSeatRequest: (requestId, approve) => {
+      orig.answerSeatRequest(requestId, approve);
+      server(async () => {
+        await api<{ share: string | null }>(`/api/matchmaking/requests/${seg(serverId(requestId))}/answer`, { body: { approve } });
+        refreshSoon();
+      });
+    },
+    inviteToSlot: (slotId, playerId) => {
+      const slot = st().slots[slotId];
+      const r = orig.inviteToSlot(slotId, playerId);
+      if (!r.ok || !slot) return r;
+      server(async () => {
+        const made = await api<{ id: string }>(`/api/matchmaking/lobbies/${seg(serverId(slot.lobbyId))}/seat-invites`, { body: { player: toRemote(playerId) } });
+        if (!toPhone.has(made.id)) alias(r.requestId, made.id);
+        refreshSoon();
+      });
+      return r;
+    },
+    // The pay sheet already paid it through the server (points, bKash or SSLCommerz); fetch the result.
+    payShare: () => void refresh(),
+    payForFriend: (slotId, guestName) => {
+      const r = orig.payForFriend(slotId, guestName);
+      if (!r.ok) return r;
+      const job = (async () => {
+        const made = await api<{ share: string }>(`/api/matchmaking/slots/${seg(await serverIdSoon(slotId))}/friend`, { body: { guestName: guestName.trim() } });
+        alias(r.shareId, made.share);
+      })();
+      creating.set(r.shareId, job);
+      server(() => job);
+      return r;
+    },
+    setMaxPlayers: (slotId, n) => {
+      orig.setMaxPlayers(slotId, n);
+      const players = st().slots[slotId]?.maxPlayers ?? n;
+      server(() => api(`/api/matchmaking/slots/${seg(serverId(slotId))}/max`, { body: { players } }));
+    },
+    leaveSlot: (slotId) => {
+      orig.leaveSlot(slotId);
+      server(async () => {
+        await api(`/api/matchmaking/slots/${seg(serverId(slotId))}/leave`);
+        refreshSoon(0);
+      });
+    },
+    giveUpSeat: (slotId) => {
+      orig.giveUpSeat(slotId);
+      server(async () => {
+        await api(`/api/matchmaking/slots/${seg(serverId(slotId))}/give-up`);
+        refreshSoon(0);
+      });
+    },
+    cancelSlot: (slotId) => {
+      orig.cancelSlot(slotId);
+      server(async () => {
+        await api(`/api/matchmaking/slots/${seg(await serverIdSoon(slotId))}/cancel`);
+        refreshSoon(0);
+      });
+    },
+    declineHold: (slotId, reason) => {
+      const turf = st().slots[slotId]?.turfId;
+      orig.declineHold(slotId, reason);
+      if (turf) {
+        server(async () => {
+          await api(`/api/turfs/${seg(turf)}/holds/${seg(serverId(slotId))}/decline`, { body: { reason } });
+          refreshSoon(0);
+        });
+      }
+    },
+    // Deadlines, pay windows and points back run on the server (the jobs); Realtime tells us when they change.
+    soloTick: () => {},
+    soloEvent: () => {},
 
     /* People and chat */
     connect: (playerId) => {

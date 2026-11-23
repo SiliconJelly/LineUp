@@ -45,6 +45,7 @@ export function PaySheet({
   onPaid,
   amountOptions,
   order,
+  note,
 }: {
   open: boolean;
   onClose: () => void;
@@ -64,6 +65,8 @@ export function PaySheet({
    * that's being paid for.
    */
   order?: Order | (() => Promise<Order>);
+  /** One plain line above the Pay button: what happens to the money if things don't go ahead. */
+  note?: string;
 }) {
   const [chosen, setChosen] = useState<number | null>(null);
   const amt = chosen ?? amount;
@@ -256,6 +259,14 @@ export function PaySheet({
                 />
               ) : null}
             </View>
+            {note ? (
+              <View style={styles.note}>
+                <Icon name="shield-check-outline" size={18} tint={color.go} />
+                <Txt v="label" style={{ flex: 1 }}>
+                  {note}
+                </Txt>
+              </View>
+            ) : null}
             {phase.k === 'error' ? (
               <Txt v="label" tint={color.live} accessibilityRole="alert">
                 {phase.message}
@@ -313,5 +324,6 @@ const styles = themed(() => StyleSheet.create({
     backgroundColor: color.surface,
   },
   option: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1.5, borderColor: color.line },
+  note: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' },
   optionIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
 }));

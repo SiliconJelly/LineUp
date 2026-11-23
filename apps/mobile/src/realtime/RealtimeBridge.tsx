@@ -83,6 +83,11 @@ export function RealtimeBridge() {
           s.showToast(`${m.name.split(' ')[0]} paid ৳${s.plans[m.planId]?.price.toLocaleString('en-IN') ?? ''} by ${e.method}`);
           break;
         }
+        case 'slot.answered':
+        case 'slot.asked':
+        case 'slot.paid':
+          s.soloEvent(e);
+          break;
         case 'connection.accepted':
           s.acceptConnection(e.playerId);
           s.showToast(`${s.players[e.playerId]?.name.split(' ')[0]} accepted. You can message now.`);

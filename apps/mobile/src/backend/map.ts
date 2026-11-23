@@ -1,5 +1,5 @@
 import { nightKey } from '@/data/game';
-import type { Booking, Chat, EventDetail, Format, Game, GameEvent, GameEventType, GameMode, Kyc, Lobby, Match, Member, Payment, PayMethod, Plan, Player, PlayerStats, Position, Referee, ShopItem, ShopOrder, Side, Team, Tournament, Turf, VendingMachine, WalletMethod, WalletTxn } from '@/data/types';
+import type { Booking, Chat, Payout, Refund, SeatRequest, Share, SharedSlot, EventDetail, Format, Game, GameEvent, GameEventType, GameMode, Kyc, Lobby, Match, Member, Payment, PayMethod, Plan, Player, PlayerStats, Position, Referee, ShopItem, ShopOrder, Side, Team, Tournament, Turf, VendingMachine, WalletMethod, WalletTxn } from '@/data/types';
 
 import { localEventId, localIds, toLocal } from './ids';
 
@@ -70,6 +70,21 @@ export type BookingRow = {
   referee_id: string | null;
   paid: boolean;
   cancelled_at: string | null;
+  /* Shared slots (migration 012). Absent from an older server. */
+  mode?: 'whole' | 'shared';
+  hold_status?: SharedSlot['status'] | null;
+  format?: Format | null;
+  min_players?: number | null;
+  max_players?: number | null;
+  share?: number | null;
+  held_at?: string | null;
+  pay_by?: string | null;
+  confirmed_at?: string | null;
+  released_at?: string | null;
+  release_reason?: SharedSlot['releaseReason'] | null;
+  release_note?: string | null;
+  settled_at?: string | null;
+  created_at?: string | null;
 };
 export type BookingPlayerRow = { booking_id: string; profile_id: string; checked_in_at: string | null };
 export type LobbyRow = {
@@ -88,6 +103,25 @@ export type LobbyRow = {
   status: 'open' | 'booked' | 'cancelled';
   booking_id: string | null;
   hold_until: string | null;
+  /** The public listing of a shared slot. */
+  shared?: boolean;
+  created_at?: string | null;
+};
+
+/** A shared slot's listing, from slot_listings(): the lobby plus the booking's hold, public parts only. */
+export type ListingRow = LobbyRow & {
+  hold_status: SharedSlot['status'] | null;
+  price: number | null;
+  min_players: number | null;
+  max_players: number | null;
+  share: number | null;
+  pay_by: string | null;
+  confirmed_at: string | null;
+  released_at: string | null;
+  release_reason: SharedSlot['releaseReason'] | null;
+  release_note: string | null;
+  /** Paid seats, given-up ones included. */
+  paid_seats: number | null;
 };
 export type LobbyPlayerRow = { lobby_id: string; profile_id: string; invited: boolean; joined_at: string | null };
 export type TournamentRow = {
@@ -171,7 +205,7 @@ export type PaymentRow = {
   id: string;
   turf_id: string | null;
   profile_id: string | null;
-  purpose: 'booking' | 'membership' | 'entry' | 'desk' | 'topup';
+  purpose: 'booking' | 'membership' | 'entry' | 'desk' | 'topup' | 'share' | 'vend';
   ref_id: string | null;
   amount: number;
   method: PayMethod;
@@ -291,6 +325,7 @@ export function booking(r: BookingRow, players: BookingPlayerRow[], gameIds: str
     paid: r.paid,
     hour: r.hour,
     rosterIds: localIds(mine.map((p) => p.profile_id)),
+    shared: r.mode === 'shared' || undefined,
     checkedInIds: localIds(mine.filter((p) => p.checked_in_at).map((p) => p.profile_id)),
     gameIds,
   };
@@ -447,7 +482,7 @@ export function payment(r: PaymentRow): Payment {
   };
 }
 
-const WALLET_KINDS: WalletTxn['kind'][] = ['topup', 'booking', 'membership', 'entry', 'qr', 'prize', 'split', 'shop', 'refund'];
+const WALLET_KINDS: WalletTxn['kind'][] = ['topup', 'booking', 'membership', 'entry', 'qr', 'prize', 'split', 'shop', 'refund', 'share'];
 const WALLET_METHODS: WalletMethod[] = ['bKash', 'Nagad', 'Rocket', 'Card', 'Bank', 'Bangla QR', 'Wallet'];
 
 export function walletTxn(r: LedgerRow): WalletTxn {
@@ -576,5 +611,166 @@ export function kyc(r: KycRow): Kyc {
     submittedAt: ms(r.submitted_at)!,
     reviewedAt: ms(r.reviewed_at) ?? undefined,
     note: r.note ?? undefined,
+  };
+}
+
+/* ---------- Shared slots (migration 012) ---------- */
+
+export type ShareRow = {
+  id: string;
+  booking_id: string;
+  profile_id: string | null;
+  guest_name: string | null;
+  request_id: string | null;
+  amount: number;
+  payment_id: string | null;
+  status: Share['status'];
+  pay_until: string;
+  paid_at: string | null;
+  rebate: number;
+  refund_reason: Share['refundReason'] | null;
+  created_at: string;
+};
+export type SeatRequestRow = {
+  id: string;
+  lobby_id: string;
+  booking_id: string;
+  profile_id: string;
+  kind: SeatRequest['kind'];
+  status: SeatRequest['status'];
+  note: string;
+  expires_at: string;
+  decided_at: string | null;
+  created_at: string;
+};
+export type RefundRow = {
+  id: string;
+  payment_id: string;
+  share_id: string | null;
+  profile_id: string | null;
+  amount: number;
+  reason: Refund['reason'];
+  via: Refund['via'];
+  status: Refund['status'];
+  created_at: string;
+  sent_at?: string | null;
+  done_at: string | null;
+};
+export type PayoutRow = {
+  id: string;
+  turf_id: string;
+  booking_id: string;
+  amount: number;
+  due_on: string;
+  status: Payout['status'];
+  method: string | null;
+  reference: string | null;
+  sent_at: string | null;
+};
+
+const SHARE_METHODS: Record<string, WalletMethod> = { bKash: 'bKash', Nagad: 'Nagad', Rocket: 'Rocket', Card: 'Card', Bank: 'Bank', 'Bangla QR': 'Bangla QR', 'LineUp wallet': 'Wallet' };
+/** How a payment was made, in the wallet's words, so a refund can say where it goes. */
+export const walletMethodOf = (m: PayMethod | undefined): WalletMethod | undefined => (m ? SHARE_METHODS[m] : undefined);
+
+/**
+ * A shared slot from what this person can see: the booking itself when
+ * they're in it (or run the turf), and its public listing (slot_listings),
+ * which carries the hold, the price and how many seats are paid.
+ */
+export function sharedSlot(b: BookingRow | undefined, l: ListingRow | undefined, turfPrice: number): SharedSlot | null {
+  if (!b && !l?.booking_id) return null;
+  const format = (b?.format ?? l?.format ?? '5-a-side') as Format;
+  const min = b?.min_players ?? l?.min_players ?? Number(format[0]) * 2;
+  const price = b?.price ?? l?.price ?? turfPrice;
+  const share = b?.share ?? l?.share ?? l?.split_per_head ?? Math.ceil(price / min);
+  const paidSeats = l?.paid_seats ?? (l ? Math.max(0, l.size - l.needed) : 0);
+  const status: SharedSlot['status'] = b?.hold_status ?? l?.hold_status ?? (l?.status === 'cancelled' ? 'released' : paidSeats * share >= price ? 'confirmed' : 'held');
+  return {
+    id: b?.id ?? l!.booking_id!,
+    lobbyId: l?.id ?? '',
+    turfId: b?.turf_id ?? l!.turf_id,
+    night: b?.night ?? l!.night,
+    hour: b?.hour ?? l!.hour,
+    format,
+    bookerId: toLocal(b?.booked_by ?? l?.host_id) ?? '',
+    level: l?.level ?? 'Casual',
+    wants: l?.wants ?? [],
+    note: l?.note ?? '',
+    price,
+    share,
+    minPlayers: min,
+    maxPlayers: b?.max_players ?? l?.max_players ?? l?.size ?? min,
+    status,
+    createdAt: ms(b?.created_at ?? l?.created_at) ?? Date.now(),
+    heldAt: ms(b?.held_at),
+    payBy: ms(b?.pay_by ?? l?.pay_by ?? l?.hold_until),
+    confirmedAt: ms(b?.confirmed_at ?? l?.confirmed_at),
+    releasedAt: ms(b?.released_at ?? l?.released_at),
+    releaseReason: b?.release_reason ?? l?.release_reason ?? undefined,
+    releaseNote: b?.release_note ?? l?.release_note ?? undefined,
+    settledAt: ms(b?.settled_at),
+    // Shares are only visible to people in the slot (and the turf); others count seats from the listing.
+    known: !!b,
+    paidSeats,
+  };
+}
+
+export function share(r: ShareRow, methodOf: (paymentId: string | null) => WalletMethod | undefined): Share {
+  return {
+    id: r.id,
+    slotId: r.booking_id,
+    playerId: toLocal(r.profile_id) ?? '',
+    guestName: r.guest_name ?? undefined,
+    requestId: r.request_id ?? undefined,
+    amount: r.amount,
+    status: r.status,
+    payUntil: ms(r.pay_until)!,
+    paidAt: ms(r.paid_at),
+    method: methodOf(r.payment_id),
+    rebate: r.rebate,
+    refundReason: r.refund_reason ?? undefined,
+  };
+}
+
+export function seatRequest(r: SeatRequestRow): SeatRequest {
+  return {
+    id: r.id,
+    lobbyId: r.lobby_id,
+    slotId: r.booking_id,
+    playerId: toLocal(r.profile_id)!,
+    kind: r.kind,
+    status: r.status,
+    note: r.note,
+    expiresAt: ms(r.expires_at)!,
+    decidedAt: ms(r.decided_at),
+    createdAt: ms(r.created_at)!,
+  };
+}
+
+export function refund(r: RefundRow, method?: WalletMethod): Refund {
+  return {
+    id: r.id,
+    shareId: r.share_id ?? undefined,
+    amount: r.amount,
+    reason: r.reason,
+    via: r.via,
+    status: r.status,
+    method: method ?? (r.via === 'bkash' ? 'bKash' : r.via === 'manual' ? 'Bangla QR' : undefined),
+    createdAt: ms(r.created_at)!,
+    doneAt: ms(r.done_at),
+  };
+}
+
+export function payout(r: PayoutRow): Payout {
+  return {
+    id: r.id,
+    turfId: r.turf_id,
+    slotId: r.booking_id,
+    amount: r.amount,
+    dueOn: r.due_on,
+    status: r.status,
+    method: r.method ?? undefined,
+    reference: r.reference ?? undefined,
+    sentAt: ms(r.sent_at),
   };
 }

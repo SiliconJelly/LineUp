@@ -177,6 +177,8 @@ function PinCard({ id, here, now, onClose }: { id: string; here: Here; now: numb
 }
 
 export default function Play() {
+  // Seats you were approved for and haven't paid yet: the 30 minutes are running.
+  const toPay = useLineUp((s) => Object.values(s.shares).filter((x) => x.playerId === ME_ID && x.status === 'pending' && x.payUntil > Date.now()).length);
   const params = useLocalSearchParams<{ tab?: Tab }>();
   useWatchLocation();
   const here = useHere();
@@ -383,7 +385,16 @@ export default function Play() {
             ) : null}
           </View>
 
-          <Tile tone="volt" art="ball" size="sm" title="Find me a game" caption="Playing solo? We’ll put you in the closest game that needs you" hint="Matches you to the closest game that needs a player" onPress={() => router.push('/find')} />
+          <Tile
+            tone="volt"
+            art="ball"
+            size="sm"
+            title="Play now"
+            caption="Playing solo? Swipe through games near you that need players"
+            hint="Opens games that need players, already set to tonight within 10 km"
+            badge={toPay ? `${toPay} to pay` : undefined}
+            onPress={() => router.push('/solo')}
+          />
 
           <Segmented
             value={tab}

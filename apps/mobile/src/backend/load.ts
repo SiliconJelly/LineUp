@@ -65,6 +65,13 @@ type WorldRows = {
   events: map.EventRow[];
   profiles: map.ProfileRow[];
   stats: map.StatsRow[];
+  /* Shared slots (migration 012). Missing from an older server, so each defaults to none. */
+  /** slot_listings(): open listings tonight to 14 nights ahead, plus any you have a share or request in (30 days), whatever their state. */
+  openSlots?: map.ListingRow[];
+  shares?: map.ShareRow[];
+  seatRequests?: map.SeatRequestRow[];
+  refunds?: map.RefundRow[];
+  payouts?: map.PayoutRow[];
 };
 
 export type Loaded = Pick<
@@ -90,6 +97,11 @@ export type Loaded = Pick<
   | 'orders'
   | 'kyc'
   | 'machines'
+  | 'slots'
+  | 'shares'
+  | 'seatRequests'
+  | 'refunds'
+  | 'payouts'
 >;
 
 /**
@@ -135,6 +147,11 @@ export async function loadAll(session: Session): Promise<Loaded> {
     events,
     profiles,
     stats,
+    openSlots = [],
+    shares: shareRows = [],
+    seatRequests: requestRows = [],
+    refunds: refundRows = [],
+    payouts: payoutRows = [],
   } = await api<WorldRows>('/api/world', { method: 'GET', query: { night: tonight, turf: session.role === 'owner' ? session.turfId : undefined } });
 
   /* ---------- Map ---------- */
@@ -206,6 +223,28 @@ export async function loadAll(session: Session): Promise<Loaded> {
     else if (l.requester_id === uid) connections[toLocal(other)!] = 'pending';
   }
 
+  /* ---------- Shared slots ---------- */
+
+  // A shared slot's lobby is only its listing: it never shows as an open game you join straight away.
+  // The listing rows carry the hold's details; tonight's plain lobby rows only fill in a listing the server didn't send.
+  const listings = new Map<string, map.ListingRow>();
+  for (const l of openSlots) if (l.booking_id) listings.set(l.booking_id, l);
+  for (const l of lobbies)
+    if (l.shared && l.booking_id && !listings.has(l.booking_id))
+      listings.set(l.booking_id, { ...l, hold_status: null, price: null, min_players: null, max_players: null, share: null, pay_by: null, confirmed_at: null, released_at: null, release_reason: null, release_note: null, paid_seats: null });
+  const sharedBookings = new Map(bookings.filter((b) => b.mode === 'shared').map((b) => [b.id, b]));
+  const priceOf = (turfId: string) => turfs.find((t) => t.id === turfId)?.price_per_hour ?? 0;
+  const slotMap: Loaded['slots'] = {};
+  for (const id of new Set([...sharedBookings.keys(), ...listings.keys()])) {
+    const b = sharedBookings.get(id);
+    const l = listings.get(id);
+    const slot = map.sharedSlot(b, l, priceOf(b?.turf_id ?? l?.turf_id ?? ''));
+    if (slot) slotMap[slot.id] = slot;
+  }
+  const methodOfPayment = new Map(payments.map((p) => [p.id, map.walletMethodOf(p.method)]));
+  const shareMap = Object.fromEntries(shareRows.map((r) => [r.id, map.share(r, (pid) => (pid ? methodOfPayment.get(pid) : undefined))]));
+  const methodOfShare = (id: string | null) => (id ? shareMap[id]?.method : undefined);
+
   const phoneOf = new Map(phones.map((r) => [r.id, r.phone]));
   const linkedOf = new Map(phones.map((r) => [r.id, r.linked]));
   return {
@@ -216,7 +255,7 @@ export async function loadAll(session: Session): Promise<Loaded> {
     turfs: turfMap,
     matches,
     tournaments,
-    lobbies: lobbies.filter((l) => l.status !== 'cancelled').map((l) => map.lobby(l, lobbyPlayers)),
+    lobbies: lobbies.filter((l) => l.status !== 'cancelled' && !l.shared).map((l) => map.lobby(l, lobbyPlayers)),
     chats: Object.fromEntries(chats.map((c) => [c.id, map.chat(c, chatMembers, messages, uid)])),
     connections,
     registeredTournaments: uniq(entries.filter((e) => myTeams.has(e.team_id)).map((e) => e.tournament_id)),
@@ -234,5 +273,10 @@ export async function loadAll(session: Session): Promise<Loaded> {
     orders: Object.fromEntries(orders.map((o) => [o.id, map.shopOrder(o)])),
     kyc: Object.fromEntries(kycRows.map((k) => [k.turf_id, map.kyc(k)])),
     machines: Object.fromEntries(machineRows.map((m) => [m.id, map.machine(m)])),
+    slots: slotMap,
+    shares: shareMap,
+    seatRequests: Object.fromEntries(requestRows.map((r) => [r.id, map.seatRequest(r)])),
+    refunds: Object.fromEntries(refundRows.map((r) => [r.id, map.refund(r, methodOfShare(r.share_id))])),
+    payouts: Object.fromEntries(payoutRows.map((r) => [r.id, map.payout(r)])),
   };
 }

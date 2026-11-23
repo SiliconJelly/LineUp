@@ -8,6 +8,8 @@ import { clockMs, matchFromGame, nightKey, periods } from '@/data/game';
 import { formatSize, spotsLeft } from '@/data/nearby';
 import * as seed from '@/data/seed';
 import type { ThemePref } from '@/theme/scheme';
+
+import { soloMerge, soloSaved, soloSlice, type SoloSaved, type SoloState } from './solo';
 import type {
   Booking,
   Chat,
@@ -53,7 +55,7 @@ export interface Toast {
   text: string;
 }
 
-export interface State {
+export interface State extends SoloState {
   players: Record<string, Player>;
   teams: Record<string, Team>;
   turfs: Record<string, Turf>;
@@ -103,7 +105,8 @@ export interface State {
   toast: Toast | null;
 
   // actions
-  bookSlot: (turfId: string, hour: number) => void;
+  /** Books the whole slot. `night` defaults to tonight. */
+  bookSlot: (turfId: string, hour: number, night?: string) => void;
   joinLobby: (lobbyId: string) => void;
   leaveLobby: (lobbyId: string) => void;
   connect: (playerId: string) => void;
@@ -337,20 +340,24 @@ export const useLineUp = create<State>()(
   walletApp: 'bkash',
   toast: null,
 
-  bookSlot: (turfId, hour) =>
+  ...soloSlice(set, get),
+
+  bookSlot: (turfId, hour, night) =>
     set((s) => {
       const turf = s.turfs[turfId];
       const me = s.players[ME_ID];
       const team = me.teamIds.flatMap((t) => s.teams[t]?.memberIds ?? []);
       const friends = Object.keys(s.connections).filter((id) => s.connections[id] === 'connected');
-      const id = bookingId(turfId, hour);
+      const date = night ?? nightKey();
+      const later = date !== nightKey();
+      const id = later ? `b-${turfId}-${date}-${hour}` : bookingId(turfId, hour);
       return {
         bookings: {
           ...s.bookings,
           [id]: {
             id,
             turfId,
-            date: nightKey(),
+            date,
             price: turf.pricePerHour,
             teamId: me.teamIds[0],
             hour,
@@ -362,13 +369,15 @@ export const useLineUp = create<State>()(
             gameIds: [],
           },
         },
-        turfs: {
-          ...s.turfs,
-          [turfId]: {
-            ...turf,
-            slots: turf.slots.map((sl) => (sl.hour === hour ? { ...sl, status: 'mine' } : sl)),
-          },
-        },
+        turfs: later
+          ? s.turfs
+          : {
+              ...s.turfs,
+              [turfId]: {
+                ...turf,
+                slots: turf.slots.map((sl) => (sl.hour === hour ? { ...sl, status: 'mine' } : sl)),
+              },
+            },
       };
     }),
 
@@ -1058,6 +1067,7 @@ export const useLineUp = create<State>()(
         stock: Object.fromEntries(Object.values(s.shopItems).map((i) => [i.id, i.stock])),
         newTurfs: Object.values(s.turfs).filter((t) => !SEED_TURFS.has(t.id)),
         blocked: s.blocked,
+        solo: soloSaved(s),
       }),
       merge: (saved, current) => {
         const {
@@ -1086,6 +1096,7 @@ export const useLineUp = create<State>()(
           plans = {},
           matches = {},
           turfPrices = {},
+          solo,
         } = (saved ?? {}) as Partial<
           Pick<
             State,
@@ -1111,7 +1122,7 @@ export const useLineUp = create<State>()(
             | 'referees'
             | 'plans'
             | 'matches'
-          > & { turfPrices: Record<string, number>; stock: Record<string, number>; newTurfs: Turf[] }
+          > & { turfPrices: Record<string, number>; stock: Record<string, number>; newTurfs: Turf[]; solo: SoloSaved }
         >;
         // Other people's bookings from the live feed are refreshed on launch; keep yours and the turf's edits.
         const kept = Object.fromEntries(Object.entries(bookings).filter(([id, b]) => current.bookings[id] || b.bookedById === ME_ID));
@@ -1126,8 +1137,15 @@ export const useLineUp = create<State>()(
           const t = turfs[b.turfId];
           if (t) turfs[b.turfId] = { ...t, slots: t.slots.map((sl) => (sl.hour === b.hour ? { ...sl, status: 'mine' } : sl)) };
         }
+        const held = soloMerge(solo, current);
+        for (const x of Object.values(held.slots ?? {})) {
+          if (x.night !== tonight || x.status === 'released') continue;
+          const t = turfs[x.turfId];
+          if (t) turfs[x.turfId] = { ...t, slots: t.slots.map((sl) => (sl.hour === x.hour ? { ...sl, status: x.bookerId === ME_ID ? 'mine' : 'booked' } : sl)) };
+        }
         return {
           ...current,
+          ...held,
           session,
           players: withProfile(current.players, session),
           bookings: all,

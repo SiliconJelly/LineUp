@@ -1,0 +1,120 @@
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { positionName } from '@/components/profile';
+import { Button, Chip, Screen, Section, Segmented, Txt } from '@/components/ui';
+import { nightKey, shiftNight } from '@/data/game';
+import { dayKeyLabel, rankDeck, type DeckFilter, type DeckWindow } from '@/data/solo';
+import type { Format, Position } from '@/data/types';
+import { useHere } from '@/hooks/useHere';
+import { useNow } from '@/hooks/useNow';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
+import { themed } from '@/theme/scheme';
+import { space } from '@/theme/tokens';
+
+const RADII = [2, 5, 10, 20];
+const POSITIONS: (Position | 'any')[] = ['any', 'GK', 'DEF', 'MID', 'FWD'];
+const FORMATS: (Format | 'any')[] = ['any', '5-a-side', '6-a-side', '7-a-side'];
+
+/** Play now: already filled in from your profile. One tap shows the deck. */
+export default function PlayNow() {
+  const me = useLineUp((s) => s.players[ME_ID]);
+  const slots = useLineUp((s) => s.slots);
+  const shares = useLineUp((s) => s.shares);
+  const requests = useLineUp((s) => s.seatRequests);
+  const turfs = useLineUp((s) => s.turfs);
+  const players = useLineUp((s) => s.players);
+  const connections = useLineUp((s) => s.connections);
+  const blocked = useLineUp((s) => s.blocked);
+  const skipped = useLineUp((s) => s.skipped);
+  const here = useHere();
+  const now = useNow(60_000);
+  const tonight = nightKey(now);
+  const [f, setF] = useState<DeckFilter>({ window: 'tonight', radiusKm: 10, position: me?.position ?? 'any', format: 'any', night: shiftNight(tonight, 2) });
+  const set = (p: Partial<DeckFilter>) => setF((x) => ({ ...x, ...p }));
+
+  const count = rankDeck({
+    slots,
+    shares,
+    requests,
+    turfs,
+    players,
+    rosters: {},
+    connections,
+    blocked,
+    skipped: skipped.night === tonight ? skipped.ids : [],
+    here: here.coords,
+    me: ME_ID,
+    filter: f,
+    tonight,
+    now,
+  }).length;
+  const when = f.window === 'pick' ? dayKeyLabel(f.night ?? tonight) : { now: 'Now', tonight: 'Tonight', tomorrow: 'Tomorrow', pick: '' }[f.window];
+
+  return (
+    <Screen
+      back
+      title="Play now"
+      subtitle={`${when} · within ${f.radiusKm} km · ${f.position === 'any' ? 'any position' : f.position}`}
+      footer={
+        <>
+          <Txt v="label" style={{ flex: 1 }} accessibilityLiveRegion="polite">
+            {count ? `${count} ${count === 1 ? 'game needs' : 'games need'} players` : 'Nothing yet. See what’s close anyway'}
+          </Txt>
+          <Button
+            label="Show me games"
+            onPress={() => router.push({ pathname: '/solo/deck', params: { window: f.window, night: f.night ?? '', radius: String(f.radiusKm), position: f.position, format: f.format } })}
+          />
+        </>
+      }>
+      <Section title="When">
+        <Segmented<DeckWindow>
+          value={f.window}
+          onChange={(window) => set({ window })}
+          options={[
+            { value: 'now', label: 'Now' },
+            { value: 'tonight', label: 'Tonight' },
+            { value: 'tomorrow', label: 'Tomorrow' },
+            { value: 'pick', label: 'Pick' },
+          ]}
+        />
+        {f.window === 'pick' ? (
+          <View style={styles.wrap} accessibilityRole="radiogroup">
+            {Array.from({ length: 6 }, (_, i) => shiftNight(tonight, i + 2)).map((n) => (
+              <Chip key={n} label={dayKeyLabel(n)} active={f.night === n} onPress={() => set({ night: n })} />
+            ))}
+          </View>
+        ) : null}
+      </Section>
+
+      <Section title="How far">
+        <View style={styles.wrap} accessibilityRole="radiogroup">
+          {RADII.map((r) => (
+            <Chip key={r} label={`${r} km`} active={f.radiusKm === r} onPress={() => set({ radiusKm: r })} />
+          ))}
+        </View>
+      </Section>
+
+      <Section title="You play">
+        <View style={styles.wrap} accessibilityRole="radiogroup">
+          {POSITIONS.map((p) => (
+            <Chip key={p} label={p === 'any' ? 'Anywhere' : positionName[p]} active={f.position === p} onPress={() => set({ position: p })} />
+          ))}
+        </View>
+      </Section>
+
+      <Section title="Format">
+        <View style={styles.wrap} accessibilityRole="radiogroup">
+          {FORMATS.map((x) => (
+            <Chip key={x} label={x === 'any' ? 'Any' : x} active={f.format === x} onPress={() => set({ format: x })} />
+          ))}
+        </View>
+      </Section>
+
+      <Txt v="caption">Every game costs the same share for everyone. If more people join, you get the difference back as points after kick-off.</Txt>
+    </Screen>
+  );
+}
+
+const styles = themed(() => StyleSheet.create({ wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm } }));

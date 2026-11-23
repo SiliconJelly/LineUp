@@ -1,4 +1,5 @@
 import type { Game, Lobby, MatchEvent, PayMethod } from '@/data/types';
+import type { SoloEvent } from '@/store/solo';
 
 /**
  * Events that travel over the real-time channel.
@@ -27,7 +28,9 @@ export type RealtimeEvent =
   /** Both captains confirmed the referee's result, so it counts towards stats. */
   | { kind: 'game.confirmed'; gameId: string }
   /** A member paid through the turf's registration page or app (`turf:<id>` channel). */
-  | { kind: 'payment.received'; memberId: string; method: PayMethod };
+  | { kind: 'payment.received'; memberId: string; method: PayMethod }
+  /** Shared slots: a booker answered, someone asked to join yours, someone paid a share. */
+  | SoloEvent;
 
 export type Listener = (event: RealtimeEvent) => void;
 

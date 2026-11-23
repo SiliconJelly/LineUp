@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Animated, Platform, Pressable, Share, StyleSheet, View } from 'react-native';
 
 import { NearbyMap } from '@/components/map';
+import { SharedSlotScreen } from '@/components/sharedSlot';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { placeLine, PlayerRow, SpotsBar, spotsWord, wantsLabel, whenLabel } from '@/components/nearby';
 import { Avatar, Button, Card, firstName, hourLabel, List, ListRow, Pill, Screen, Section, Sheet, taka, tap, Txt } from '@/components/ui';
@@ -37,7 +38,14 @@ function Member({ player, fresh, host, onPress }: { player: Player; fresh: boole
   );
 }
 
-export default function LobbyScreen() {
+/** A shared slot (split through LineUp) or an open game: the same link opens either. */
+export default function LobbyRoute() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const slot = useLineUp((s) => s.slots[id] ?? Object.values(s.slots).find((x) => x.lobbyId === id));
+  return slot ? <SharedSlotScreen slot={slot} /> : <LobbyScreen />;
+}
+
+function LobbyScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const lobby = useLineUp((s) => s.lobbies.find((l) => l.id === id));
   const turf = useLineUp((s) => (lobby ? s.turfs[lobby.turfId] : undefined));
