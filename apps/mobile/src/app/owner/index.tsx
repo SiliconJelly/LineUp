@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { KycBanner, Metric, MoneyCard } from '@/components/earnings';
+import { HoldsSection } from '@/components/holds';
 import { Tile } from '@/components/tile';
 import { Button, Icon, IconButton, List, ListRow, LiveTag, Pill, Screen, Section, taka, tap, Txt, hourLabel } from '@/components/ui';
 import { nightKey, shiftNight } from '@/data/game';
@@ -123,6 +124,8 @@ export default function ThisWeek() {
         </Section>
       ) : null}
 
+      {isNow ? <HoldsSection turfId={turf.id} /> : null}
+
       {isNow ? (
         <Section title="Tonight">
           <List>
@@ -149,8 +152,8 @@ export default function ThisWeek() {
                   left={<Txt v="headline" style={styles.time}>{hourLabel(sl.hour)}</Txt>}
                   title={b.label}
                   subtitle={ref ? `Referee ${ref.name.split(' ')[0]}` : 'No referee yet'}
-                  right={live ? <LiveTag /> : <Pill label={b.paid ? 'Paid' : 'Unpaid'} tone={b.paid ? 'go' : 'warn'} />}
-                  label={`${hourLabel(sl.hour)}, ${b.label}. ${b.paid ? 'Paid' : 'Unpaid'}. ${ref ? `Referee ${ref.name}` : 'No referee'}. Opens the booking`}
+                  right={live ? <LiveTag /> : <Pill label={b.shared ? (b.paid ? 'Paid via LineUp' : 'Held via LineUp') : b.paid ? 'Paid' : 'Unpaid'} tone={b.paid ? 'go' : b.shared ? 'accent' : 'warn'} />}
+                  label={`${hourLabel(sl.hour)}, ${b.label}. ${b.shared ? (b.paid ? 'Paid in full via LineUp' : 'Held via LineUp, filling') : b.paid ? 'Paid' : 'Unpaid'}. ${ref ? `Referee ${ref.name}` : 'No referee'}. Opens the booking`}
                   onPress={() => router.push({ pathname: '/booking/[id]', params: { id: b.id } })}
                 />
               );

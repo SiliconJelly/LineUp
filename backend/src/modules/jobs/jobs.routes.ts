@@ -3,7 +3,7 @@
  * call needs `Authorization: Bearer <CRON_SECRET>`.
  *
  *   GET  /        → { jobs: [{ name, everyMinutes, lastStartedAt, lastOkAt, lastError, lastResult, runs, failures, late }] }
- *   POST /:job    → { job, ok, result, ms }   run tick | refunds | reconcile now (500 with the reason if it fails)
+ *   POST /:job    → { job, ok, result, ms }   run tick | refunds | reconcile | payouts now (500 with the reason if it fails)
  *   GET  /:job    the same, for schedulers that only send GET (Vercel Cron)
  */
 import { Router } from 'express';

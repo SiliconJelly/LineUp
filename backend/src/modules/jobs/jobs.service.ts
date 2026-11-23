@@ -11,6 +11,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { asServer } from '../../lib/supabase.js';
 import { HttpError } from '../../middleware/error.js';
 import { reconcilePending } from '../payments/payments.service.js';
+import { sendRefunds } from '../payments/refunds.service.js';
 import { JOBS, type JobName } from './jobs.schema.js';
 
 type Result = Record<string, number | string>;
@@ -31,8 +32,24 @@ const work: Record<JobName, (db: SupabaseClient) => Promise<Result>> = {
   tick: async (db) => ({
     expiredVends: await count(db, 'expire_all_vends'),
     confirmedResults: await count(db, 'confirm_overdue_results'),
+    // Shared slots (migration 012). Releasing first, so a slot past its deadline is never settled.
+    releasedHolds: await count(db, 'release_shared_holds'),
+    expiredSeats: await count(db, 'expire_seats'),
+    settledSlots: await count(db, 'settle_shared_slots'),
+    payoutsDue: await count(db, 'refresh_payouts'),
   }),
-  refunds: async (db) => ({ refundedVends: await count(db, 'refund_stuck_vends') }),
+  refunds: async (db) => {
+    const refundedVends = await count(db, 'refund_stuck_vends');
+    const { firstError, ...r } = await sendRefunds();
+    // One gateway answer failing isn't the job failing; the next run follows up.
+    return { refundedVends, ...r, ...(firstError ? { firstError } : {}) };
+  },
+  payouts: async (db) => {
+    const { data, error } = await db.rpc('due_payouts');
+    if (error) throw new Error(`due_payouts: ${error.message}`);
+    const due = (data ?? []) as { amount: number }[];
+    return { due: due.length, taka: due.reduce((n, p) => n + p.amount, 0) };
+  },
   reconcile: async () => {
     const { error, ...r } = await reconcilePending();
     // Some gateway answers failing isn't the job failing; the next run asks again.

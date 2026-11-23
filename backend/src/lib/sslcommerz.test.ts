@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { initialize, readTransactions, verify, type GatewayConfig } from './sslcommerz.js';
+import { initialize, readRefund, readRefundStatus, readTransactions, refund, refundStatus, verify, type GatewayConfig } from './sslcommerz.js';
 import { payMethodFrom } from './supabase.js';
 import { returnDestination } from '../modules/payments/payments.service.js';
 
@@ -117,4 +117,48 @@ test('the return only bounces to LineUp’s own destinations', () => {
   assert.equal(returnDestination({ outcome: 'success', txn: TXN, to: 'lineup://payments/return', origin }), `lineup://payments/return?status=success&merchantTransactionId=${TXN}`);
   assert.match(returnDestination({ outcome: 'cancel', txn: TXN, to: 'https://evil.example/steal', origin }), /^lineup:\/\/payments\/return\?status=cancel/);
   assert.match(returnDestination({ outcome: 'weird', txn: TXN, to: 'exp://192.168.0.2:8081/--/payments/return', origin }), /^exp:.*status=fail/);
+});
+
+test('a refund is asked for by bank_tran_id, with our unique refund id', async () => {
+  const { f, calls } = fake({ APIConnect: 'DONE', bank_tran_id: 'BT9', trans_id: TXN, refund_ref_id: '59bd63fea5455', status: 'success', errorReason: '' });
+  const r = await refund(c, { bankTranId: 'BT9', amount: 150, remarks: 'The game didn’t fill in time', refId: 'refund-1', refundTransId: `R${TXN}` }, f);
+  assert.deepEqual(r, { outcome: 'sent', ref: '59bd63fea5455' });
+  const u = new URL(calls[0].url);
+  assert.equal(u.origin + u.pathname, 'https://sandbox.sslcommerz.com/validator/api/merchantTransIDvalidationAPI.php');
+  assert.equal(u.searchParams.get('bank_tran_id'), 'BT9');
+  assert.equal(u.searchParams.get('refund_trans_id'), `R${TXN}`);
+  assert.equal(u.searchParams.get('refund_amount'), '150.00');
+  assert.equal(u.searchParams.get('refund_remarks'), 'The game didn’t fill in time');
+  assert.equal(u.searchParams.get('refe_id'), 'refund-1');
+  assert.equal(u.searchParams.get('store_id'), 'lineup0test');
+  assert.equal(u.searchParams.get('format'), 'json');
+});
+
+test('a refund already under way counts as sent, never as a reason to send again', () => {
+  assert.deepEqual(readRefund({ APIConnect: 'DONE', status: 'processing', refund_ref_id: 'R1' }), { outcome: 'sent', ref: 'R1' });
+  assert.deepEqual(readRefund({ APIConnect: 'DONE', status: 'processing' }), { outcome: 'sent', ref: undefined });
+});
+
+test('a refused refund says why, and whether asking again can help', () => {
+  assert.deepEqual(readRefund({ APIConnect: 'DONE', status: 'failed', errorReason: 'Refund amount exceeds' }), { outcome: 'refused', error: 'Refund amount exceeds', retry: false });
+  const auth = readRefund({ APIConnect: 'FAILED' });
+  assert.equal(auth.outcome === 'refused' && auth.retry, true);
+  const bad = readRefund({ APIConnect: 'INVALID_REQUEST' });
+  assert.equal(bad.outcome === 'refused' && bad.retry, false);
+});
+
+test('a refund that got no answer is an error, not a refusal', async () => {
+  const { f } = fake({}, 502);
+  await assert.rejects(refund(c, { bankTranId: 'BT9', amount: 150, remarks: 'x', refId: 'r', refundTransId: 'R1' }, f), /502/);
+});
+
+test('refund status is asked by refund_ref_id and reads refunded, processing and cancelled', async () => {
+  const { f, calls } = fake({ APIConnect: 'DONE', bank_tran_id: 'BT9', refund_ref_id: 'R1', status: 'refunded', refunded_on: '2026-11-24 10:00:00' });
+  assert.deepEqual(await refundStatus({ ...c, sandbox: false }, 'R1', f), { state: 'done', ref: 'R1' });
+  const u = new URL(calls[0].url);
+  assert.equal(u.origin, 'https://securepay.sslcommerz.com');
+  assert.equal(u.searchParams.get('refund_ref_id'), 'R1');
+  assert.equal(readRefundStatus({ APIConnect: 'DONE', status: 'processing', refund_ref_id: 'R1' }).state, 'pending');
+  assert.equal(readRefundStatus({ APIConnect: 'DONE', status: 'cancelled', refund_ref_id: 'R1' }).state, 'cancelled');
+  assert.throws(() => readRefundStatus({ APIConnect: 'INACTIVE' }), /INACTIVE/);
 });

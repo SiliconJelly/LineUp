@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import { createApp } from '../app.js';
 import { NOTIFY_SKEW_S, notificationOk, signNotification } from './banglaqr.js';
-import { Bkash, memoryTokenStore, readPayment, type BkashConfig } from './bkash.js';
+import { Bkash, memoryTokenStore, readPayment, readRefund, readRefundStatus, type BkashConfig } from './bkash.js';
 
 const c: BkashConfig = { appKey: 'key', appSecret: 'secret', username: 'merchant', password: 'pw', baseUrl: 'https://tokenized.sandbox.bka.sh/v2/tokenized-checkout' };
 const TXN = '2611221830001234567';
@@ -136,4 +136,45 @@ test('bKash’s callback never settles on its own word, and bounces only to the 
     assert.equal(res.status, 303);
     assert.match(res.headers.get('location') ?? '', /^lineup:\/\/payments\/return\?status=fail/);
   });
+});
+
+test('a refund goes to v2 refund/payment/transaction with the payment’s ids', async () => {
+  const b = fakeBkash({
+    'auth/grant-token': grant,
+    'refund/payment/transaction': () => ({ body: { originalTrxId: 'TRX1', refundTrxId: 'RF1', refundTransactionStatus: 'Completed', refundAmount: '150.00', currency: 'BDT' } }),
+  });
+  const r = await new Bkash(c, memoryTokenStore(), b.f).refund({ paymentId: 'PAY1', trxId: 'TRX1', amount: 150, reason: 'The game didn’t fill in time', sku: 'lineup-share' });
+  assert.deepEqual(r, { outcome: 'done', ref: 'RF1' });
+  const call = b.calls.find((x) => x.path === 'refund/payment/transaction')!;
+  assert.deepEqual(call.body, { paymentId: 'PAY1', trxId: 'TRX1', refundAmount: '150.00', sku: 'lineup-share', reason: 'The game didn’t fill in time' });
+  assert.equal(call.headers.get('x-app-key'), 'key');
+  assert.equal(call.headers.get('authorization'), 'tok-1');
+});
+
+test('bKash refusing a refund is final or worth retrying, by its code', async () => {
+  const answer = (code: string, msg: string) =>
+    fakeBkash({ 'auth/grant-token': grant, 'refund/payment/transaction': () => ({ status: 400, body: { externalCode: code, errorMessageEn: msg } }) });
+  const ask = { paymentId: 'P', trxId: 'T', amount: 1, reason: 'x', sku: 'x' };
+  assert.deepEqual(await new Bkash(c, memoryTokenStore(), answer('2072', 'Refund amount not valid').f).refund(ask), { outcome: 'refused', error: 'Refund amount not valid', retry: false });
+  assert.deepEqual(await new Bkash(c, memoryTokenStore(), answer('2023', 'Insufficient Balance').f).refund(ask), { outcome: 'refused', error: 'Insufficient Balance', retry: true });
+});
+
+test('a refund with no answer throws, so it is never sent twice blind', async () => {
+  const f = (async (url: string) => {
+    if (String(url).endsWith('auth/grant-token')) return new Response(JSON.stringify(grant().body));
+    throw Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+  }) as typeof fetch;
+  await assert.rejects(new Bkash(c, memoryTokenStore(), f).refund({ paymentId: 'P', trxId: 'T', amount: 1, reason: 'x', sku: 'x' }), /timed out/);
+});
+
+test('refund status lists the refunds against a payment', async () => {
+  const b = fakeBkash({
+    'auth/grant-token': grant,
+    'refund/payment/status': () => ({ body: { originalTrxId: 'TRX1', refundTransactions: [{ refundTrxId: 'RF1', refundTransactionStatus: 'Completed', refundAmount: '150.00' }] } }),
+  });
+  assert.deepEqual(await new Bkash(c, memoryTokenStore(), b.f).refundStatus({ paymentId: 'PAY1', trxId: 'TRX1' }), { state: 'done', ref: 'RF1' });
+  assert.deepEqual(b.calls.find((x) => x.path === 'refund/payment/status')!.body, { paymentId: 'PAY1', trxId: 'TRX1' });
+  assert.deepEqual(readRefundStatus({ refundTransactions: [] }), { state: 'none' });
+  assert.deepEqual(readRefundStatus({ refundTransactions: [{ refundTrxId: 'RF2', refundTransactionStatus: 'Initiated' }] }), { state: 'pending', ref: 'RF2' });
+  assert.deepEqual(readRefund({ refundTrxId: 'RF3', refundTransactionStatus: 'Initiated' }), { outcome: 'sent', ref: 'RF3' });
 });

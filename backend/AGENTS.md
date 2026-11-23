@@ -89,7 +89,7 @@ Then check `GET /health` (`database: true`, each gateway `live`/`test`/`off`, `j
 
 ## Scheduled jobs
 
-`src/modules/jobs`: `tick` (every 5 minutes), `refunds` and `reconcile` (every 10). What each does: [docs/FEATURES.md](../docs/FEATURES.md#the-servers-own-work-apijobs-day-7). A scheduler calls `POST /api/jobs/<name>` (or `GET`) with `Authorization: Bearer <CRON_SECRET>`; `GET /api/jobs` lists every job's last run, its result or error, and `late` when it hasn't worked in three of its intervals. Each run is also a row in the `jobs` table. Every job is safe to run twice, or two at once.
+`src/modules/jobs`: `tick` (every 5 minutes), `refunds` and `reconcile` (every 10), `payouts` (daily: what LineUp owes turfs, for staff to send and mark sent with `mark_payout_sent`). What each does: [docs/FEATURES.md](../docs/FEATURES.md#the-servers-own-work-apijobs-day-7). A scheduler calls `POST /api/jobs/<name>` (or `GET`) with `Authorization: Bearer <CRON_SECRET>`; `GET /api/jobs` lists every job's last run, its result or error, and `late` when it hasn't worked in three of its intervals. Each run is also a row in the `jobs` table. Every job is safe to run twice, or two at once.
 
 Schedule them from Supabase itself (pg_cron calls the API with pg_net). In the SQL Editor, once per project, with the extensions `pg_cron` and `pg_net` on and the secret and URL kept in Vault:
 
@@ -103,7 +103,7 @@ select cron.schedule('lineup-job-' || job, every, format($job$
     headers := jsonb_build_object('Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'lineup_cron_secret')),
     timeout_milliseconds := 30000)
 $job$, job))
-from (values ('tick', '*/5 * * * *'), ('refunds', '*/10 * * * *'), ('reconcile', '*/10 * * * *')) as j(job, every);
+from (values ('tick', '*/5 * * * *'), ('refunds', '*/10 * * * *'), ('reconcile', '*/10 * * * *'), ('payouts', '0 3 * * *')) as j(job, every);
 ```
 
 `select * from cron.job_run_details order by start_time desc limit 20` shows whether pg_cron sent them, and `GET /api/jobs` whether they worked. Vercel Cron works too, on a plan that allows runs every few minutes (it sends `GET` with `CRON_SECRET` itself). Before the server is deployed, `npm run jobs -- --yes` runs them from your machine.

@@ -4,6 +4,7 @@
  *
  *   npm run sandbox:gateways -- --yes          automatic checks only
  *   npm run sandbox:gateways -- --yes --pay    then waits while you pay in a browser
+ *   npm run sandbox:gateways -- --yes --pay --refund   then gives each paid one back through the gateway's refund API
  *
  * Unlike smoke:hosted (which strips gateway keys and runs them in test mode),
  * this keeps SSLCOMMERZ_* and BKASH_* from backend/.env, so every checkout and
@@ -18,6 +19,10 @@
  * server (PUBLIC_URL, or this machine if PUBLIC_URL isn't https), which asks the
  * gateway and settles. Then it checks the top-up is credited exactly once, and
  * stays that way after the IPN, the return and verify are all repeated.
+ * With --refund as well: each payment that was paid is refunded through the
+ * gateway's own refund API (src/lib/sslcommerz.ts refund / bkash.ts refund),
+ * then asked about with its refund status call. Without --pay nothing was paid,
+ * so it only prints what it would send.
  *
  * It makes one throwaway account (smoke-sandbox-*@lineup.test) and removes it,
  * with its payments, at the end, also on failure.
@@ -32,6 +37,7 @@ if (!process.argv.includes('--yes')) {
   process.exit(2);
 }
 const PAY = process.argv.includes('--pay');
+const REFUND = process.argv.includes('--refund');
 const URL_ = process.env.SUPABASE_URL;
 const SECRET = process.env.SUPABASE_SECRET_KEY;
 if (!URL_ || !SECRET) {
@@ -141,6 +147,7 @@ try {
   ok('the server offers the gateways with keys as live', (!hasSsl || offered.body.sslcommerz === 'live') && (!hasBkash || offered.body.bkash === 'live'), offered.body);
 
   const toPay = [];
+  const paidOnes = [];
 
   /* ---------- SSLCommerz ---------- */
   if (!hasSsl) console.log('- SSLCommerz: no keys in backend/.env, skipped');
@@ -220,9 +227,45 @@ try {
       ]);
       const r2 = await rowsFor(p.txn);
       ok(`${p.gateway}: confirmed again from every side at once, still credited once`, r2.credits === 1 && (await balance()) === before + p.amount, { ...r2, balance: await balance() });
+      paidOnes.push(p);
     }
   } else if (toPay.length) {
     console.log('\n(Run with --pay to pay these in a browser and check they settle once.)');
+  }
+
+  /* ---------- --refund: give the paid ones back through the gateway ---------- */
+  if (REFUND) {
+    const { gatewayConfig, refund, refundStatus } = await import('../src/lib/sslcommerz.ts');
+    const { Bkash, bkashConfig } = await import('../src/lib/bkash.ts');
+    if (!paidOnes.length) {
+      console.log('\n--refund: nothing was paid in this run (add --pay), so nothing is refunded. It would send:');
+      for (const p of toPay) {
+        console.log(
+          p.gateway === 'sslcommerz'
+            ? `  sslcommerz: merchantTransIDvalidationAPI.php?bank_tran_id=<the payment's>&refund_trans_id=R${p.txn}&refund_amount=${p.amount}.00&refund_remarks=…&refe_id=…`
+            : `  bkash: refund/payment/transaction { paymentId: <the payment's>, trxId: <the payment's>, refundAmount: "${p.amount}.00", sku: "lineup-share", reason: "…" }`,
+        );
+      }
+    }
+    for (const p of paidOnes) {
+      const row = (await admin.from('payments').select('provider_txn_id, gateway_ref, amount').eq('merchant_txn_id', p.txn).single()).data;
+      if (p.gateway === 'sslcommerz') {
+        const sent = await refund(gatewayConfig(), { bankTranId: row.provider_txn_id, amount: row.amount, remarks: 'LineUp sandbox check', refId: `sandbox-${p.txn}`, refundTransId: `R${p.txn}` });
+        ok('sslcommerz: the sandbox takes the refund', sent.outcome === 'sent' || sent.outcome === 'done', sent);
+        const again = await refund(gatewayConfig(), { bankTranId: row.provider_txn_id, amount: row.amount, remarks: 'LineUp sandbox check', refId: `sandbox-${p.txn}`, refundTransId: `R${p.txn}` });
+        ok('sslcommerz: asking twice is “already under way”, not a second refund', again.outcome === 'sent' || again.outcome === 'refused', again);
+        if (sent.ref) {
+          const st = await refundStatus(gatewayConfig(), sent.ref);
+          ok('sslcommerz: its refund status answers (refunded or processing)', st.state === 'done' || st.state === 'pending', st);
+        }
+      } else {
+        const client = new Bkash(bkashConfig());
+        const sent = await client.refund({ paymentId: row.gateway_ref, trxId: row.provider_txn_id, amount: row.amount, reason: 'LineUp sandbox check', sku: 'lineup-share' });
+        ok('bkash: the sandbox takes the refund', sent.outcome === 'sent' || sent.outcome === 'done', sent);
+        const st = await client.refundStatus({ paymentId: row.gateway_ref, trxId: row.provider_txn_id });
+        ok('bkash: its refund status lists it', st.state === 'done' || st.state === 'pending', st);
+      }
+    }
   }
 } catch (e) {
   failed++;

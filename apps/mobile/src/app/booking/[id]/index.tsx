@@ -127,11 +127,11 @@ export default function BookingScreen() {
               <Icon name={booking.paid ? 'check' : 'cash-clock'} tint={booking.paid ? color.accent : color.warn} />
             </View>
             <View style={{ flex: 1 }}>
-              <Txt v="headline">{booking.paid ? 'Slot paid' : `${taka(booking.price)} to collect`}</Txt>
+              <Txt v="headline">{booking.paid ? (booking.shared ? 'Paid in full via LineUp' : 'Slot paid') : booking.shared ? 'Held via LineUp, filling' : `${taka(booking.price)} to collect`}</Txt>
               <Txt v="label">Mark players as they arrive, then pick sides and referee.</Txt>
             </View>
           </View>
-          {!booking.paid ? (
+          {!booking.paid && !booking.shared ? (
             <Button
               compact
               kind="secondary"

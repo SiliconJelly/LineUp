@@ -42,7 +42,9 @@ export type TeamLine = { key: string; label: string; teamId?: string; matches: n
 export function summarize(bookings: Booking[], payments: Payment[], p: Period, referees: Record<string, Referee>, tonight = nightKey()) {
   const played = bookings.filter((b) => inPeriod(b.date, p) && b.date <= tonight);
   const bookingIncome = played.filter((b) => b.paid).reduce((n, b) => n + b.price, 0);
-  const owed = played.filter((b) => !b.paid).reduce((n, b) => n + b.price, 0);
+  // A shared slot's money sits with LineUp until it's confirmed, then LineUp pays the turf: never owed at the desk.
+  const owes = (b: Booking) => !b.paid && !b.shared;
+  const owed = played.filter(owes).reduce((n, b) => n + b.price, 0);
   const memberPayments = payments.filter((x) => x.memberId && inPeriod(nightKey(x.at), p) && nightKey(x.at) <= tonight);
   const memberIncome = memberPayments.reduce((n, x) => n + x.amount, 0);
   const refFees = played.filter((b) => b.refereeId && (b.date < tonight || b.gameIds.length)).reduce((n, b) => n + (referees[b.refereeId!]?.fee ?? 0), 0);
@@ -59,7 +61,7 @@ export function summarize(bookings: Booking[], payments: Payment[], p: Period, r
     const line = teams.get(key) ?? { key, label: b.label, teamId: b.teamId, matches: 0, paid: 0, owed: 0, bookings: [] };
     line.matches++;
     if (b.paid) line.paid += b.price;
-    else line.owed += b.price;
+    else if (!b.shared) line.owed += b.price;
     line.bookings.push(b);
     teams.set(key, line);
   }
@@ -75,6 +77,6 @@ export function summarize(bookings: Booking[], payments: Payment[], p: Period, r
     net: bookingIncome + memberIncome - refFees,
     days,
     byTeam: [...teams.values()].sort((a, b) => b.paid + b.owed - (a.paid + a.owed)),
-    unpaid: played.filter((b) => !b.paid).sort((a, b) => (a.date < b.date ? 1 : -1)),
+    unpaid: played.filter(owes).sort((a, b) => (a.date < b.date ? 1 : -1)),
   };
 }

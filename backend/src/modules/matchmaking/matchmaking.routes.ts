@@ -7,6 +7,19 @@
  *   POST /lobbies/:lobby/cancel     the host
  *   POST /lobbies/:lobby/invites    { player }
  *
+ *   Shared slots (docs/SOLO-PLAY.md): hold by paying a share; the booker approves everyone.
+ *   POST /slots                     { turf, night, hour, format?, level?, wants?, note? } → { booking, lobby, share, amount }
+ *   POST /slots/:booking/max        { players }    the booker: between those paid and the minimum + 8
+ *   POST /slots/:booking/leave      before it's confirmed: your share back the way you paid
+ *   POST /slots/:booking/give-up    after: back when someone takes your seat
+ *   POST /slots/:booking/friend     { guestName }  → { share }   a seat for a friend, to pay for
+ *   POST /slots/:booking/cancel     the booker, before it's confirmed: everyone refunded
+ *   POST /lobbies/:lobby/requests   { note? }      → { id }      ask to join
+ *   POST /lobbies/:lobby/seat-invites { player }   → { id }      the booker; pre-approved
+ *   POST /requests/:id/answer       { approve }    → { share }   the booker (null for a no)
+ *   POST /requests/:id/withdraw     the asker
+ *   Pay a share with purpose 'share', ref = the share id: /api/wallet/pay, /api/payments/initiate, /api/payments/bkash/initiate.
+ *
  *   POST /connections               { player }     ask to connect
  *   POST /connections/accept        { player }     accept their request
  *   POST /team-requests             { team }       ask to join a team
@@ -28,6 +41,17 @@ matchmakingRoutes.post('/lobbies/:lobby/join', c.join);
 matchmakingRoutes.post('/lobbies/:lobby/leave', c.leave);
 matchmakingRoutes.post('/lobbies/:lobby/cancel', c.cancel);
 matchmakingRoutes.post('/lobbies/:lobby/invites', c.invite);
+
+matchmakingRoutes.post('/slots', c.holdSlot);
+matchmakingRoutes.post('/slots/:booking/max', c.setMaxPlayers);
+matchmakingRoutes.post('/slots/:booking/leave', c.leaveSlot);
+matchmakingRoutes.post('/slots/:booking/give-up', c.giveUpSeat);
+matchmakingRoutes.post('/slots/:booking/friend', c.payForFriend);
+matchmakingRoutes.post('/slots/:booking/cancel', c.cancelSlot);
+matchmakingRoutes.post('/lobbies/:lobby/requests', c.requestSeat);
+matchmakingRoutes.post('/lobbies/:lobby/seat-invites', c.inviteToSlot);
+matchmakingRoutes.post('/requests/:id/answer', c.answerSeatRequest);
+matchmakingRoutes.post('/requests/:id/withdraw', c.withdrawSeatRequest);
 
 matchmakingRoutes.post('/connections', c.connect);
 matchmakingRoutes.post('/connections/accept', c.accept);

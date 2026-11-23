@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { PayoutsSection } from '@/components/holds';
 import { shareStatement, statementHtml } from '@/components/statement';
 import { Avatar, Button, Card, IconButton, List, ListRow, Pill, Screen, Section, Segmented, Sheet, taka, tap, Txt, hourLabel } from '@/components/ui';
 import { nightKey } from '@/data/game';
@@ -113,6 +114,8 @@ export default function Statements() {
           <Txt v="dim">No matches in {period.label}.</Txt>
         )}
       </Section>
+
+      <PayoutsSection turfId={turf.id} />
 
       <Section title="Memberships" action={{ label: 'Members', onPress: () => router.push('/owner/members') }}>
         <List>

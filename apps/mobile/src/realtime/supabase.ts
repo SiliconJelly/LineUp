@@ -49,6 +49,11 @@ export class SupabaseRealtime implements RealtimeClient {
       // A machine coming online, going quiet or reporting a fault.
       .on('postgres_changes', { event: '*', schema: 'public', table: 'vending_machines' }, () => refreshSoon())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'owner_kyc' }, () => refreshSoon())
+      // Shared slots: shares paid, asks answered, refunds and payouts moving on.
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'booking_shares' }, () => refreshSoon())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'seat_requests' }, () => refreshSoon())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'refunds' }, () => refreshSoon())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payouts' }, () => refreshSoon())
       .subscribe();
     // Other people's bookings are private, so free and taken slots come from a public summary.
     this.poll = setInterval(() => void this.slots(), 60_000);

@@ -178,7 +178,11 @@ export default function RootLayout() {
             <Stack.Screen name="(player)" />
             <Stack.Screen name="find" />
             <Stack.Screen name="host" />
-            <Stack.Screen name="lobby/[id]" />
+            <Stack.Screen name="lobby/[id]/index" />
+            <Stack.Screen name="lobby/[id]/requests" />
+            <Stack.Screen name="solo/index" />
+            <Stack.Screen name="solo/deck" />
+            <Stack.Screen name="requests" />
             <Stack.Screen name="messages" />
             <Stack.Screen name="meet" />
             <Stack.Screen name="scan" />

@@ -1,5 +1,6 @@
 import { distanceM } from '@/data/game';
 import { areaCoords, freeSlots, formatSize, lobbyOpen, playerSpot, slotJoinable } from '@/data/nearby';
+import { holdsSeat, openSeats, slotShares } from '@/data/solo';
 import type { Format, Lobby } from '@/data/types';
 import { useLineUp, ME_ID } from '@/store/useLineUp';
 
@@ -26,6 +27,8 @@ export class MockRealtime implements RealtimeClient {
     this.timers.push(setInterval(() => this.churnSlots(), 16000));
     this.timers.push(setInterval(() => this.openGames(), 40000));
     this.timers.push(setInterval(() => this.memberPays(), 35000));
+    this.timers.push(setInterval(() => useLineUp.getState().soloTick(), 4000));
+    this.timers.push(setInterval(() => this.sharedCity(), 7000));
   }
 
   disconnect() {
@@ -188,6 +191,47 @@ export class MockRealtime implements RealtimeClient {
       status: 'open',
     };
     this.emit({ kind: 'lobby.opened', lobby });
+  }
+
+  private answered = new Set<string>();
+
+  /**
+   * Shared slots in the demo city: bookers answer your asks within seconds
+   * (usually yes), people you approved or invited pay their share, players
+   * nearby ask to join your slot, and other people's slots fill slowly.
+   */
+  private sharedCity() {
+    const { seatRequests, shares, slots, players, session } = useLineUp.getState();
+    if (session?.role !== 'player') return;
+    const now = Date.now();
+    for (const r of Object.values(seatRequests)) {
+      if (r.playerId !== ME_ID || r.status !== 'pending' || now - r.createdAt < 5000 || this.answered.has(r.id)) continue;
+      this.answered.add(r.id);
+      this.later(1000 + Math.random() * 4000, { kind: 'slot.answered', requestId: r.id, approve: Math.random() < 0.8 });
+    }
+    for (const sh of Object.values(shares)) {
+      const slot = slots[sh.slotId];
+      if (sh.status !== 'pending' || sh.playerId === ME_ID || !slot || slot.bookerId !== ME_ID || this.answered.has(sh.id)) continue;
+      if (Math.random() < 0.5) {
+        this.answered.add(sh.id);
+        this.later(1500 + Math.random() * 5000, { kind: 'slot.paid', slotId: slot.id, playerId: sh.playerId, shareId: sh.id });
+      }
+    }
+    const mine = Object.values(slots).filter((x) => x.bookerId === ME_ID && (x.status === 'held' || x.status === 'confirmed') && openSeats(x, shares) > 0);
+    const waiting = Object.values(seatRequests).filter((r) => r.status === 'pending' && mine.some((x) => x.id === r.slotId)).length;
+    if (mine.length && waiting < 4 && Math.random() < 0.35) {
+      const slot = pick(mine);
+      const inIt = new Set([...slotShares(slot, shares).map((x) => x.playerId), ...Object.values(seatRequests).filter((r) => r.slotId === slot.id).map((r) => r.playerId)]);
+      const who = Object.keys(players).filter((id) => id !== ME_ID && !inIt.has(id));
+      if (who.length) this.emit({ kind: 'slot.asked', slotId: slot.id, playerId: pick(who), note: pick(['', 'Can play anywhere.', 'Free all evening.', 'Keeper if you need one.', 'Bringing my own ball.']) });
+    }
+    const others = Object.values(slots).filter((x) => x.bookerId !== ME_ID && x.status === 'held' && openSeats(x, shares) > 0);
+    if (others.length && Math.random() < 0.3) {
+      const slot = pick(others);
+      const inIt = new Set(slotShares(slot, shares).filter(holdsSeat).map((x) => x.playerId));
+      const who = Object.keys(players).filter((id) => id !== ME_ID && !inIt.has(id));
+      if (who.length) this.emit({ kind: 'slot.paid', slotId: slot.id, playerId: pick(who) });
+    }
   }
 
   /** For turf owners: now and then a member who owes pays from their phone. */
