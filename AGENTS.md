@@ -22,6 +22,7 @@ Full system design, module map and scaling: **[docs/ARCHITECTURE.md](docs/ARCHIT
 | Getting oriented | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Checking what works today | [docs/FEATURES.md](docs/FEATURES.md) |
 | Deploying the API server | [backend/AGENTS.md](backend/AGENTS.md#deploying-the-api) |
+| **Taking v1 to the stores (current work)** | **[docs/V1-LAUNCH.md](docs/V1-LAUNCH.md)** — 4 gated phases, API hookup, production tests |
 | Planning the week | [docs/ROADMAP.md](docs/ROADMAP.md) — 7 days, auth-first, app+backend first, web last |
 | Building auth (step one) | [docs/AUTH.md](docs/AUTH.md) |
 | Writing any code | [docs/CONVENTIONS.md](docs/CONVENTIONS.md) |

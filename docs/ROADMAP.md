@@ -1,5 +1,7 @@
 # 7-day roadmap
 
+> **The 7-day sprint is over. Current work is [V1-LAUNCH.md](V1-LAUNCH.md)**: four gated phases to v1.0.0 in the stores. The table below is kept as the record of what was built.
+
 Goal: a launch-ready **mobile app on a live Supabase backend**, auth-first. Web is explicitly **out of scope** this week (scaffolded only). This plan is aggressive; the ordering protects the critical path (foundation → auth → core live → money → hardening) so that if a day slips, what ships is still coherent.
 
 Owners: **BE** = backend/SQL, **APP** = mobile, **FS** = either/shared. Fill names in [HANDOFF.md](HANDOFF.md).
