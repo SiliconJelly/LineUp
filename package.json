@@ -62,6 +62,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test:db": "node supabase/tests/database.test.mjs",
+    "test:remote": "node --env-file-if-exists=.env.local supabase/tests/remote.test.mjs",
     "seed:sql": "node scripts/gen-seed-sql.mjs src/data/seed.ts supabase/seed.sql",
     "typecheck": "tsc --noEmit",
     "test:iot": "node --no-warnings --import ./scripts/ts-hooks.mjs scripts/iot.test.mjs",

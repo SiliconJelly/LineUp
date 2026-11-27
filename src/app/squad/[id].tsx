@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { backendEnabled } from '@/backend/client';
-import { addPlayers, cancel, cancelTerms, leave, loadBook, payWithCredit, setKit, setSpot, sharePaid, shuffleLineup, takeOn, watchGame } from '@/booking/actions';
+import { addPlayers, cancel, cancelTerms, confirmDemo, demoReservationsOn, ensureInvite, leave, loadBook, payWithCredit, setKit, setSpot, sharePaid, shuffleLineup, takeOn, watchGame } from '@/booking/actions';
 import { CANCEL_FEE, CANCEL_HOURS, coreOn, inviteUrl, kitName, mySpot, nightLabel, organises, paidCount, PASS_DAYS, seats, slotStart, SOLO_SPOTS, teamCore, type CancelTerms } from '@/booking/rules';
 import { LineupSheet, sideNameFor } from '@/components/lineup';
 import { creditFor, useBook } from '@/booking/useBook';
@@ -50,13 +50,27 @@ export default function SquadGame() {
   const [terms, setTerms] = useState<CancelTerms | null | 'loading'>('loading');
   const [lineup, setLineup] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Staging only: the host can confirm a game with no payment. It never counts as revenue.
+  const [demoOn, setDemoOn] = useState(false);
 
   useEffect(() => {
-    if (backendEnabled) void loadBook();
+    if (backendEnabled) {
+      void loadBook();
+      void demoReservationsOn().then(setDemoOn);
+    }
     useBook.getState().expire();
     // Changes anyone makes to the lineup, payments or players show up here live.
     return watchGame(id);
   }, [id]);
+
+  // The server keeps only a digest of each invite link, so a phone without one asks for a fresh link.
+  const hostSide = game ? mySpot(game, ME_ID) : undefined;
+  const linkSide = game?.kind === 'kickoff' ? hostSide?.side : undefined;
+  const hasLink = !!game?.invites.some((i) => (game.kind === 'kickoff' ? i.side === linkSide : true));
+  const wantsLink = backendEnabled && game?.status === 'forming' && hostSide?.via === 'host' && !hasLink;
+  useEffect(() => {
+    if (wantsLink) void ensureInvite(id, linkSide);
+  }, [wantsLink, id, linkSide]);
 
   if (!game || !turf) {
     return (
@@ -101,6 +115,17 @@ export default function SquadGame() {
     }
   };
 
+  const bookWithoutPaying = async () => {
+    setBusy(true);
+    const r = await confirmDemo(game.id);
+    setBusy(false);
+    if ('error' in r) toast(r.error);
+    else {
+      tap('success');
+      toast('Booked for testing. No payment taken');
+    }
+  };
+
   const payCredit = async () => {
     setBusy(true);
     const r = await payWithCredit(game.id);
@@ -136,7 +161,9 @@ export default function SquadGame() {
                 : 'Booked when every share is in.'
               : game.status === 'confirmed'
                 ? start > now
-                  ? `Kick-off ${kickIn(start, now)}. Everyone paid ${taka(game.share)}.`
+                  ? game.demo
+                    ? `Kick-off ${kickIn(start, now)}. Booked for testing, no payment.`
+                    : `Kick-off ${kickIn(start, now)}. Everyone paid ${taka(game.share)}.`
                   : 'On now.'
                 : 'Paid shares go back through the payment app they came from.'}
           </Txt>
@@ -167,6 +194,9 @@ export default function SquadGame() {
           ) : (
             <Button icon="lock-outline" label={`Pay ${taka(due)}`} onPress={() => setPaying(true)} />
           )}
+          {demoOn && me.via === 'host' && paid === 0 ? (
+            <Button kind="secondary" icon="flask-outline" label={busy ? 'Booking…' : 'Book without paying (staging)'} disabled={busy} onPress={bookWithoutPaying} />
+          ) : null}
         </Card>
       ) : me?.paidAt ? (
         <View style={styles.paidLine} accessible accessibilityLabel={`You paid your share${me.credit ? `, ${taka(me.credit)} of it with credit` : ''}`}>

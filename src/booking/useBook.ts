@@ -14,6 +14,7 @@ import { ME_ID } from '@/data/seed';
 import type { BookKind, Credit, Position, ReschedulePass, Side, SlotGame, SoloRequest, Spot, TurfBlock, TurfCalendar } from '@/data/types';
 
 import { areaCoords } from '@/data/nearby';
+import { backendEnabled } from '@/backend/client';
 import { useLineUp } from '@/store/useLineUp';
 
 import {
@@ -67,6 +68,9 @@ export type BookState = {
   calendars: Record<string, TurfCalendar>;
   /** An invite link opened before signing in, joined once you're in. */
   pendingInvite: string | null;
+  /** Invite codes you made, by game. The server keeps only their digest, so this is the only copy. */
+  myInvites: Record<string, { code: string; side?: Side }[]>;
+  saveInvite: (gameId: string, code: string, side?: Side) => void;
 
   setPending: (p: { invite?: string | null; referredBy?: string | null }) => void;
   setVerified: (v: boolean) => void;
@@ -236,17 +240,26 @@ export const useBook = create<BookState>()(
     (set, get) => ({
       username: null,
       referredBy: null,
-      referrals: ['p-nafisa', 'p-zarif', 'p-ishrat', 'p-ridwan', 'p-fahim', 'p-imran', 'p-arif'],
+      // A live build starts empty and fills in from the server; only the offline demo has example games.
+      referrals: backendEnabled ? [] : ['p-nafisa', 'p-zarif', 'p-ishrat', 'p-ridwan', 'p-fahim', 'p-imran', 'p-arif'],
       facebook: false,
       verified: false,
-      friends: ['p-tasnia', 'p-nabil', 'p-rakin', 'p-labiba', 'p-rumana'],
-      credits: [credit(WELCOME_CREDIT, 'welcome', `Sign-up bonus: ৳${WELCOME_CREDIT} off your first booking`)],
+      friends: backendEnabled ? [] : ['p-tasnia', 'p-nabil', 'p-rakin', 'p-labiba', 'p-rumana'],
+      credits: backendEnabled ? [] : [credit(WELCOME_CREDIT, 'welcome', `Sign-up bonus: ৳${WELCOME_CREDIT} off your first booking`)],
       passes: [],
-      games: seedGames(),
+      games: backendEnabled ? {} : seedGames(),
       solos: [],
-      blocks: seedBlocks(),
+      blocks: backendEnabled ? [] : seedBlocks(),
       calendars: {},
       pendingInvite: null,
+      myInvites: {},
+      saveInvite: (gameId, code, side) =>
+        set((s) => {
+          const list = (s.myInvites[gameId] ?? []).filter((i) => i.side !== side);
+          const next = [{ code, side }, ...list];
+          const g = s.games[gameId];
+          return { myInvites: { ...s.myInvites, [gameId]: next }, games: g ? { ...s.games, [gameId]: { ...g, invites: next } } : s.games };
+        }),
 
       setVerified: (verified) => set({ verified }),
 
@@ -558,7 +571,7 @@ export const useBook = create<BookState>()(
         }),
     }),
     {
-      name: 'lineup-book',
+      name: backendEnabled ? 'lineup-book-live' : 'lineup-book',
       version: 1,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => ({
@@ -575,6 +588,7 @@ export const useBook = create<BookState>()(
         blocks: s.blocks,
         calendars: s.calendars,
         pendingInvite: s.pendingInvite,
+        myInvites: s.myInvites,
       }),
     },
   ),

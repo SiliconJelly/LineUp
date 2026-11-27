@@ -3,7 +3,8 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { db, problem, rpc } from '@/backend/client';
 import { myUid, toLocal, toRemote } from '@/backend/ids';
 import * as map from '@/backend/map';
-import { phoneId, pushGame, refreshSoon, serverId } from '@/backend/sync';
+import { phoneId, pushGame, refresh, refreshSoon, serverId } from '@/backend/sync';
+import { loadBook } from '@/booking/actions';
 import { nightKey } from '@/data/game';
 import { ME_ID } from '@/data/seed';
 import { currentUserId, useLineUp } from '@/store/useLineUp';
@@ -11,7 +12,7 @@ import { currentUserId, useLineUp } from '@/store/useLineUp';
 import type { Listener, RealtimeClient, RealtimeEvent } from './client';
 
 const gameCols =
-  'id, booking_id, fixture_id, turf_id, run_by, referee_id, format, mode, side_a, side_b, teams, status, period, banked_ms, running_since, best_id, result, started_at, ended_at, submitted_at, confirmed_at';
+  'id, booking_id, turf_id, run_by, format, mode, teams, status, period, banked_ms, running_since, best_id, result, started_at, ended_at, submitted_at, confirmed_at';
 
 /**
  * Live updates from Supabase. Database changes (filtered by row level
@@ -23,6 +24,8 @@ export class SupabaseRealtime implements RealtimeClient {
   private channel: RealtimeChannel | null = null;
   private poll: ReturnType<typeof setInterval> | null = null;
   private fetching = new Map<string, ReturnType<typeof setTimeout>>();
+  /** The live connection dropped since it last said SUBSCRIBED. */
+  private dropped = false;
 
   connect() {
     if (this.channel || !myUid()) return;
@@ -34,11 +37,10 @@ export class SupabaseRealtime implements RealtimeClient {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p) => this.message(p.new as map.MessageRow))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'lobbies' }, (p) => this.lobby(p.new as map.LobbyRow))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'lobby_players' }, (p) => this.lobbyPlayer(p.new as map.LobbyPlayerRow))
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'connections' }, (p) => this.connection(p.new as { requester_id: string; addressee_id: string; status: string }))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'friends' }, (p) => this.connection(p.new as { profile_id: string; friend_id: string; status: string }))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () => refreshSoon())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'booking_players' }, () => refreshSoon())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'lobbies' }, (p) => (p.eventType === 'UPDATE' ? refreshSoon() : undefined))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'fixtures' }, () => refreshSoon())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'payments' }, () => refreshSoon())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'team_requests' }, () => refreshSoon())
       // Stock on the shelf, orders at the desk, and an owner's verification coming back.
@@ -47,7 +49,16 @@ export class SupabaseRealtime implements RealtimeClient {
       // A machine coming online, going quiet or reporting a fault.
       .on('postgres_changes', { event: '*', schema: 'public', table: 'vending_machines' }, () => refreshSoon())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'owner_kyc' }, () => refreshSoon())
-      .subscribe();
+      .subscribe((status) => {
+        // Changes made while the connection was down never arrive, so reload everything once it's back.
+        if (status === 'SUBSCRIBED' && this.dropped) {
+          this.dropped = false;
+          void refresh();
+          void loadBook();
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          this.dropped = true;
+        }
+      });
     // Other people's bookings are private, so free and taken slots come from a public summary.
     this.poll = setInterval(() => void this.slots(), 60_000);
   }
@@ -106,15 +117,16 @@ export class SupabaseRealtime implements RealtimeClient {
       setTimeout(async () => {
         this.fetching.delete(id);
         const sb = db();
-        const [g, ev] = await Promise.all([
+        const [g, gp, ev] = await Promise.all([
           sb.from('games').select(gameCols).eq('id', id).maybeSingle(),
+          sb.from('game_players').select('game_id, profile_id, side').eq('game_id', id),
           sb.from('game_events').select('id, game_id, type, side, player_id, assist_id, victim_id, in_id, detail, period, clock_ms').eq('game_id', id),
         ]);
         if (!g.data) return;
         const s = useLineUp.getState();
         const uid = myUid();
         const row = g.data as map.GameRow;
-        const game = map.game(row, (ev.data ?? []) as map.EventRow[], (runBy, refId) => (runBy === uid ? currentUserId(s) : (refId ?? toLocal(runBy) ?? '')));
+        const game = map.game(row, (gp.data ?? []) as map.GamePlayerRow[], (ev.data ?? []) as map.EventRow[], (runBy) => (runBy === uid ? currentUserId(s) : (toLocal(runBy) ?? '')));
         const was = s.games[id]?.result;
         s.receiveGame({ ...game, bookingId: game.bookingId && phoneId(game.bookingId) });
         if (row.result === 'confirmed' && was === 'submitted') this.emit({ kind: 'game.confirmed', gameId: id });
@@ -144,8 +156,9 @@ export class SupabaseRealtime implements RealtimeClient {
     else if (p.invited && p.profile_id === myUid()) refreshSoon(0);
   }
 
-  private connection(c: { requester_id: string; addressee_id: string; status: string }) {
-    if (c?.status === 'accepted' && c.requester_id === myUid()) this.emit({ kind: 'connection.accepted', playerId: toLocal(c.addressee_id)! });
+  /** A friendship row changed. Accepting writes your row back as accepted, which is how you hear your request was taken. */
+  private connection(c: { profile_id: string; friend_id: string; status: string }) {
+    if (c?.status === 'accepted' && c.friend_id === myUid()) this.emit({ kind: 'connection.accepted', playerId: toLocal(c.profile_id)! });
     else refreshSoon();
   }
 
@@ -156,7 +169,7 @@ export class SupabaseRealtime implements RealtimeClient {
       const turfs = { ...s.turfs };
       for (const t of Object.values(turfs)) {
         const mine = t.slots.filter((x) => x.status === 'mine').map((x) => x.hour);
-        const row = { id: t.id, name: t.name, area: t.area, address: t.address, rooftop: t.rooftop, formats: t.formats, price_per_hour: t.pricePerHour, rating: t.rating, amenities: t.amenities, slot_hours: t.slots.map((x) => x.hour), lat: t.coords.lat, lng: t.coords.lng };
+        const row = { id: t.id, name: t.name, area: t.area, address: t.address, rooftop: t.rooftop, formats: t.formats, rate_60: t.rates?.[60] ?? t.pricePerHour, rate_90: t.rates?.[90] ?? t.pricePerHour, rate_120: t.rates?.[120] ?? t.pricePerHour, rating: t.rating, amenities: t.amenities, slot_hours: t.slots.map((x) => x.hour), lat: t.coords.lat, lng: t.coords.lng };
         turfs[t.id] = map.turf(row, rows, new Set(mine));
       }
       useLineUp.setState({ turfs });

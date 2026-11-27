@@ -196,17 +196,15 @@ export async function paymentStatus(id: string): Promise<'pending' | 'paid' | 'f
   return (rows.data?.[0] as { status: string } | undefined)?.status ?? 'pending';
 }
 
-/** A referee number a turf added that matches yours, before you've set up a profile. */
+/** Referees aren't on LineUp any more; kept so the onboarding screen compiles while the referee role is gone. */
 export type RefereeInvite = { id: string; name: string; turfs: string[] };
 export async function refereeInvite(): Promise<RefereeInvite | null> {
-  const r = await rpc<{ id: string; name: string; turfs: string[] }[]>('my_referee_invite', {});
-  const row = Array.isArray(r) ? r[0] : null;
-  return row ? { id: row.id, name: row.name, turfs: row.turfs ?? [] } : null;
+  return null;
 }
 
-/* ---------- Games: the referee's console, uploaded as it changes ---------- */
+/* ---------- Games: the match console, uploaded as it changes ---------- */
 
-const pushed = new Map<string, { inserted: boolean; events: Set<string> }>();
+const pushed = new Map<string, { inserted: boolean; events: Set<string>; sides?: string }>();
 const queues = new Map<string, Promise<void>>();
 
 /** Runs jobs for one game in order, so events never overtake the game they belong to. */
@@ -226,8 +224,6 @@ export function pushGame(g: Game) {
     const state = pushed.get(g.id) ?? { inserted: false, events: new Set<string>() };
     const row = {
       mode: g.mode,
-      side_a: remoteIds(g.sides.A),
-      side_b: remoteIds(g.sides.B),
       teams: g.teams ?? null,
       status: g.status,
       period: g.period,
@@ -237,8 +233,7 @@ export function pushGame(g: Game) {
     if (!state.inserted) {
       const { error } = await sb.from('games').insert({
         id: g.id,
-        booking_id: g.bookingId ? serverId(g.bookingId) : null,
-        fixture_id: g.matchId ?? null,
+        booking_id: serverId(g.bookingId),
         run_by: myUid(),
         format: g.format,
         started_at: iso(g.startedAt),
@@ -256,6 +251,18 @@ export function pushGame(g: Game) {
     if (g.result === undefined || g.result === 'pending') {
       const { error } = await sb.from('games').update({ ...row, best_id: toRemote(g.bestId), ended_at: iso(g.endedAt) }).eq('id', g.id);
       if (error) throw new Error(error.message);
+      // Who plays for which side lives in game_players: rewrite it when the sides change.
+      const sides = JSON.stringify(g.sides);
+      if (state.sides !== sides) {
+        const del = await sb.from('game_players').delete().eq('game_id', g.id);
+        if (del.error) throw new Error(del.error.message);
+        const players = (['A', 'B'] as const).flatMap((side) => remoteIds(g.sides[side]).map((profile_id) => ({ game_id: g.id, profile_id, side })));
+        if (players.length) {
+          const { error: e2 } = await sb.from('game_players').insert(players);
+          if (e2) throw new Error(e2.message);
+        }
+        state.sides = sides;
+      }
     }
 
     const want = new Map(g.events.map((e) => [remoteEventId(g.id, e.id), e]));
@@ -385,12 +392,8 @@ export function installBackend() {
             }
             if (!approved) st().showToast('LineUp will check you run this turf and text you, usually within a day.');
             next = { ...session, name: choice.name, role: 'owner', userId: approved && turfId ? `owner-${turfId}` : 'owner-pending', turfId: approved ? turfId : undefined };
-          } else if (choice.role === 'referee') {
-            // Creating the profile linked the referee the turf added under this number.
-            next = await loadSession(session.phone);
-            if (next.userId === 'ref-pending') st().showToast(`Ask your turf to add ${session.phone} as a referee. Your matches show up here once they do.`);
           } else {
-            next = { userId: ME_ID, role: 'player', phone: session.phone, name: choice.name, profile: choice.profile };
+            next = { userId: ME_ID, role: 'player', phone: session.phone, name: choice.name, profile: choice.role === 'player' ? choice.profile : undefined };
           }
           useLineUp.setState({ session: next });
           await refresh();
@@ -450,29 +453,14 @@ export function installBackend() {
       orig.markBookingPaid(bookingId, method);
       server(() => rpc('mark_booking_paid', { b: serverId(bookingId), method }));
     },
-    assignReferee: (bookingId, refereeId) => {
-      orig.assignReferee(bookingId, refereeId);
-      server(() => rpc('assign_referee', { b: serverId(bookingId), r: refereeId }));
+    // Referees, memberships and cups were taken out of the database (2026-11-22).
+    assignReferee: () => st().showToast('That isn’t part of LineUp any more.'),
+    assignFixtureReferee: () => st().showToast('That isn’t part of LineUp any more.'),
+    addReferee: () => {
+      st().showToast('That isn’t part of LineUp any more.');
+      return '';
     },
-    assignFixtureReferee: (matchId, refereeId) => {
-      orig.assignFixtureReferee(matchId, refereeId);
-      server(() => rpc('assign_fixture_referee', { f: matchId, r: refereeId }));
-    },
-    addReferee: (r, turfId) => {
-      const id = orig.addReferee(r, turfId);
-      server(async () => {
-        await rpc('add_referee', { t: turfId, name: r.name, phone: r.phone, fee: r.fee });
-        refreshSoon(0);
-      });
-      return id;
-    },
-    removeReferee: (refereeId, turfId) => {
-      orig.removeReferee(refereeId, turfId);
-      server(async () => {
-        await rpc('remove_referee', { r: refereeId, t: turfId });
-        refreshSoon(0);
-      });
-    },
+    removeReferee: () => st().showToast('That isn’t part of LineUp any more.'),
 
     /* At the turf */
     markOrder: (orderId, status) => {
@@ -496,35 +484,14 @@ export function installBackend() {
       orig.addWalkIn(bookingId, playerId);
       server(() => rpc('mark_arrived', { b: serverId(bookingId), p: toRemote(playerId) }));
     },
-    setTurfPrice: (turfId, price) => {
-      orig.setTurfPrice(turfId, price);
-      server(() => update('turfs', { price_per_hour: price }, { id: turfId }));
+    // The rate card is agreed with LineUp; only LineUp changes it.
+    setTurfPrice: () => st().showToast('Your prices are agreed with LineUp. Ask us to change them.'),
+    setPlanPrice: () => st().showToast('That isn’t part of LineUp any more.'),
+    registerMember: () => {
+      st().showToast('That isn’t part of LineUp any more.');
+      return '';
     },
-    setPlanPrice: (planId, price) => {
-      orig.setPlanPrice(planId, price);
-      server(() => update('plans', { price }, { id: planId }));
-    },
-
-    /* Members */
-    registerMember: (r) => {
-      const id = orig.registerMember(r);
-      server(async () => {
-        const { data, error } = await db()
-          .from('memberships')
-          .insert({ turf_id: r.turfId, plan_id: r.planId, name: r.name, phone: r.phone, profile_id: toRemote(r.playerId) })
-          .select('id')
-          .single();
-        if (error) throw new Error(error.message);
-        alias(id, (data as { id: string }).id);
-        await rpc('record_cash_payment', { m: serverId(id), method: r.method });
-        refreshSoon();
-      });
-      return id;
-    },
-    recordPayment: (memberId, method) => {
-      orig.recordPayment(memberId, method);
-      server(() => rpc('record_cash_payment', { m: serverId(memberId), method }));
-    },
+    recordPayment: () => st().showToast('That isn’t part of LineUp any more.'),
 
     /* Open games */
     hostLobby: (g) => {
@@ -555,11 +522,14 @@ export function installBackend() {
     /* People and chat */
     connect: (playerId) => {
       orig.connect(playerId);
-      server(() => insert('connections', { requester_id: myUid(), addressee_id: toRemote(playerId) }));
+      server(() => rpc('ask_friend', { p: toRemote(playerId) }));
     },
     acceptConnection: (playerId) => {
       orig.acceptConnection(playerId);
-      server(() => update('connections', { status: 'accepted' }, { requester_id: toRemote(playerId), addressee_id: myUid() }));
+      // Only a request made to you can be accepted; your own request being accepted just refreshes.
+      server(async () => {
+        await rpc('accept_friend', { p: toRemote(playerId) }).catch(() => undefined);
+      });
     },
     openChatWith: (playerId) => {
       const id = orig.openChatWith(playerId);
@@ -577,11 +547,7 @@ export function installBackend() {
       orig.requestTeam(teamId);
       server(() => insert('team_requests', { team_id: teamId, profile_id: myUid() }));
     },
-    registerTeam: (tournamentId) => {
-      const team = st().players[ME_ID]?.teamIds[0];
-      orig.registerTeam(tournamentId);
-      if (team) server(() => rpc('register_team', { tr: tournamentId, team }));
-    },
+    registerTeam: () => st().showToast('That isn’t part of LineUp any more.'),
 
     /* Safety */
     blockPlayer: (playerId) => {

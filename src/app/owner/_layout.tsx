@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { reloadSession } from '@/backend/sync';
 import { Art } from '@/components/art';
 import { Float } from '@/components/backdrop';
-import { hiddenTab, tab, TabBar, TabShell, useTabBarStyle } from '@/components/tabs';
+import { tab, TabBar, TabShell, useTabBarStyle } from '@/components/tabs';
 import { Button, Screen, Txt } from '@/components/ui';
 import { useOwner } from '@/hooks/useOwner';
 import { useLineUp } from '@/store/useLineUp';
@@ -45,7 +45,6 @@ export default function OwnerTabs() {
       <Tabs.Screen name="statements" options={tab('Statements', 'file-document-outline', 'file-document')} />
       <Tabs.Screen name="account" options={tab('Turf', 'store-outline', 'store')} />
       {/* Reached from Turf and Statements, not a tab of its own. */}
-      <Tabs.Screen name="members" options={{ href: null, title: 'Members', ...hiddenTab }} />
     </Tabs>
     </TabShell>
   );

@@ -188,6 +188,8 @@ export interface Chat {
 
 /** A slot you booked, and who is coming. */
 export interface Booking {
+  /** Confirmed without payment on staging: never revenue. */
+  demo?: boolean;
   id: string;
   turfId: string;
   /** The night it's for, YYYY-MM-DD. A 1am slot belongs to the night before. */
@@ -401,6 +403,8 @@ export interface SlotGame {
   kits?: { A: string; B: string };
   /** Invite links: one for a squad, one per side for a Kickoff. */
   invites: { code: string; side?: Side }[];
+  /** Confirmed without payment on staging: never revenue. */
+  demo?: boolean;
   spots: Spot[];
   /** Players in it, for an open Kickoff whose roster you can't see yet. */
   playerCount?: number;

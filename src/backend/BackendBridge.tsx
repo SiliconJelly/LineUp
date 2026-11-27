@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
+import { loadBook } from '@/booking/actions';
 import { realtime } from '@/realtime';
 
 import { supabase } from './client';
@@ -24,6 +25,8 @@ export function BackendBridge() {
       current = uid;
       realtime.disconnect();
       await begin(uid, phone, email);
+      // Your games and bookings come from the server on every start, so they survive a restart.
+      void loadBook();
       realtime.connect();
     };
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
@@ -38,7 +41,10 @@ export function BackendBridge() {
       }
     });
     const app = AppState.addEventListener('change', (s) => {
-      if (s === 'active' && myUid()) void refresh();
+      if (s === 'active' && myUid()) {
+        void refresh();
+        void loadBook();
+      }
     });
     // Never hold the splash screen for ever on a bad connection.
     const slow = setTimeout(() => useSync.setState((s) => (s.ready ? s : { ready: true, error: 'Still loading. Check your connection.' })), 10_000);

@@ -63,7 +63,6 @@ export function homeHref() {
   if (!s) return '/welcome' as const;
   if (!s.userId) return '/onboarding' as const;
   if (s.role === 'owner') return '/owner' as const;
-  if (s.role === 'referee') return '/referee' as const;
   return '/' as const;
 }
 

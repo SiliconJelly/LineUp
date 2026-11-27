@@ -1,6 +1,6 @@
 /**
  * Runs the Supabase migrations in an in-memory Postgres (PGlite) and checks
- * who can see and change what, as each kind of user: owner, referee,
+ * who can see and change what, as each kind of user: owner,
  * captains, players, a stranger, anon and the server.
  *
  *   npm run test:db
@@ -11,7 +11,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const root = process.env.LINEUP_ROOT ?? resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const db = new PGlite({ extensions: { btree_gist } });
 
 // What Supabase provides: the auth schema, auth.uid(), the API roles and the realtime publication.
@@ -91,23 +91,13 @@ for (const [u, name] of [[owner, 'Mizan'], [rumi, 'Rumi'], [kamrul, 'Kamrul'], [
 }
 
 /* Accounts and turfs */
-const linked = await one('server', `select profile_id from public.referees where id = 'ref-rumi'`);
-ok('a referee signing in with their number is linked', linked.profile_id === rumi);
 ok('owner proves the turf with the listed number', (await one(owner, `select public.claim_turf('f-kala') r`)).r === 'approved');
 ok('someone else claiming it waits for review', (await one(p5, `select public.claim_turf('f-kala') r`)).r === 'pending');
 await fails('anon can’t read phone numbers', 'anon', `select phone from public.profiles`, /permission denied/);
 ok('anon can read player cards', (await as('anon', `select name from public.profiles`)).length === 8);
 await fails('players can’t list turf contact numbers', p1, `select contact_phone from public.turfs`, /permission denied/);
-ok('players can’t change a turf’s price', (await as(p1, `update public.turfs set price_per_hour = 100 where id = 'f-kala' returning id`)).length === 0);
-const priced = await as(owner, `update public.turfs set price_per_hour = 2500 where id = 'f-kala' returning price_per_hour`);
-ok('staff change their own price', priced.length === 1);
-
-/* Referees */
-ok('re-adding a referee by number reuses them', (await one(owner, `select public.add_referee('f-kala', 'Rumi C', '01913-552210', 400) r`)).r === 'ref-rumi');
-const newRef = (await one(owner, `select public.add_referee('f-kala', 'Test Ref', '01811000000', 300) r`)).r;
-ok('staff add a new referee', !!newRef);
-ok('staff see their referees’ numbers', (await as(owner, `select * from public.turf_referees('f-kala')`)).some((r) => r.phone === '+8801811000000'));
-await fails('others can’t see referee numbers', p5, `select * from public.turf_referees('f-kala')`, /Only the turf/);
+await fails('players can’t change a turf’s rate card', p1, `update public.turfs set rate_60 = 100 where id = 'f-kala'`, /permission denied/);
+await fails('nor can its owner: the card is agreed with LineUp', owner, `update public.turfs set rate_90 = 100 where id = 'f-kala'`, /permission denied/);
 
 /* Teams */
 await as(p1, `insert into public.teams (id, name, short, captain_id) values ('t1', 'Dhanmondi Lake FC', 'DLF', $1)`, [p1]);
@@ -127,7 +117,8 @@ const held = await one(p1, `select * from public.hold_slot('f-kala', $1, 20::sma
 const b1 = held.booking_id;
 const booking = await one(p1, `select price, label, paid, share, status from public.bookings where id = $1`, [b1]);
 ok('the server sets the price and splits it in shares', booking.price === 2500 && booking.share === 250 && booking.status === 'forming' && booking.label === 'Dhanmondi Lake FC', JSON.stringify(booking));
-ok('a hold comes with an invite link', /^[a-z0-9]{8}$/.test(held.invite_code), held.invite_code);
+ok('a hold comes with an invite link', /^[0-9a-f]{12}$/.test(held.invite_code), held.invite_code);
+ok('only its digest is stored', (await one('server', `select count(*)::int n from public.booking_invites where booking_id = $1 and token_hash = encode(sha256(convert_to($2, 'UTF8')), 'hex') and expires_at > now()`, [held.booking_id, held.invite_code])).n === 1);
 await fails('inviting needs a verified account', p1, `select public.add_teammates('${b1}', '{${p2}}')`, /Connect Facebook/);
 await fails('verifying needs Facebook', p1, `select public.verify_identity()`, /Connect Facebook first/);
 await db.exec(`insert into auth.identities (user_id, provider, provider_id) values ('${p1}', 'facebook', 'fb-p1')`);
@@ -143,39 +134,38 @@ await fails('players can’t mark their own booking paid', p1, `update public.bo
 await fails('players can’t call the staff payment function', p1, `select public.mark_booking_paid('${b1}')`, /Only the turf/);
 await fails('check-in waits for the slot time', p1, `select public.check_in('${b1}', 23.748, 90.383)`, /Check-in opens/);
 
-/* Referee assignment */
-await as(owner, `select public.assign_referee($1, 'ref-rumi')`, [b1]);
-ok('the referee sees their assignment', (await as(rumi, `select id from public.bookings where id = $1`, [b1])).length === 1);
+/* Desk bookings */
 await db.exec(`insert into public.turf_staff (turf_id, profile_id) values ('f-hatir', '${owner}')`);
 const b2 = (await one(owner, `select public.book_slot('f-hatir', $1, 20::smallint, null, 'Walk-in team') b`, [night])).b;
-await fails('a referee can’t be at two pitches at once', owner, `select public.assign_referee('${b2}', 'ref-rumi')`, /already has a match/);
-await fails('a referee must cover the turf', owner, `select public.assign_referee('${b1}', 'ref-biplob')`, /doesn't cover|doesn’t cover/);
+ok('staff book a walk-in at the desk, at the 1-hour rate', (await one(owner, `select k.price = t.rate_60 ok from public.bookings k join public.turfs t on t.id = k.turf_id where k.id = $1`, [b2])).ok === true);
 
-/* Refereed game and sign-off */
-await fails('an outsider can’t start a game', p5, `insert into public.games (id, booking_id, run_by, format, mode, side_a, side_b) values ('gx', '${b1}', '${p5}', '5-a-side', '{}', '{}', '{}')`, /row-level security/);
-await fails('the app can’t choose a game’s turf', rumi, `insert into public.games (id, booking_id, run_by, format, mode, turf_id) values ('gy', '${b1}', '${rumi}', '5-a-side', '{}', 'f-gulshan')`, /permission denied/);
-await as(rumi, `insert into public.games (id, booking_id, run_by, format, mode, side_a, side_b) values ('g1', $1, $2, '5-a-side', '{"kind":"timed","halves":2,"halfMin":25}', $3, $4)`, [b1, rumi, `{${p1},${p2}}`, `{${p3},${p4}}`]);
+/* A game, run by the turf, and its sign-off */
+await fails('an outsider can’t start a game', p5, `insert into public.games (id, booking_id, run_by, format, mode) values ('gx', '${b1}', '${p5}', '5-a-side', '{}')`, /row-level security/);
+await fails('the app can’t choose a game’s turf', owner, `insert into public.games (id, booking_id, run_by, format, mode, turf_id) values ('gy', '${b1}', '${owner}', '5-a-side', '{}', 'f-gulshan')`, /permission denied/);
+await as(owner, `insert into public.games (id, booking_id, run_by, format, mode) values ('g1', $1, $2, '5-a-side', '{"kind":"timed","halves":2,"halfMin":25}')`, [b1, owner]);
+await as(owner, `insert into public.game_players (game_id, profile_id, side) values ('g1', $1, 'A'), ('g1', $2, 'A'), ('g1', $3, 'B'), ('g1', $4, 'B')`, [p1, p2, p3, p4]);
+await fails('only whoever runs it sets the sides', p5, `insert into public.game_players (game_id, profile_id, side) values ('g1', '${p5}', 'B')`, /row-level security/);
 ok('a game takes its turf from the booking', (await one('anon', `select turf_id from public.games where id = 'g1'`)).turf_id === 'f-kala');
-const ev = (n, type, side, player, extra = '') => as(rumi, `insert into public.game_events (id, game_id, type, side, player_id, period, clock_ms${extra ? ', detail' : ''}) values ('e${n}', 'g1', '${type}', '${side}', '${player}', 1, ${n * 1000}${extra ? `, '${extra}'` : ''})`);
+const ev = (n, type, side, player, extra = '') => as(owner, `insert into public.game_events (id, game_id, type, side, player_id, period, clock_ms${extra ? ', detail' : ''}) values ('e${n}', 'g1', '${type}', '${side}', '${player}', 1, ${n * 1000}${extra ? `, '${extra}'` : ''})`);
 await ev(1, 'goal', 'A', p1);
 await ev(2, 'goal', 'A', p1, 'penalty');
 await ev(3, 'goal', 'A', p3, 'own_goal');
 await ev(4, 'goal', 'B', p4);
 await ev(5, 'yellow', 'B', p4);
-await as(rumi, `update public.game_events set clock_ms = 0 where id = 'e1' returning id`).then(
+await as(owner, `update public.game_events set clock_ms = 0 where id = 'e1' returning id`).then(
   () => ok('events can’t be edited, only undone', false),
   (e) => ok('events can’t be edited, only undone', /permission denied/.test(e.message), e.message),
 );
 let g = await one('anon', `select score_a, score_b, result from public.games where id = 'g1'`);
 ok('the score follows the timeline (own goal counts for A)', g.score_a === 3 && g.score_b === 1, JSON.stringify(g));
-await as(rumi, `delete from public.game_events where id = 'e2'`);
+await as(owner, `delete from public.game_events where id = 'e2'`);
 g = await one('anon', `select score_a from public.games where id = 'g1'`);
 ok('undo rescores', g.score_a === 2);
 await fails('players can’t log events in someone else’s game', p1, `insert into public.game_events (id, game_id, type, period, clock_ms) values ('ex', 'g1', 'goal', 1, 1)`, /row-level security/);
-await fails('players can’t submit the result', p1, `select public.submit_result('g1')`, /Only the referee/);
-await as(rumi, `select public.submit_result('g1')`);
-await fails('the timeline is locked after hand-in', rumi, `insert into public.game_events (id, game_id, type, side, period, clock_ms) values ('e9', 'g1', 'goal', 'B', 2, 1)`, /row-level security/);
-await fails('the referee can’t confirm their own result', rumi, `select public.confirm_result('g1')`, /Only the two captains/);
+await fails('players can’t submit the result', p1, `select public.submit_result('g1')`, /Only whoever runs the game/);
+await as(owner, `select public.submit_result('g1')`);
+await fails('the timeline is locked after hand-in', owner, `insert into public.game_events (id, game_id, type, side, period, clock_ms) values ('e9', 'g1', 'goal', 'B', 2, 1)`, /row-level security/);
+await fails('whoever ran it can’t confirm their own result', owner, `select public.confirm_result('g1')`, /Only the two captains/);
 ok('one side confirming isn’t enough', (await one(p2, `select public.confirm_result('g1') r`)).r === 'submitted');
 await fails('a side signs off once', p1, `select public.confirm_result('g1')`, /already signed off/);
 ok('both sides confirming makes it count', (await one(p4, `select public.confirm_result('g1') r`)).r === 'confirmed');
@@ -184,46 +174,19 @@ ok('player stats come from confirmed games', s1.goals === 1 && s1.wins === 1 && 
 const s3 = await one('anon', `select * from public.player_stats where profile_id = $1`, [p3]);
 ok('an own goal isn’t a goal for the player', s3.goals === 0 && s3.own_goals === 1 && s3.losses === 1, JSON.stringify(s3));
 
-/* Cup fixture */
-await as(owner, `insert into public.tournaments (id, name, turf_id, format, status, starts_on, ends_on, entry_fee, organiser, max_teams) values ('tr1', 'Kalabagan Winter Cup', 'f-kala', '5-a-side', 'registering', current_date, current_date + 14, 1000, 'Kalabagan Cage', 8)`);
-await fails('players can’t create cups at a turf', p1, `insert into public.tournaments (id, name, turf_id, format, starts_on, ends_on, organiser, max_teams) values ('trx', 'Fake', 'f-kala', '5-a-side', current_date, current_date, 'x', 4)`, /row-level security/);
-ok('captains enter their team (fee still owed)', (await one(p1, `select public.register_team('tr1', 't1') r`)).r === false);
-await as(p3, `select public.register_team('tr1', 't2')`);
-await fails('only captains enter teams', p2, `select public.register_team('tr1', 't1')`, /Only the captain/);
-const quote = await one(p1, `select * from public.start_payment('entry', 'tr1:t1', 'bKash')`);
-ok('the entry fee comes from the cup', quote.amount === 1000, JSON.stringify(quote));
+/* Paying through EPS */
+const quote = await one(p1, `select * from public.start_payment('desk', 'f-kala', 'bKash', 1000)`);
+ok('a desk payment is what was asked', quote.amount === 1000, JSON.stringify(quote));
 ok('payment ids are digits EPS accepts', /^\d{19}$/.test(quote.merchant_txn_id), quote.merchant_txn_id);
 await fails('EPS paying a different amount is refused', 'server', `select public.settle_payment('${quote.merchant_txn_id}', true, 'EPS123', 999)`, /reports ৳999/);
 ok('the server settles a payment', (await one('server', `select public.settle_payment($1, true, 'EPS123', 1000) r`, [quote.merchant_txn_id])).r === 'paid');
 ok('settling twice is harmless', (await one('server', `select public.settle_payment($1, true, 'EPS123') r`, [quote.merchant_txn_id])).r === 'paid');
-ok('the entry is paid', (await one('anon', `select paid from public.tournament_teams where team_id = 't1'`)).paid === true);
 await fails('players can’t settle payments', p1, `select public.settle_payment('${quote.merchant_txn_id}', true)`, /permission denied/);
-await as(owner, `insert into public.fixtures (id, tournament_id, turf_id, home_id, away_id, kickoff, referee_id) values ('fx1', 'tr1', 'f-kala', 't1', 't2', now() + interval '1 day', 'ref-rumi')`);
-await as(rumi, `insert into public.games (id, fixture_id, run_by, format, mode, side_a, side_b) values ('g2', 'fx1', $1, '5-a-side', '{"kind":"timed","halves":2,"halfMin":20}', $2, $3)`, [rumi, `{${p1},${p2}}`, `{${p3},${p4}}`]);
-ok('kick-off marks the fixture live', (await one('anon', `select status from public.fixtures where id = 'fx1'`)).status === 'live');
-await as(rumi, `insert into public.game_events (id, game_id, type, side, player_id, assist_id, period, clock_ms) values ('f1', 'g2', 'goal', 'B', $1, $2, 1, 5000)`, [p3, p4]);
-await as(rumi, `select public.submit_result('g2')`);
-await fails('in a cup only the captain signs off', p2, `select public.confirm_result('g2')`, /Only the two captains/);
-ok('home captain disputes', (await one(p1, `select public.confirm_result('g2', 'dispute', 'Offside') r`)).r === 'disputed');
-await fails('players can’t settle disputes', p3, `select public.resolve_dispute('g2', true)`, /Only the turf/);
-await as(owner, `select public.resolve_dispute('g2', true)`);
-const fx = await one('anon', `select status, home_score, away_score from public.fixtures where id = 'fx1'`);
-ok('the turf keeps the result and the fixture finishes', fx.status === 'finished' && fx.away_score === 1, JSON.stringify(fx));
-const table = await as('anon', `select team_id, pts from public.tournament_standings where tournament_id = 'tr1' order by pts desc`);
-ok('the cup table updates', table[0].team_id === 't2' && table[0].pts === 3, JSON.stringify(table));
-const boot = await as('anon', `select profile_id, goals, assists from public.golden_boot where tournament_id = 'tr1'`);
-ok('the golden boot reads the timeline', boot.length === 1 && boot[0].profile_id === p3, JSON.stringify(boot));
 
 /* Payments */
 await fails('you can’t pay a share in a game you’re not in', p5, `select * from public.start_payment('share', '${b1}', 'bKash')`, /nothing to pay/);
-await fails('top-ups are gone', p1, `select * from public.start_payment('topup', null, 'bKash', 500)`, /no balance/);
+await fails('top-ups are gone', p1, `select * from public.start_payment('topup', null, 'bKash', 500)`, /invalid input value/);
 ok('the turf sees payments to it', (await as(owner, `select id from public.payments where turf_id = 'f-kala'`)).length === 1);
-
-/* Memberships */
-const m = (await one(p5, `select public.join_turf('f-kala-monthly', 'Stranger Danger') m`)).m;
-await as(owner, `select public.record_cash_payment($1)`, [m]);
-const mem = await one(p5, `select paid_until > now() + interval '29 days' ok from public.memberships where id = $1`, [m]);
-ok('a desk payment extends the membership a month', mem.ok === true);
 
 /* Open games */
 const l = (await one(p1, `select public.host_lobby('f-kala', $1, 22::smallint, '5-a-side', 10::smallint, 2::smallint) l`, [night])).l;
@@ -231,8 +194,9 @@ await fails('the slot is held while it fills', p3, `select * from public.hold_sl
 ok('a player joins', (await one(p2, `select public.join_lobby($1) r`, [l])).r === 'joined');
 ok('the last player books it', (await one(p3, `select public.join_lobby($1) r`, [l])).r === 'booked');
 await fails('a full game is closed', p4, `select public.join_lobby('${l}')`, /isn.t open/);
-const lb = await one(p1, `select b.booked_by, (select count(*) from public.booking_players p where p.booking_id = b.id)::int n from public.bookings b join public.lobbies x on x.booking_id = b.id where x.id = $1`, [l]);
-ok('the booking has everyone who joined', lb.booked_by === p1 && lb.n === 3, JSON.stringify(lb));
+const lb = await one(p1, `select b.booked_by, b.kind, b.status, b.share, (select count(*) from public.booking_players p where p.booking_id = b.id and p.side is not null)::int n from public.bookings b join public.lobbies x on x.booking_id = b.id where x.id = $1`, [l]);
+ok('the booking has everyone who joined, on a side', lb.booked_by === p1 && lb.n === 3, JSON.stringify(lb));
+ok('a full lobby is a squad game everyone pays a share of', lb.kind === 'squad' && lb.status === 'forming' && lb.share === 250, JSON.stringify(lb));
 
 /* Chat and safety */
 const dm = (await one(p1, `select public.open_dm($1) c`, [p2])).c;
@@ -240,6 +204,11 @@ await as(p2, `insert into public.messages (chat_id, from_id, body) values ($1, $
 ok('messages arrive', (await as(p1, `select body from public.messages where chat_id = $1`, [dm])).length === 1);
 await fails('you can’t post as someone else', p2, `insert into public.messages (chat_id, from_id, body) values ('${dm}', '${p1}', 'x')`, /row-level security/);
 ok('outsiders can’t read a DM', (await as(p5, `select * from public.messages where chat_id = $1`, [dm])).length === 0);
+ok('asking to be friends waits for a yes', (await one(p3, `select public.ask_friend($1) s`, [p5])).s === 'pending');
+ok('they see the request', (await as(p5, `select 1 from public.friends where profile_id = $1 and friend_id = $2 and status = 'pending'`, [p3, p5])).length === 1);
+await fails('nobody accepts a request that wasn’t made', p3, `select public.accept_friend('${p4}')`, /no request/);
+ok('saying yes makes you friends both ways', (await one(p5, `select public.accept_friend($1) s`, [p3])).s === 'accepted' && (await as(p3, `select 1 from public.friends where status = 'accepted' and ((profile_id = $1 and friend_id = $2) or (profile_id = $2 and friend_id = $1))`, [p3, p5])).length === 2);
+await fails('nobody writes friends directly', p3, `insert into public.friends (profile_id, friend_id, via) values ('${p3}', '${p1}', 'request')`, /permission denied/);
 await as(p1, `select public.block_user($1)`, [p2]);
 ok('blocking hides their messages', (await as(p1, `select body from public.messages where chat_id = $1`, [dm])).length === 0);
 await fails('a blocked player can’t start a DM', p2, `select public.open_dm('${p1}')`, /can.t message/);
@@ -269,14 +238,6 @@ ok('other people can’t see it', (await as(p1, `select id from public.owner_kyc
 await fails('owners can’t approve themselves', p5, `select public.review_kyc('${kyc}', true)`, /permission denied/);
 await as('server', `select public.review_kyc($1, true)`, [kyc]);
 ok('once approved the turf goes live', (await as('anon', `select id from public.turfs where id = $1`, [nt])).length === 1);
-
-/* Referees by number */
-const invite = await as(kamrul, `select * from public.my_referee_invite()`);
-ok('a referee sees the turfs that added their number', invite.length === 1 && invite[0].id === 'ref-kamrul' && invite[0].turfs.length >= 1, JSON.stringify(invite));
-ok('players have no referee invite', (await as(p1, `select * from public.my_referee_invite()`)).length === 0);
-await fails('only staff remove a referee', p1, `select public.remove_referee('${newRef}', 'f-kala')`, /Only the turf/);
-await as(owner, `select public.remove_referee($1, 'f-kala')`, [newRef]);
-ok('a removed referee leaves the turf’s list', !(await as(owner, `select * from public.turf_referees('f-kala')`)).some((r) => r.id === newRef));
 
 /* At the turf */
 ok('anyone sees what a turf sells', (await as('anon', `select id from public.turf_items where turf_id = 'f-kala'`)).length === 7);
@@ -317,7 +278,13 @@ ok('dropping, then dropped', (await one('server', `select public.machine_report(
 ok('reporting twice is harmless', (await one('server', `select public.machine_report('vm-kala', $1, 'dispensed') s`, [vend.order_id])).s === 'dispensed');
 ok('the machine goes idle', (await one('server', `select * from public.machine_next('vm-kala')`)).cmd === 'idle');
 
-await fails('points don’t pay machines any more', p1, `select * from public.start_vend('vm-kala', 'f-kala-d1', 'LineUp wallet')`, /isn.t taken|Pay with/);
+await fails('points don’t pay machines any more', p1, `select * from public.start_vend('vm-kala', 'f-kala-d1', 'LineUp wallet')`, /invalid input value/);
+
+const jam = await one(p3, `select * from public.start_vend('vm-kala', 'f-kala-d0', 'bKash')`);
+await as('server', `select public.settle_payment($1, true, 'BK7', $2, 'bKash')`, [jam.merchant_txn_id, jam.amount]);
+ok('a machine that can’t drop the drink says so', (await one('server', `select public.machine_report('vm-kala', $1, 'failed') s`, [jam.order_id])).s === 'failed');
+const jamBack = await one('server', `select r.amount from public.refunds r join public.payments p on p.id = r.payment_id where p.merchant_txn_id = $1`, [jam.merchant_txn_id]);
+ok('and the buyer’s money is queued to go back', jamBack?.amount === jam.amount, JSON.stringify(jamBack));
 
 const left = (await one('anon', `select stock from public.turf_items where id = 'f-kala-d1'`)).stock;
 const changed = await one(p1, `select * from public.start_vend('vm-kala', 'f-kala-d1', 'Nagad')`);
@@ -325,7 +292,7 @@ await as(p1, `select public.cancel_vend($1)`, [changed.order_id]);
 ok('cancelling puts the drink back on sale', (await one('anon', `select stock from public.turf_items where id = 'f-kala-d1'`)).stock === left);
 await fails('only the buyer cancels', p3, `select public.cancel_vend('${changed.order_id}')`, /can.t be cancelled/);
 await as('server', `select public.settle_payment($1, true, 'NG9', $2, 'Nagad')`, [changed.merchant_txn_id, changed.amount]);
-ok('paying after cancelling is owed back', (await one('server', `select refund_due from public.payments where merchant_txn_id = $1`, [changed.merchant_txn_id])).refund_due === true);
+ok('paying after cancelling is owed back', (await one('server', `select count(*)::int n from public.refunds r join public.payments p on p.id = r.payment_id where p.merchant_txn_id = $1`, [changed.merchant_txn_id])).n === 1);
 
 const stale = await one(p1, `select * from public.start_vend('vm-kala', 'f-kala-d0', 'bKash')`);
 await db.exec(`update public.shop_orders set created_at = now() - interval '4 minutes' where id = '${stale.order_id}'`);
@@ -352,12 +319,13 @@ await fails('only https links', p1, `update public.profiles set photo_url = 'jav
 /* Account deletion */
 await as(p4, `select public.delete_my_account()`);
 ok('deleting removes the account', (await as('server', `select id from public.profiles where id = $1`, [p4])).length === 0);
-const after = await one('anon', `select side_b, score_b from public.games where id = 'g1'`);
-ok('games keep their score without the player', !after.side_b.includes(p4) && after.score_b === 1, JSON.stringify(after));
+const after = await one('anon', `select (select count(*) from public.game_players x where x.game_id = g.id and x.profile_id = $1)::int n, score_b from public.games g where id = 'g1'`, [p4]);
+ok('games keep their score without the player', after.n === 0 && after.score_b === 1, JSON.stringify(after));
 
 /* Overdue sign-off */
-await as(rumi, `insert into public.games (id, booking_id, run_by, format, mode, side_a, side_b) values ('g3', $1, $2, '5-a-side', '{}', $3, '{}')`, [b1, rumi, `{${p1}}`]);
-await as(rumi, `select public.submit_result('g3')`);
+await as(owner, `insert into public.games (id, booking_id, run_by, format, mode) values ('g3', $1, $2, '5-a-side', '{}')`, [b1, owner]);
+await as(owner, `insert into public.game_players (game_id, profile_id, side) values ('g3', $1, 'A')`, [p1]);
+await as(owner, `select public.submit_result('g3')`);
 await db.exec(`update public.games set submitted_at = now() - interval '25 hours' where id = 'g3'`);
 ok('undisputed results count after a day', (await one('server', `select public.confirm_overdue_results() n`)).n === 1);
 
@@ -412,14 +380,14 @@ await pay(u[9], sq.booking_id);
 const done = await one(owner, `select status, paid from public.bookings where id = $1`, [sq.booking_id]);
 ok('the last share books the pitch', done.status === 'confirmed' && done.paid === true, JSON.stringify(done));
 ok('players see it booked', (await avail(21)).state === 'booked');
-ok('the turf gets every share in full', (await one(owner, `select sum(amount)::int + (select sum(credit)::int from public.booking_players where booking_id = $1) n from public.payments where ref_id = $1 and status = 'paid'`, [sq.booking_id])).n === 2500);
+ok('the turf gets every share in full', (await one(owner, `select sum(amount)::int + (select sum(credit)::int from public.booking_players where booking_id = $1) n from public.payments where booking_id = $1 and status = 'paid'`, [sq.booking_id])).n === 2500);
 // Cancelling a booked game 48 hours or more ahead: everyone back, less ৳50 each for LineUp.
 await db.exec(`update public.turfs set cancel_hours = 0 where id = 'f-kala'`);
 const terms = await as(u[0], `select * from public.cancel_terms($1)`, [sq.booking_id]);
 const hostTerms = terms.find((t) => t.profile_id === u[0]);
 ok('the host sees what cancelling means first', terms.length === 10 && hostTerms.outcome === 'refund' && hostTerms.cash_back === 100 && hostTerms.fee === 50 && hostTerms.credit_back === 100, JSON.stringify(hostTerms));
 ok('cancelling early refunds, less the fee', (await one(u[0], `select public.cancel_booking($1) r`, [sq.booking_id])).r === 'refund');
-const owed = await one('server', `select count(*)::int n, sum(r.amount)::int amt from public.refunds r join public.payments p on p.id = r.payment_id where p.ref_id = $1`, [sq.booking_id]);
+const owed = await one('server', `select count(*)::int n, sum(r.amount)::int amt from public.refunds r join public.payments p on p.id = r.payment_id where p.booking_id = $1`, [sq.booking_id]);
 ok('every paid share is refunded through the gateway, ৳50 less', owed.n === 10 && owed.amt === 100 + 9 * 150, JSON.stringify(owed));
 ok('LineUp keeps ৳50 a player as its fee', (await one('server', `select sum(amount)::int n from public.fees where booking_id = $1`, [sq.booking_id])).n === 500);
 ok('and returns the credit used', (await credit(u[0])) === 100);
@@ -436,7 +404,9 @@ await fails('Kickoff is for captains', u[1], `select * from public.hold_slot('f-
 await db.exec(`update auth.users set phone = '8801900000100' where id = '${u[0]}'`);
 await as(u[0], `select public.verify_identity()`);
 const ko = await one(u[0], `select * from public.hold_slot('f-kala', $1, 19::smallint, 90::smallint, 5::smallint, 'kickoff', 'k1')`, [night2]);
-ok('a 90-minute game takes the next hour too', (await avail(20)).state === 'held' && (await one(u[0], `select price from public.bookings where id = $1`, [ko.booking_id])).price === 3750);
+ok('a 90-minute game takes the next hour too, at the 1½-hour rate', (await avail(20)).state === 'held' && (await one(u[0], `select price from public.bookings where id = $1`, [ko.booking_id])).price === 3500);
+const two = await one(u[0], `select * from public.hold_slot('f-mirpur', $1, 20::smallint, 120::smallint, 5::smallint, 'squad') x`, [night2]);
+ok('a 2-hour game is sold at the 2-hour rate', (await one('server', `select k.price = t.rate_120 and k.ends_at - k.starts_at = interval '2 hours' ok from public.bookings k join public.turfs t on t.id = k.turf_id where k.id = $1`, [two.booking_id])).ok === true);
 await fails('the team brings all but two', u[0], `select public.add_teammates('${ko.booking_id}', '{${u[1]},${u[2]},${u[3]}}')`, /room for 2/);
 for (const who of [p1, p2, p3, p5]) await as(who, `select public.request_solo($1, 18::smallint, 22::smallint, 23.748, 90.383, 'MID')`, [night2]);
 ok('solo players wait until a side has its core', (await one('server', `select count(*)::int n from public.booking_players where booking_id = $1 and via = 'solo'`, [ko.booking_id])).n === 0);
@@ -455,11 +425,11 @@ const koPlayers = (await as('server', `select profile_id from public.booking_pla
 const c4 = await credit(u[4]);
 for (const who of koPlayers) await pay(who, ko.booking_id);
 ok('the Kickoff is booked', (await one('server', `select status from public.bookings where id = $1`, [ko.booking_id])).status === 'confirmed');
-ok('captains earn credit for each solo player', (await credit(u[4])) === c4 - Math.min(c4, 375) + 40, String(await credit(u[4])));
+ok('captains earn credit for each solo player', (await credit(u[4])) === c4 - Math.min(c4, 350) + 40, String(await credit(u[4])));
 
 // The turf's calendar
 await fails('players can’t block a turf’s time', p1, `insert into public.turf_blocks (turf_id, starts_at, ends_at) values ('f-kala', now(), now() + interval '1 hour')`, /row-level security/);
-await as(owner, `insert into public.turf_blocks (turf_id, starts_at, ends_at, title) values ('f-kala', public.slot_start($1::date, 23::smallint), public.slot_start($1::date, 23::smallint) + interval '1 hour', 'Maintenance')`, [night2]);
+await as(owner, `insert into public.turf_blocks (turf_id, starts_at, ends_at, title) values ('f-kala', public.slot_at($1::date, 23::smallint), public.slot_at($1::date, 23::smallint) + interval '1 hour', 'Maintenance')`, [night2]);
 ok('a calendar block takes the hour off sale', (await avail(23)).state === 'blocked');
 await fails('nobody holds a blocked hour', p1, `select * from public.hold_slot('f-kala', '${night2}', 23::smallint, 60::smallint, 5::smallint, 'squad')`, /isn.t free/);
 
@@ -539,7 +509,6 @@ await db.exec(`update auth.users set phone = '8801811000000' where id = '${fbRef
 await fails('no profile without an email', fbRef, `insert into public.profiles (id, name) values ('${fbRef}', 'Facebook Ref')`, /Verify your phone number and email/);
 await db.exec(`update auth.users set email = 'ref@example.com' where id = '${fbRef}'`);
 await as(fbRef, `insert into public.profiles (id, name) values ($1, 'Facebook Ref')`, [fbRef]);
-ok('signing up links the referee the turf added under that number', (await one('server', `select profile_id from public.referees where id = $1`, [newRef])).profile_id === fbRef);
 await db.exec(`update auth.users set phone = '8801700000778' where id = '${fbOwner}'`);
 ok('a number changed later reaches the profile', (await one(fbOwner, `select public.sync_phone() p`)).p === '+8801700000778');
 await fails('anon can’t sync a phone', 'anon', `select public.sync_phone()`, /permission denied/);
@@ -565,7 +534,7 @@ ok('and the game is booked once', (await one('server', `select status from publi
 // Cancelling inside 48 hours: no money back, it becomes credit at that turf.
 await db.exec(`update public.turfs set cancel_hours = 168 where id = 'f-kala'`);
 ok('cancelling late refunds nothing', (await one(u[0], `select public.cancel_booking($1) r`, [late.booking_id])).r === 'credit');
-ok('no money goes back', (await one('server', `select count(*)::int n from public.refunds r join public.payments p on p.id = r.payment_id where p.ref_id = $1 and p.merchant_txn_id <> $2`, [late.booking_id, twiceB.merchant_txn_id])).n === 0);
+ok('no money goes back', (await one('server', `select count(*)::int n from public.refunds r join public.payments p on p.id = r.payment_id where p.booking_id = $1 and p.merchant_txn_id <> $2`, [late.booking_id, twiceB.merchant_txn_id])).n === 0);
 const resched = await one('server', `select count(*)::int n, sum(amount)::int amt from public.credits where booking_id = $1 and kind = 'reschedule' and turf_id = 'f-kala'`, [late.booking_id]);
 ok('what everyone paid becomes credit at that turf', resched.n === 10 && resched.amt === 2500, JSON.stringify(resched));
 ok('it isn’t credit anywhere else', (await one('server', `select public.credit_balance($1) g, public.turf_credit($1, 'f-kala') t`, [u[4]])).t === 250);
@@ -600,8 +569,8 @@ await fails('players can’t take refunds to send', u[1], `select * from public.
 await db.exec(`insert into public.admins (profile_id) values ('${p5}')`);
 await fails('a refund sent needs its EPS reference', p5, `select public.mark_refund_sent('${r0.refund_id}', ' ')`, /reference/);
 ok('staff mark a refund sent', (await one(p5, `select public.mark_refund_sent($1, 'EPSRF1') r`, [r0.refund_id])).r === 'sent');
-const rp = await one('server', `select refunded, status, refund_due from public.payments where id = $1`, [r0.payment_id]);
-ok('the payment shows what went back', rp.refunded === r0.amount && !rp.refund_due && (rp.status === 'refunded') === (r0.amount === r0.paid_amount), JSON.stringify(rp));
+const rp = await one('server', `select p.status, r.status sent from public.payments p join public.refunds r on r.payment_id = p.id where p.id = $1`, [r0.payment_id]);
+ok('the payment shows what went back', rp.sent === 'sent' && (rp.status === 'refunded') === (r0.amount >= r0.paid_amount), JSON.stringify(rp));
 
 // Payouts: the turf gets every game played in full, and credit that ran out.
 await db.exec(`
@@ -663,7 +632,8 @@ ok('slots after midnight belong to the night before', (await one('server', `sele
 
 // Every payment points at what it pays for.
 ok('a share payment is tied to its booking', (await as('server', `select id from public.payments where purpose = 'share' and booking_id is not null`)).length > 0);
-await fails('wallet payments no longer exist', 'server', `insert into public.payments (purpose, amount, method, provider, payer, description) values ('booking', 10, 'bKash', 'wallet', 'x', 'x')`, /payments_provider_check/);
+await fails('wallet payments no longer exist', 'server', `insert into public.payments (purpose, amount, method, provider, payer, description) values ('desk', 10, 'bKash', 'wallet', 'x', 'x')`, /payments_provider_check/);
+await fails('a share payment must say which game', 'server', `insert into public.payments (purpose, amount, method, provider, payer, description) values ('share', 10, 'bKash', 'eps', 'x', 'x')`, /payments_pays_for_check/);
 
 // One shirt number per side.
 const sh = await one('server', `select booking_id, side, shirt from public.booking_players where shirt is not null and side is not null limit 1`);
@@ -671,9 +641,8 @@ const twin = await as('server', `select profile_id from public.booking_players w
 await fails('two players can’t wear one number', 'server', `update public.booking_players set shirt = ${sh.shirt} where booking_id = '${sh.booking_id}' and profile_id = '${twin[0].profile_id}'`, /booking_players_shirt/);
 
 // One side per player in a game.
-const gp = await as('server', `select g.cardinality(side_a) + cardinality(side_b) as want, (select count(*) from public.game_players where game_id = 'g1')::int as got from public.games g where id = 'g1'`.replace('g.cardinality', 'cardinality'));
-ok('a game lists each player once', gp[0].got === gp[0].want && gp[0].got > 0, JSON.stringify(gp[0]));
-await fails('nobody plays for both sides', 'server', `update public.games set side_b = side_a where id = 'g1'`, /game_players_pkey|duplicate key/);
+ok('a game lists each player once', (await one('server', `select count(*)::int n, count(distinct profile_id)::int d from public.game_players where game_id = 'g1'`)).d === 3);
+await fails('nobody plays for both sides', 'server', `insert into public.game_players (game_id, profile_id, side) values ('g1', '${p1}', 'B')`, /game_players_pkey|duplicate key/);
 
 // Who did what.
 ok('a ban leaves a trace', (await as('server', `select id from public.audit_log where action = 'standing' and subject_table = 'profiles'`)).length >= 1);
@@ -684,7 +653,7 @@ const [H9, J1, J2] = [u[0], u[6], u[7]];
 // Notifications: told when a friend joins, when it fills, when a refund goes.
 const night9 = (await one('server', `select (current_date + 6)::text d`)).d;
 const held9 = await one(H9, `select * from public.hold_slot('f-kala', $1, 21::smallint, 60::smallint, 5::smallint, 'squad')`, [night9]);
-const inv9 = (await one('server', `select code from public.booking_invites where booking_id = $1 limit 1`, [held9.booking_id])).code;
+const inv9 = held9.invite_code;
 await as(J1, `select public.join_booking($1)`, [inv9]);
 const told = await as(H9, `select kind, title from public.notifications`);
 const toldBefore = told.filter((n) => n.kind === 'friend_joined').length;
@@ -718,6 +687,51 @@ await fails('nobody reads it directly', p1, `select * from public.player_reliabi
 
 // A drinks order leaves a trail.
 ok('drinks orders log each step', (await as('server', `select 1 from public.vend_events`)).length > 0);
+
+// Phase 1 on staging: booking without money.
+const n5 = (await one('anon', `select (public.night_of() + 5)::text n`)).n;
+const dh = await one(p1, `select * from public.hold_slot('f-gulshan', $1, 20::smallint, 60::smallint, 5::smallint, 'squad')`, [n5]);
+await fails('only whoever booked it confirms without paying', p3, `select public.confirm_demo('${dh.booking_id}')`, /Only whoever booked it/);
+await as(p1, `select public.confirm_demo($1)`, [dh.booking_id]);
+const demo = await one(p1, `select status, demo, paid from public.bookings where id = $1`, [dh.booking_id]);
+ok('a demo reservation is confirmed with no payment', demo.status === 'confirmed' && demo.demo === true && demo.paid === false, JSON.stringify(demo));
+ok('it takes the slot', (await as('anon', `select state from public.turf_availability('f-gulshan', $1) where hour = 20`, [n5]))[0].state === 'booked');
+ok('it never shows as money', (await one('server', `select count(*)::int n from public.payments where booking_id = $1`, [dh.booking_id])).n === 0);
+await db.exec(`insert into public.turf_staff (turf_id, profile_id) values ('f-gulshan', '${owner}')`);
+await db.exec(`update public.bookings set night = public.night_of() - 1 where id = '${dh.booking_id}'`);
+await fails('and is never paid out', p5, `select public.build_payout('f-gulshan', public.night_of() - 3, public.night_of())`, /Nothing is owed/);
+await db.exec(`update public.bookings set night = '${n5}' where id = '${dh.booking_id}'`);
+// Cancelling frees the slot in the same transaction that cancels it.
+const swap = (await one(p1, `select public.cancel_booking($1) r`, [dh.booking_id])).r;
+const live = (await one('server', `select count(*)::int n from public.bookings k where k.turf_id = 'f-gulshan' and k.night = $1 and k.hour = 20 and k.cancelled_at is null`, [n5])).n;
+ok('cancelling a demo reservation frees the slot at once', swap === 'full' && live === 0, JSON.stringify({ swap, live }));
+ok('and someone else can book it straight away', !!(await one(p3, `select * from public.hold_slot('f-gulshan', $1, 20::smallint, 60::smallint, 5::smallint, 'squad')`, [n5])).booking_id);
+await db.exec(`update public.app_settings set value = 'off' where key = 'demo_reservations'`);
+const off = await one(p1, `select * from public.hold_slot('f-gulshan', $1, 21::smallint, 60::smallint, 5::smallint, 'squad')`, [n5]);
+await fails('with the switch off, nobody skips paying', p1, `select public.confirm_demo('${off.booking_id}')`, /switched off/);
+await db.exec(`update public.app_settings set value = 'on' where key = 'demo_reservations'`);
+await fails('players can’t flip the switch', p1, `update public.app_settings set value = 'on'`, /permission denied/);
+
+// Invite links: forged, expired, revoked, or used twice.
+await fails('a forged link is refused', p5, `select public.join_booking('0123456789ab')`, /doesn.t work/);
+const ok1 = (await one(p3, `select public.join_booking($1) b`, [off.invite_code])).b;
+const twice = (await one(p3, `select public.join_booking($1) b`, [off.invite_code])).b;
+ok('using a link twice doesn’t add you twice', ok1 === twice && (await one('server', `select count(*)::int n from public.booking_players where booking_id = $1 and profile_id = $2`, [off.booking_id, p3])).n === 1);
+const fresh = (await one(p3, `select public.share_invite($1) c`, [off.booking_id])).c;
+ok('players in the game share a fresh link', /^[0-9a-f]{12}$/.test(fresh) && fresh !== off.invite_code);
+await fails('outsiders can’t make links', p5, `select public.share_invite('${off.booking_id}')`, /Only players in this game/);
+await db.exec(`update public.booking_invites set expires_at = now() - interval '1 minute' where token_hash = public.invite_digest('${fresh}')`);
+await fails('an expired link is refused', p5, `select public.join_booking('${fresh}')`, /doesn.t work/);
+await fails('only the organiser stops links', p3, `select public.revoke_invites('${off.booking_id}')`, /Only whoever booked it/);
+ok('the organiser stops every link', (await one(p1, `select public.revoke_invites($1) n`, [off.booking_id])).n >= 1);
+await fails('a stopped link is refused', p5, `select public.join_booking('${off.invite_code}')`, /doesn.t work/);
+await fails('nobody reads a link back from the database', p1, `select token from public.booking_invites`, /does not exist/);
+
+// Hygiene the advisors check for.
+await fails('anon can’t call the access helpers', 'anon', `select public.can_see_booking('x')`, /permission denied/);
+ok('every function pins its search path', (await one('server', `select count(*)::int n from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+  where s.nspname = 'public' and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')`)).n === 0);
+ok('every table has row level security', (await one('server', `select count(*)::int n from pg_tables where schemaname = 'public' and not rowsecurity`)).n === 0);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

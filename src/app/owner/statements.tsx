@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -112,21 +111,6 @@ export default function Statements() {
         ) : (
           <Txt v="dim">No matches in {period.label}.</Txt>
         )}
-      </Section>
-
-      <Section title="Memberships" action={{ label: 'Members', onPress: () => router.push('/owner/members') }}>
-        <List>
-          <ListRow
-            title={`${s.memberPayments.length} ${s.memberPayments.length === 1 ? 'payment' : 'payments'}`}
-            subtitle="Plans and renewals, by bKash, Nagad, card or cash"
-            right={
-              <Txt v="headline" style={{ fontFamily: font.display, fontSize: 20 }}>
-                {taka(s.memberIncome)}
-              </Txt>
-            }
-            chevron={false}
-          />
-        </List>
       </Section>
 
       <Sheet open={!!open} title={open?.label ?? ''} onClose={() => setTeam(null)}>

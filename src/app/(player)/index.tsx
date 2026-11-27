@@ -1,5 +1,3 @@
-import { features } from '@/config/features';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useShallow } from 'zustand/react/shallow';
 import { useEffect } from 'react';
@@ -8,12 +6,11 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { backendEnabled } from '@/backend/client';
 import { useKit } from '@/components/actions';
 import { PlayerCard } from '@/components/card';
-import { prizePool } from '@/components/cups';
 import { Floodlight } from '@/components/glow';
 import { Matchday, RefuelCard } from '@/components/matchday';
 import { CreditPill, GameCard } from '@/components/booking';
 import { Tile } from '@/components/tile';
-import { Avatar, Button, firstName, FormStrip, greeting, hourLabel, Icon, IconButton, Screen, Section, taka, Txt } from '@/components/ui';
+import { Avatar, Button, firstName, FormStrip, greeting, hourLabel, Icon, IconButton, Screen, Section, Txt } from '@/components/ui';
 import { useAtTurf } from '@/hooks/useAtTurf';
 import { checkinWindow, clockMs, mmss, nightKey, periodMs, score, SIDE_NAME } from '@/data/game';
 import { nightLabel, paidCount, seats } from '@/booking/rules';
@@ -204,7 +201,6 @@ export default function Home() {
   const bookings = useLineUp((s) => s.bookings);
   const games = useLineUp((s) => s.games);
   const turfs = useLineUp((s) => s.turfs);
-  const tournaments = useLineUp((s) => s.tournaments);
   const slotGames = useBook((s) => s.games);
   const credit = useBook(creditBalance);
   const ref = useBook(useShallow(referralProgress));
@@ -231,9 +227,6 @@ export default function Home() {
   useEffect(() => {
     if (pending) router.push({ pathname: '/j/[code]', params: { code: pending } });
   }, [pending]);
-  const cup = Object.values(tournaments)
-    .filter((t) => t.status === 'registering')
-    .sort((a, b) => prizePool(b) - prizePool(a))[0];
 
   return (
     <Screen>
@@ -339,25 +332,6 @@ export default function Home() {
         </Pressable>
       ) : null}
 
-      {features.cups && cup ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${cup.name}. ${taka(prizePool(cup))} prize money. Opens the cup`}
-          onPress={() => router.push({ pathname: '/tournament/[id]', params: { id: cup.id } })}
-          style={({ pressed }) => [styles.cup, pressed && { transform: [{ scale: 0.98 }] }]}>
-          <LinearGradient colors={[tier.gold.from, tier.gold.to]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-          <Icon name="trophy" size={40} tint={tier.gold.ink} />
-          <View style={{ flex: 1 }}>
-            <Txt v="label" tint={tier.gold.ink}>
-              {cup.name}
-            </Txt>
-            <Txt tint={tier.gold.ink} style={{ fontFamily: font.display, fontSize: 30, lineHeight: 34 }}>
-              {taka(prizePool(cup))} to win
-            </Txt>
-          </View>
-          <Icon name="chevron-right" tint={tier.gold.ink} />
-        </Pressable>
-      ) : null}
 
     </Screen>
   );

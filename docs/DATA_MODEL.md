@@ -1,5 +1,11 @@
 # Database structure plan, by who is using LineUp
 
+> **Rebuilt 2026-11-22.** The schema now lives in nine use-case files, `supabase/migrations/20261122000000_foundation.sql`
+> through `20261122000008_operations.sql` (46 tables), applied to LineUp-01 (`tawntsqnrfdphflprwpn`), the only Supabase
+> project. Memberships/plans, cups (tournaments, fixtures) and referees were removed; `connections` became friend
+> requests in `friends`. `docs/data-map.html` draws every use case, its flows and tables. The plan below is the
+> history that led there; sections 3, 9 and 10 describe the old 15-file schema.
+
 Written 2026-11-17 from the migrations in `supabase/migrations/` (the live project was not inspected: the
 Supabase tools were not loaded in this session). This is a plan. No schema change has been made.
 

@@ -1,13 +1,9 @@
-import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, Line, RadialGradient, Rect, Stop } from 'react-native-svg';
 
-import type { Match, Player } from '@/data/types';
-import { useLineUp } from '@/store/useLineUp';
+import type { Player } from '@/data/types';
 import { themed } from '@/theme/scheme';
 import { color, font, radius, space } from '@/theme/tokens';
-
-import { KitSwatch, LiveTag, Pill, tap, Txt } from './ui';
 
 const grass = ['#1E8A54', '#1A7F4C'];
 
@@ -44,44 +40,6 @@ export function HeatPitch({ player, width = 300 }: { player: Player; width?: num
       </Svg>
       <Text style={styles.attackLabel}>Attacking ↑</Text>
     </View>
-  );
-}
-
-/** One match as a compact row: home, score, away, status. */
-export function MatchRow({ match }: { match: Match }) {
-  const teams = useLineUp((s) => s.teams);
-  const turf = useLineUp((s) => s.turfs[match.turfId]);
-  const home = teams[match.homeId];
-  const away = teams[match.awayId];
-  const status = match.status === 'live' ? `Live, minute ${match.minute}` : match.status === 'finished' ? 'Full time' : `Kicks off ${match.kickoff}`;
-  return (
-    <Pressable
-      onPress={() => {
-        tap();
-        router.push({ pathname: '/match/[id]', params: { id: match.id } });
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={`${home.name} ${match.status === 'upcoming' ? 'versus' : `${match.homeScore}, ${away.name} ${match.awayScore}`}${match.status === 'upcoming' ? ` ${away.name}` : ''}. ${status}. ${turf.name}.`}
-      style={({ pressed }) => [styles.row, pressed && { backgroundColor: color.surfaceAlt }]}>
-      <View style={styles.side}>
-        <KitSwatch kit={home.kit} />
-        <Txt v="headline" numberOfLines={1}>
-          {home.short}
-        </Txt>
-      </View>
-      <Txt v="numeral" style={{ minWidth: 64, textAlign: 'center' }} tint={match.status === 'upcoming' ? color.inkFaint : color.ink}>
-        {match.status === 'upcoming' ? match.kickoff : `${match.homeScore}–${match.awayScore}`}
-      </Txt>
-      <View style={[styles.side, { justifyContent: 'flex-end' }]}>
-        <Txt v="headline" numberOfLines={1}>
-          {away.short}
-        </Txt>
-        <KitSwatch kit={away.kit} />
-      </View>
-      <View style={{ width: 76, alignItems: 'flex-end' }}>
-        {match.status === 'live' ? <LiveTag minute={match.minute} /> : <Pill label={match.status === 'finished' ? 'FT' : 'Later'} />}
-      </View>
-    </Pressable>
   );
 }
 

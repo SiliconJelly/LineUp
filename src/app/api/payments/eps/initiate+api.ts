@@ -9,7 +9,7 @@ type Body = {
   /** Where the app wants to land afterwards: its own deep link or, on the web, its own page. */
   returnTo?: string;
   /** What's being paid for. With a database, the price comes from it, never from the app. */
-  order?: { purpose: 'share' | 'booking' | 'membership' | 'entry' | 'desk'; ref?: string };
+  order?: { purpose: 'share' | 'booking' | 'desk'; ref?: string };
 };
 
 /** Starts a payment: records it at the server's price, then opens EPS's checkout for it. */

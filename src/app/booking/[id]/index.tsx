@@ -1,11 +1,9 @@
-import { features } from '@/config/features';
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Platform, StyleSheet, View } from 'react-native';
 
 import { positionName } from '@/components/profile';
-import { RefereeRow } from '@/components/referee';
 import { Avatar, Button, Card, Icon, List, ListRow, LiveTag, Pill, Screen, Section, Sheet, hourLabel, taka, tap, Txt } from '@/components/ui';
 import { checkinWindow, CHECKIN_RADIUS_M, clockTime, distanceLabel, distanceM, score, SIDE_NAME } from '@/data/game';
 import type { Turf } from '@/data/types';
@@ -42,7 +40,6 @@ export default function BookingScreen() {
   const checkIn = useLineUp((s) => s.checkIn);
   const addWalkIn = useLineUp((s) => s.addWalkIn);
   const markPaid = useLineUp((s) => s.markBookingPaid);
-  const assignReferee = useLineUp((s) => s.assignReferee);
   const now = useNow(30_000);
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -205,16 +202,6 @@ export default function BookingScreen() {
           {__DEV__ && !meHere ? <Button compact kind="ghost" icon="flask-outline" label="Demo: skip time and place checks" onPress={confirmHere} /> : null}
         </Card>
       )}
-
-      {features.referees ? (
-        <RefereeRow
-          turfId={booking.turfId}
-          refereeId={booking.refereeId}
-          canAssign={isOwner}
-          slot={{ bookingId: booking.id, date: booking.date, hour: booking.hour }}
-          onAssign={(id) => assignReferee(booking.id, id)}
-        />
-      ) : null}
 
       <Section
         title={`Who’s here, ${here.length} of ${booking.rosterIds.length}`}

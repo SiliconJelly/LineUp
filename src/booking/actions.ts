@@ -5,6 +5,7 @@
  */
 import { backendEnabled, problem, rpc, rows, supabase } from '@/backend/client';
 import { myUid, toLocal, toRemote } from '@/backend/ids';
+import { useSync } from '@/backend/sync';
 import type { BookKind, Credit, Position, Side, SlotGame, SoloRequest, Spot } from '@/data/types';
 import { areaCoords } from '@/data/nearby';
 import { ME_ID, useLineUp } from '@/store/useLineUp';
@@ -20,7 +21,7 @@ const live = () => backendEnabled && !!supabase;
 async function attempt<T>(fn: () => Promise<T>): Promise<Result<T>> {
   try {
     const ok = await fn();
-    await loadBook().catch(() => {});
+    await loadBook();
     return { ok };
   } catch (e) {
     return { error: problem(e) };
@@ -37,6 +38,7 @@ type BookingRow = {
   minutes: 60 | 90;
   per_side: number;
   kind: BookKind;
+  demo: boolean;
   status: SlotGame['status'];
   price: number;
   share: number;
@@ -53,15 +55,34 @@ type BoardRow = { booking_id: string; turf_id: string; night: string; hour: numb
 
 const ms = (t: string | null) => (t ? Date.parse(t) : undefined);
 
-/** Your games, open Kickoffs nearby, your credit, friends and solo requests. */
-export async function loadBook() {
-  if (!live() || !supabase) return;
+let lastBookError: string | null = null;
+
+/**
+ * Your games, open Kickoffs nearby, your credit, friends and solo requests.
+ * Never throws: if the server can't be reached the error banner says so, and
+ * nothing on screen is replaced with demo data.
+ */
+export async function loadBook(): Promise<boolean> {
+  if (!live() || !supabase) return false;
+  try {
+    await loadBookOnce();
+    if (useSync.getState().error === lastBookError) useSync.setState({ error: null });
+    lastBookError = null;
+    return true;
+  } catch (e) {
+    lastBookError = `Couldn’t load your games. ${problem(e)}`;
+    useSync.setState({ error: lastBookError });
+    return false;
+  }
+}
+
+async function loadBookOnce() {
+  if (!supabase) return;
   const sb = supabase;
   const here = useLineUp.getState().here?.coords ?? { lat: 23.7806, lng: 90.4 };
-  const [bookings, players, invites, credits, friends, refs, solos, board, passes] = await Promise.all([
-    sb.from('bookings').select('id, turf_id, night, hour, minutes, per_side, kind, status, price, share, booked_by, team_id, team_b, hold_until, kit_a, kit_b, created_at').in('kind', ['squad', 'kickoff']).neq('status', 'cancelled').then(rows<BookingRow>),
+  const [bookings, players, credits, friends, refs, solos, board, passes] = await Promise.all([
+    sb.from('bookings').select('id, turf_id, night, hour, minutes, per_side, kind, demo, status, price, share, booked_by, team_id, team_b, hold_until, kit_a, kit_b, created_at').in('kind', ['squad', 'kickoff']).neq('status', 'cancelled').then(rows<BookingRow>),
     sb.from('booking_players').select('booking_id, profile_id, side, via, team_id, paid_at, credit, pay_by, position, shirt').then(rows<PlayerRow>),
-    sb.from('booking_invites').select('code, booking_id, side').then(rows<{ code: string; booking_id: string; side: Side | null }>),
     sb.from('credits').select('id, amount, kind, title, booking_id, turf_id, created_at').order('created_at', { ascending: false }).then(rows<{ id: string; amount: number; kind: Credit['kind']; title: string; booking_id: string | null; turf_id: string | null; created_at: string }>),
     rpc<{ profile_id: string; handle: string }[]>('my_friends'),
     rpc<{ joined: number; goal: number; rewarded: boolean }[]>('my_referrals'),
@@ -70,6 +91,7 @@ export async function loadBook() {
     rpc<{ turf_id: string; expires_at: string }[]>('my_passes').catch(() => []),
   ]);
   const verified = await rpc<boolean>('am_i_verified').catch(() => false);
+  const myInvites = useBook.getState().myInvites;
   const games: Record<string, SlotGame> = {};
   for (const b of bookings) {
     games[b.id] = {
@@ -88,7 +110,8 @@ export async function loadBook() {
       teamB: b.team_b ?? undefined,
       holdUntil: ms(b.hold_until),
       kits: b.kit_a && b.kit_b ? { A: b.kit_a, B: b.kit_b } : undefined,
-      invites: invites.filter((i) => i.booking_id === b.id).map((i) => ({ code: i.code, side: i.side ?? undefined })),
+      invites: myInvites[b.id] ?? [],
+      demo: b.demo || undefined,
       spots: players
         .filter((p) => p.booking_id === b.id)
         .map((p) => ({ playerId: toLocal(p.profile_id)!, side: p.side ?? 'A', via: p.via, teamId: p.team_id ?? undefined, paidAt: ms(p.paid_at), credit: p.credit, payBy: ms(p.pay_by), position: p.position ?? undefined, shirt: p.shirt ?? undefined })),
@@ -141,7 +164,8 @@ export async function serverAvailability(turfId: string, date: string) {
 export function holdSlot(g: { turfId: string; date: string; hour: number; minutes: 60 | 90; perSide: number; kind: BookKind; teamId?: string }): Promise<Result> {
   if (!live()) return Promise.resolve(useBook.getState().holdSlot(g));
   return attempt(async () => {
-    const r = await rpc<{ booking_id: string }[]>('hold_slot', { t: g.turfId, n: g.date, h: g.hour, minutes: g.minutes, per_side: g.perSide, kind: g.kind, team: g.teamId ?? null });
+    const r = await rpc<{ booking_id: string; invite_code: string }[]>('hold_slot', { t: g.turfId, n: g.date, h: g.hour, minutes: g.minutes, per_side: g.perSide, kind: g.kind, team: g.teamId ?? null });
+    useBook.getState().saveInvite(r[0].booking_id, r[0].invite_code, g.kind === 'kickoff' ? 'A' : undefined);
     return r[0].booking_id;
   });
 }
@@ -162,7 +186,33 @@ export function joinByCode(code: string): Promise<Result> {
 export function takeOn(gameId: string, teamId: string): Promise<Result> {
   if (!live()) return Promise.resolve(useBook.getState().takeOn(gameId, teamId));
   return attempt(async () => {
-    await rpc('take_on_kickoff', { b: gameId, team: teamId });
+    useBook.getState().saveInvite(gameId, await rpc<string>('take_on_kickoff', { b: gameId, team: teamId }), 'B');
+    return gameId;
+  });
+}
+
+/** A link to send, made on the server when this phone has none for the game (the server keeps only its digest). */
+export async function ensureInvite(gameId: string, side?: Side): Promise<Result> {
+  if (!live()) return { error: 'No server' };
+  try {
+    const code = await rpc<string>('share_invite', { b: gameId });
+    useBook.getState().saveInvite(gameId, code, side);
+    return { ok: code };
+  } catch (e) {
+    return { error: problem(e) };
+  }
+}
+
+/** Staging only: whether booking without payment is switched on. */
+export async function demoReservationsOn(): Promise<boolean> {
+  if (!live()) return false;
+  return rpc<boolean>('demo_reservations_on').catch(() => false);
+}
+
+/** Staging only: confirm a held game with no payment. It never counts as revenue. */
+export function confirmDemo(gameId: string): Promise<Result> {
+  return attempt(async () => {
+    await rpc('confirm_demo', { b: gameId });
     return gameId;
   });
 }
@@ -292,7 +342,7 @@ export async function applyDraft(gameId: string, draft: { kits: { A: string; B: 
   for (const sp of draft.spots) {
     await rpc('set_spot', { b: gameId, who: toRemote(sp.playerId), pos: sp.position ?? null, num: sp.shirt ?? null, to_side: sp.side }).catch(() => {});
   }
-  await loadBook().catch(() => {});
+  await loadBook();
   return { skipped };
 }
 
@@ -304,7 +354,10 @@ export function watchGame(gameId: string) {
     .channel(`game-${gameId}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'booking_players', filter: `booking_id=eq.${gameId}` }, () => void loadBook())
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bookings', filter: `id=eq.${gameId}` }, () => void loadBook())
-    .subscribe();
+    .subscribe((status) => {
+      // Reconnected after a drop: the lineup may have changed meanwhile.
+      if (status === 'SUBSCRIBED') void loadBook();
+    });
   return () => {
     void sb.removeChannel(ch);
   };

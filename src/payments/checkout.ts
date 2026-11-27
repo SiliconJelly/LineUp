@@ -11,7 +11,7 @@ import { paymentsConfig } from './config';
  * itself: a booking's slot fee, a plan, a cup's entry fee. Only desk
  * desk payments carry an amount, within limits the server sets.
  */
-export type Order = { purpose: 'share' | 'booking' | 'membership' | 'entry' | 'desk'; ref?: string };
+export type Order = { purpose: 'share' | 'booking' | 'desk'; ref?: string };
 
 export type CheckoutRequest = {
   amount: number;

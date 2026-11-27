@@ -1,3 +1,4 @@
+import { ServerErrorBanner, StagingBadge } from '@/components/serverStatus';
 import {
   AnekBangla_400Regular,
   AnekBangla_500Medium,
@@ -184,8 +185,6 @@ export default function RootLayout() {
             <Stack.Screen name="messages" />
             <Stack.Screen name="meet" />
             <Stack.Screen name="scan" />
-            <Stack.Screen name="pass" />
-            <Stack.Screen name="memberships" />
             <Stack.Screen name="book" options={{ animation: 'slide_from_bottom' }} />
             <Stack.Screen name="kickoff-new" options={{ animation: 'slide_from_bottom' }} />
             <Stack.Screen name="squad/[id]" />
@@ -194,16 +193,7 @@ export default function RootLayout() {
           </Stack.Protected>
           <Stack.Protected guard={onboarded && role === 'owner'}>
             <Stack.Screen name="owner" />
-            <Stack.Screen name="member/[id]" />
           </Stack.Protected>
-          <Stack.Protected guard={onboarded && role === 'referee'}>
-            <Stack.Screen name="referee" />
-          </Stack.Protected>
-          <Stack.Protected guard={onboarded && role !== 'player'}>
-            <Stack.Screen name="fixture/[id]" />
-          </Stack.Protected>
-          {/* The registration and payment page is public: owners share its link. */}
-          <Stack.Screen name="join/[turfId]" />
           {/* Invite links: a friend's game, or a friend's referral. They work signed out too. */}
           <Stack.Screen name="j/[code]" />
           <Stack.Screen name="r/[username]" />
@@ -215,6 +205,8 @@ export default function RootLayout() {
           <Stack.Screen name="game/[id]" options={{ animation: 'fade_from_bottom' }} />
         </Stack>
         <ToastHost />
+        <ServerErrorBanner />
+        <StagingBadge />
         <LaunchCurtain />
         </TiltProvider>
       </ThemeProvider>

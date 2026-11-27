@@ -40,7 +40,8 @@ export type TeamLine = { key: string; label: string; teamId?: string; matches: n
  * turf owes its referees for the matches they ran.
  */
 export function summarize(bookings: Booking[], payments: Payment[], p: Period, referees: Record<string, Referee>, tonight = nightKey()) {
-  const played = bookings.filter((b) => inPeriod(b.date, p) && b.date <= tonight);
+  // Demo reservations on staging were never paid for: they aren't income or money owed.
+  const played = bookings.filter((b) => inPeriod(b.date, p) && b.date <= tonight && !b.demo);
   const bookingIncome = played.filter((b) => b.paid).reduce((n, b) => n + b.price, 0);
   const owed = played.filter((b) => !b.paid).reduce((n, b) => n + b.price, 0);
   const memberPayments = payments.filter((x) => x.memberId && inPeriod(nightKey(x.at), p) && nightKey(x.at) <= tonight);

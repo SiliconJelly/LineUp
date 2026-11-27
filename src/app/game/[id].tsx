@@ -530,7 +530,6 @@ function Summary({ g }: { g: Game }) {
   const pickBest = useLineUp((s) => s.pickBest);
   const submit = useLineUp((s) => s.submitResult);
   const signOff = useLineUp((s) => s.signOffResult);
-  const role = useLineUp((s) => s.session?.role);
   const me = useLineUp(currentUserId);
   const match = useLineUp((s) => (g.matchId ? s.matches[g.matchId] : undefined));
   const teams = useLineUp((s) => s.teams);
@@ -604,7 +603,7 @@ function Summary({ g }: { g: Game }) {
   } else if (isRef) {
     footer = (
       <>
-        <Button kind="secondary" label="Done" style={{ flex: 1 }} onPress={() => (role === 'referee' ? router.replace('/referee') : goBack())} />
+        <Button kind="secondary" label="Done" style={{ flex: 1 }} onPress={goBack} />
         {g.bookingId ? (
           <Button icon="whistle-outline" label="Play again" style={{ flex: 1.4 }} onPress={() => router.replace({ pathname: '/booking/[id]/setup', params: { id: g.bookingId } })} />
         ) : null}

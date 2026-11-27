@@ -154,7 +154,6 @@ export default function Scan() {
           ))}
         </List>
       </View>
-      <Button kind="ghost" label="Show my pass instead" onPress={() => router.replace('/pass')} />
     </Screen>
   );
 }

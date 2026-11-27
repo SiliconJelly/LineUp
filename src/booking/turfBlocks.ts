@@ -7,6 +7,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { useEffect } from 'react';
 
 import { backendEnabled, db, problem, rows } from '@/backend/client';
+import { useSync } from '@/backend/sync';
 import type { TurfBlock } from '@/data/types';
 import { useLineUp } from '@/store/useLineUp';
 
@@ -94,7 +95,7 @@ export function useTurfLive(turfId: string | undefined) {
     let soon: ReturnType<typeof setTimeout> | null = null;
     const pull = () => {
       if (gone) return;
-      void Promise.all([pullBlocks(turfId), loadBook()]).catch(() => {});
+      void Promise.all([pullBlocks(turfId), loadBook()]).catch((e) => useSync.setState({ error: `Couldn’t load the schedule. ${problem(e)}` }));
     };
     const kick = () => {
       if (soon) clearTimeout(soon);

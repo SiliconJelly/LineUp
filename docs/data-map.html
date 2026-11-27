@@ -1,0 +1,556 @@
+<title>LineUp Data Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a sticky use-case rail over one long reference page; each use case is a band with its flows, a keys-only diagram, then every table. */
+:root {
+  --bg: #f4f6f3; --surface: #ffffff; --ink: #18201b; --dim: #5b6760; --line: #d9dfd9; --accent: #1f8a4c; --code: #eef2ee;
+  --people: #3d6fd6; --turfs: #1f8a4c; --teams_chat: #8a5cd1; --bookings: #d0700f; --matches: #c23d4b; --money: #b08a00; --drinks: #128a96; --operations: #5d6b63;
+  --display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif; --body: "Inter", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #0f1411; --surface: #161d19; --ink: #e6ece7; --dim: #9aa79f; --line: #29332d; --accent: #5fd68d; --code: #1c2520;
+  --people: #7ea2ff; --turfs: #5fd68d; --teams_chat: #b99af0; --bookings: #f2a04a; --matches: #f07b86; --money: #e3c24a; --drinks: #4fd1dc; --operations: #a3b1a8; color-scheme: dark } }
+:root[data-theme="dark"] { --bg: #0f1411; --surface: #161d19; --ink: #e6ece7; --dim: #9aa79f; --line: #29332d; --accent: #5fd68d; --code: #1c2520;
+  --people: #7ea2ff; --turfs: #5fd68d; --teams_chat: #b99af0; --bookings: #f2a04a; --matches: #f07b86; --money: #e3c24a; --drinks: #4fd1dc; --operations: #a3b1a8; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg) }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 32px 80px }
+h1, h2, h4 { font-family: var(--display); text-wrap: balance; margin: 0 }
+h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.05; letter-spacing: -0.02em }
+h2 { font-size: 28px; letter-spacing: -0.01em }
+h4 { font-size: 15px; margin-bottom: 6px }
+code { font-family: var(--mono); font-size: 0.86em; background: var(--code); padding: 1px 5px; border-radius: 4px }
+a { color: var(--accent) }
+.lede { max-width: 68ch; color: var(--dim); font-size: 16px; margin: 12px 0 0 }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 20px; font-variant-numeric: tabular-nums }
+.facts b { font-family: var(--display); font-size: 26px; display: block; line-height: 1 }
+.facts span { color: var(--dim); font-size: 13px }
+.rail { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); margin: 28px 0 0; padding-block: 10px; display: flex; gap: 6px; overflow-x: auto }
+.nv { flex: none; text-decoration: none; color: var(--ink); font-weight: 600; font-size: 13px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); display: flex; gap: 6px; align-items: center }
+.nv::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c) }
+.nv span { color: var(--dim); font-weight: 500; font-variant-numeric: tabular-nums }
+.nv:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.d-people { --c: var(--people) }
+.d-turfs { --c: var(--turfs) }
+.d-teams_chat { --c: var(--teams_chat) }
+.d-bookings { --c: var(--bookings) }
+.d-matches { --c: var(--matches) }
+.d-money { --c: var(--money) }
+.d-drinks { --c: var(--drinks) }
+.d-operations { --c: var(--operations) }
+
+.overview { margin-top: 28px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 24px; align-items: start }
+.overview .how { min-width: 0 }
+.how ul { padding-left: 18px; margin: 8px 0 0 } .how li { margin-bottom: 6px }
+.diagram { margin: 0; background: #fbfcfb; border: 1px solid var(--line); border-radius: 10px; min-width: 0 }
+.diagram .scroll { overflow-x: auto; padding: 12px }
+.diagram pre { margin: 0; background: transparent }
+.diagram figcaption { font-size: 12px; color: #5b6760; padding: 0 12px 10px }
+.diagram figcaption a { color: #1f6f40 }
+.ext { margin: 4px 0 0 }
+.dom { margin-top: 56px; scroll-margin-top: 64px }
+.dh { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 8px 32px; align-items: end; border-top: 3px solid var(--c); padding-top: 14px }
+.eyebrow { margin: 0 0 4px; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--c); font-weight: 600 }
+.eyebrow code { text-transform: none; letter-spacing: 0; color: var(--dim) }
+.blurb { margin: 0; color: var(--dim); max-width: 70ch }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 20px 32px; margin-top: 18px; align-items: start }
+.flows { display: flex; flex-direction: column; gap: 16px; min-width: 0 }
+.flow ol { margin: 0; padding-left: 20px; font-size: 14px } .flow li { margin-bottom: 4px } .flow li::marker { color: var(--c); font-weight: 600 }
+.flow b { font-family: var(--mono); font-weight: 500; font-size: 12.5px; background: var(--code); padding: 0 4px; border-radius: 3px }
+.tables { margin-top: 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 10px; align-items: start }
+.tbl { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; scroll-margin-top: 64px; min-width: 0 }
+.tbl[open] { border-color: var(--c) }
+.tbl summary { cursor: pointer; padding: 10px 12px; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; list-style: none }
+.tbl summary::-webkit-details-marker { display: none }
+.tn { font-family: var(--mono); font-weight: 500; font-size: 14px }
+.tc { color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; align-self: center }
+.ta { grid-column: 1 / -1; color: var(--dim); font-size: 13px; line-height: 1.4 }
+.cols { overflow-x: auto; border-top: 1px solid var(--line) }
+.cols table { border-collapse: collapse; width: 100%; font-size: 12.5px }
+.cols td { padding: 4px 12px; border-bottom: 1px solid var(--line); vertical-align: top }
+.cols tr:last-child td { border-bottom: 0 }
+.cn { font-family: var(--mono) } .ct { font-family: var(--mono); color: var(--dim); white-space: nowrap }
+.opt { color: var(--dim); margin-left: 2px }
+.k { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 999px; margin-right: 4px; white-space: nowrap }
+.pk { background: var(--c); color: var(--surface); font-weight: 600 }
+.fk { border: 1px solid var(--line) } .fk a { text-decoration: none }
+.key { margin-top: 40px; color: var(--dim); font-size: 13px; max-width: 80ch }
+@media (max-width: 820px) { .overview, .dh, .grid { grid-template-columns: minmax(0, 1fr) } }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth } }
+</style>
+<div class="wrap">
+<p class="eyebrow" style="color:var(--accent)">Supabase · LineUp-01 · rebuilt 22 Nov 2026</p>
+<h1>How LineUp’s data fits together</h1>
+<p class="lede">One Postgres database, split into eight use cases. Each use case is one migration file with its tables, row-level security and functions together, top to bottom. Every table’s description in the Supabase table editor starts with its use case, the same names you see here.</p>
+<div class="facts"><div><b>8</b><span>use cases</span></div><div><b>46</b><span>tables</span></div><div><b>384</b><span>columns</span></div><div><b>147</b><span>functions</span></div><div><b>100%</b><span>tables with row-level security</span></div></div>
+<nav class="rail" aria-label="Use cases"><a href="#people" class="nv d-people">People<span>5</span></a><a href="#turfs" class="nv d-turfs">Turfs<span>6</span></a><a href="#teams_chat" class="nv d-teams_chat">Teams and chat<span>6</span></a><a href="#bookings" class="nv d-bookings">Bookings<span>8</span></a><a href="#matches" class="nv d-matches">Matches<span>4</span></a><a href="#money" class="nv d-money">Money<span>6</span></a><a href="#drinks" class="nv d-drinks">Drinks<span>5</span></a><a href="#operations" class="nv d-operations">Operations<span>6</span></a></nav>
+<section class="overview">
+<div class="how"><h2>Reading it</h2><ul>
+<li>The app reads tables directly where row-level security makes that safe, and changes money, bookings and matches only through functions such as <code>hold_slot()</code> and <code>start_payment()</code>.</li>
+<li>Each fact lives in one place. A booking’s time is its night, hour and length; who played is <code>game_players</code>; a payment points at exactly one booking or drinks order; money owed back is a <code>refunds</code> row.</li>
+<li>Arrows in the overview count the links from one use case to another. Most point at <b>People</b> and <b>Turfs</b>, because almost everything belongs to someone at somewhere.</li>
+<li>Open a table below to see every column. <span class="k pk" style="--c:var(--accent)">key</span> is the primary key, <span class="k fk">→ table</span> is a link, and <span class="opt">?</span> means the column can be empty.</li>
+</ul></div>
+<figure class="diagram"><div class="scroll"><pre class="mermaid">
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#ffffff", "primaryBorderColor": "#94a39a", "lineColor": "#6d7a72", "fontFamily": "Inter, system-ui, sans-serif", "fontSize": "13px"}}}%%
+flowchart LR
+  people[&quot;People&lt;br/&gt;5 tables&quot;]
+  turfs[&quot;Turfs&lt;br/&gt;6 tables&quot;]
+  teams_chat[&quot;Teams and chat&lt;br/&gt;6 tables&quot;]
+  bookings[&quot;Bookings&lt;br/&gt;8 tables&quot;]
+  matches[&quot;Matches&lt;br/&gt;4 tables&quot;]
+  money[&quot;Money&lt;br/&gt;6 tables&quot;]
+  drinks[&quot;Drinks&lt;br/&gt;5 tables&quot;]
+  operations[&quot;Operations&lt;br/&gt;6 tables&quot;]
+  turfs --&gt;|3| people
+  teams_chat --&gt;|5| people
+  bookings --&gt;|9| people
+  bookings --&gt;|3| turfs
+  bookings --&gt;|3| teams_chat
+  bookings --&gt;|1| money
+  matches --&gt;|8| people
+  matches --&gt;|1| turfs
+  matches --&gt;|1| bookings
+  money --&gt;|3| people
+  money --&gt;|3| turfs
+  money --&gt;|3| bookings
+  money --&gt;|1| drinks
+  drinks --&gt;|1| people
+  drinks --&gt;|3| turfs
+  drinks --&gt;|1| money
+  operations --&gt;|4| people
+  class people people
+  class turfs turfs
+  class teams_chat teams_chat
+  class bookings bookings
+  class matches matches
+  class money money
+  class drinks drinks
+  class operations operations
+  classDef people stroke:#3d6fd6,stroke-width:2px,fill:#ffffff
+  classDef turfs stroke:#1f8a4c,stroke-width:2px,fill:#ffffff
+  classDef teams_chat stroke:#8a5cd1,stroke-width:2px,fill:#ffffff
+  classDef bookings stroke:#d0700f,stroke-width:2px,fill:#ffffff
+  classDef matches stroke:#c23d4b,stroke-width:2px,fill:#ffffff
+  classDef money stroke:#b08a00,stroke-width:2px,fill:#ffffff
+  classDef drinks stroke:#128a96,stroke-width:2px,fill:#ffffff
+  classDef operations stroke:#5d6b63,stroke-width:2px,fill:#ffffff
+</pre></div><figcaption>Use cases and how many links run between them.</figcaption></figure>
+</section>
+<section id="people" class="dom d-people">
+<header class="dh"><div><p class="eyebrow">5 tables · <code>supabase/migrations/20261122000001_people.sql</code></p><h2>People</h2></div><p class="blurb">Who is using LineUp: one account each, friends, blocks, LineUp staff, and the check that one person can only claim sign-up credit once.</p></header>
+<div class="grid"><div class="flows"><div class="flow"><h4>Sign up</h4><ol><li>claim_username() creates the <b>profiles</b> row</li><li>the ৳50 welcome lands in <b>credits</b></li><li>a referral code makes both people <b>friends</b></li><li>the phone, email and Facebook hashes go in <b>identity_claims</b>; a repeat gets no bonus</li></ol></div><div class="flow"><h4>Add a friend</h4><ol><li>ask_friend() leaves a pending <b>friends</b> row</li><li>accept_friend() marks it accepted and adds the reverse row</li><li>block_user() writes <b>blocks</b> and removes the friendship</li></ol></div></div>
+<figure class="diagram"><div class="scroll"><pre class="mermaid">
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#ffffff", "primaryBorderColor": "#94a39a", "lineColor": "#6d7a72", "fontFamily": "JetBrains Mono, ui-monospace, monospace", "fontSize": "12px"}}}%%
+erDiagram
+  admins {
+    uuid profile_id PK, FK
+  }
+  blocks {
+    uuid blocker_id PK, FK
+    uuid blocked_id PK, FK
+  }
+  friends {
+    uuid profile_id PK, FK
+    uuid friend_id PK, FK
+  }
+  identity_claims {
+    text kind PK
+    text value_hash PK
+    uuid profile_id FK
+  }
+  profiles {
+    uuid id PK, FK
+    uuid referred_by FK
+  }
+  profiles ||--o{ admins : &quot;profile_id&quot;
+  profiles ||--o{ blocks : &quot;blocked_id&quot;
+  profiles ||--o{ blocks : &quot;blocker_id&quot;
+  profiles ||--o{ friends : &quot;friend_id&quot;
+  profiles ||--o{ friends : &quot;profile_id&quot;
+  profiles ||--o{ identity_claims : &quot;profile_id&quot;
+  profiles ||--o{ profiles : &quot;referred_by&quot;
+</pre></div><figcaption>Keys only. Each line points from a table to the one it refers to.</figcaption></figure></div>
+<div class="tables"><details class="tbl" id="t-admins"><summary><span class="tn">admins</span><span class="ta">LineUp staff who handle refunds, payouts and disputes</span><span class="tc">2 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">profile_id</td><td class="ct">uuid</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-blocks"><summary><span class="tn">blocks</span><span class="ta">someone a player never wants to hear from or play with</span><span class="tc">3 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">blocker_id</td><td class="ct">uuid</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">blocked_id</td><td class="ct">uuid</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-friends"><summary><span class="tn">friends</span><span class="ta">who plays with whom: a pending request, or an accepted friendship stored both ways</span><span class="tc">5 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">profile_id</td><td class="ct">uuid</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">friend_id</td><td class="ct">uuid</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">via</td><td class="ct">text</td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">status</td><td class="ct">text</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-identity_claims"><summary><span class="tn">identity_claims</span><span class="ta">hashed phone, email and Facebook ids already used, so one person can&#x27;t farm sign-up credit (server only)</span><span class="tc">4 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">kind</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">value_hash</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">profile_id</td><td class="ct">uuid<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-profiles"><summary><span class="tn">profiles</span><span class="ta">one LineUp account: the public player card, plus private contact and standing columns only the server reads</span><span class="tc">21 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">uuid</td><td><span class="k pk">key</span><span class="k fk">→ auth.users</span></td></tr><tr><td class="cn">role</td><td class="ct">user_role</td><td></td></tr><tr><td class="cn">name</td><td class="ct">text</td><td></td></tr><tr><td class="cn">phone</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">handle</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">area</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">position</td><td class="ct">position<span class=opt>?</span></td><td></td></tr><tr><td class="cn">foot</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">bio</td><td class="ct">text</td><td></td></tr><tr><td class="cn">availability</td><td class="ct">text_list</td><td></td></tr><tr><td class="cn">looking_for</td><td class="ct">text</td><td></td></tr><tr><td class="cn">kit</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">number</td><td class="ct">smallint<span class=opt>?</span></td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">updated_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">terms_accepted_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">photo_url</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">referred_by</td><td class="ct">uuid<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">facebook_id</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">verified_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">banned_until</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr></tbody></table></div></details></div>
+</section><section id="turfs" class="dom d-turfs">
+<header class="dh"><div><p class="eyebrow">6 tables · <code>supabase/migrations/20261122000002_turfs.sql</code></p><h2>Turfs</h2></div><p class="blurb">The pitches and the people who run them: listing or claiming a turf, the fixed 1, 1½ and 2 hour rate card, owner ID checks, and time the turf blocks or sells at the desk.</p></header>
+<div class="grid"><div class="flows"><div class="flow"><h4>List a turf</h4><ol><li>register_turf() adds <b>turfs</b> (hidden until verified) and the owner to <b>turf_staff</b></li><li>submit_kyc() files <b>owner_kyc</b> with ID photos and payout details</li><li>review_kyc() approves it and the turf goes live</li></ol></div><div class="flow"><h4>Walk-in at the desk</h4><ol><li>staff add a <b>turf_blocks</b> row of kind walkin</li><li>its price comes from the turf's <b>turfs</b>.rate_60 / rate_90 / rate_120</li><li>it can't overlap a booking or another block</li></ol></div></div>
+<figure class="diagram"><div class="scroll"><pre class="mermaid">
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#ffffff", "primaryBorderColor": "#94a39a", "lineColor": "#6d7a72", "fontFamily": "JetBrains Mono, ui-monospace, monospace", "fontSize": "12px"}}}%%
+erDiagram
+  owner_kyc {
+    text id PK
+    text turf_id FK
+    uuid profile_id FK
+  }
+  turf_blocks {
+    text id PK
+    text turf_id FK
+  }
+  turf_calendars {
+    text turf_id PK, FK
+  }
+  turf_claims {
+    text id PK
+    text turf_id FK
+    uuid profile_id FK
+  }
+  turf_staff {
+    text turf_id PK, FK
+    uuid profile_id PK, FK
+  }
+  turfs {
+    text id PK
+  }
+  profiles ||--o{ owner_kyc : &quot;profile_id&quot;
+  profiles ||--o{ turf_claims : &quot;profile_id&quot;
+  profiles ||--o{ turf_staff : &quot;profile_id&quot;
+  turfs ||--o{ owner_kyc : &quot;turf_id&quot;
+  turfs ||--o{ turf_blocks : &quot;turf_id&quot;
+  turfs ||--o{ turf_calendars : &quot;turf_id&quot;
+  turfs ||--o{ turf_claims : &quot;turf_id&quot;
+  turfs ||--o{ turf_staff : &quot;turf_id&quot;
+</pre></div><figcaption>Keys only. Each line points from a table to the one it refers to.<p class="ext">Links out to <a href=#t-profiles>profiles</a>.</p></figcaption></figure></div>
+<div class="tables"><details class="tbl" id="t-owner_kyc"><summary><span class="tn">owner_kyc</span><span class="ta">an owner&#x27;s ID check and where their payouts go</span><span class="tc">13 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">turf_id</td><td class="ct">text</td><td><span class="k fk">→ <a href="#t-turfs">turfs</a></span></td></tr><tr><td class="cn">profile_id</td><td class="ct">uuid</td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">legal_name</td><td class="ct">text</td><td></td></tr><tr><td class="cn">nid_number</td><td class="ct">text</td><td></td></tr><tr><td class="cn">docs</td><td class="ct">jsonb</td><td></td></tr><tr><td class="cn">payout_method</td><td class="ct">text</td><td></td></tr><tr><td class="cn">payout_account</td><td class="ct">text</td><td></td></tr><tr><td class="cn">payout_name</td><td class="ct">text</td><td></td></tr><tr><td class="cn">status</td><td class="ct">text</td><td></td></tr><tr><td class="cn">note</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">submitted_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">reviewed_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-turf_blocks"><summary><span class="tn">turf_blocks</span><span class="ta">time off sale: an owner&#x27;s block, a Google Calendar event, or a priced walk-in</span><span class="tc">10 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">turf_id</td><td class="ct">text</td><td><span class="k fk">→ <a href="#t-turfs">turfs</a></span></td></tr><tr><td class="cn">starts_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">ends_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">title</td><td class="ct">text</td><td></td></tr><tr><td class="cn">source</td><td class="ct">text</td><td></td></tr><tr><td class="cn">external_id</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">kind</td><td class="ct">text</td><td></td></tr><tr><td class="cn">price</td><td class="ct">integer<span class=opt>?</span></td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-turf_calendars"><summary><span class="tn">turf_calendars</span><span class="ta">the Google Calendar a turf syncs with</span><span class="tc">4 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">turf_id</td><td class="ct">text</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-turfs">turfs</a></span></td></tr><tr><td class="cn">calendar_id</td><td class="ct">text</td><td></td></tr><tr><td class="cn">share_with</td><td class="ct">text</td><td></td></tr><tr><td class="cn">synced_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-turf_claims"><summary><span class="tn">turf_claims</span><span class="ta">someone asking to manage a listed turf, waiting for review</span><span class="tc">6 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">turf_id</td><td class="ct">text</td><td><span class="k fk">→ <a href="#t-turfs">turfs</a></span></td></tr><tr><td class="cn">profile_id</td><td class="ct">uuid</td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">phone</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">status</td><td class="ct">text</td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-turf_staff"><summary><span class="tn">turf_staff</span><span class="ta">who runs a turf (owner or manager)</span><span class="tc">4 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">turf_id</td><td class="ct">text</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-turfs">turfs</a></span></td></tr><tr><td class="cn">profile_id</td><td class="ct">uuid</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">role</td><td class="ct">text</td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-turfs"><summary><span class="tn">turfs</span><span class="ta">a pitch on LineUp, with its opening hours and the rate card agreed with LineUp</span><span class="tc">19 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">name</td><td class="ct">text</td><td></td></tr><tr><td class="cn">area</td><td class="ct">text</td><td></td></tr><tr><td class="cn">address</td><td class="ct">text</td><td></td></tr><tr><td class="cn">rooftop</td><td class="ct">boolean</td><td></td></tr><tr><td class="cn">formats</td><td class="ct">pitch_format_list</td><td></td></tr><tr><td class="cn">rate_60</td><td class="ct">integer</td><td></td></tr><tr><td class="cn">rate_90</td><td class="ct">integer</td><td></td></tr><tr><td class="cn">rate_120</td><td class="ct">integer</td><td></td></tr><tr><td class="cn">rating</td><td class="ct">numeric</td><td></td></tr><tr><td class="cn">amenities</td><td class="ct">text_list</td><td></td></tr><tr><td class="cn">slot_hours</td><td class="ct">smallint_list</td><td></td></tr><tr><td class="cn">lat</td><td class="ct">float8</td><td></td></tr><tr><td class="cn">lng</td><td class="ct">float8</td><td></td></tr><tr><td class="cn">contact_phone</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">verified_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">cancel_hours</td><td class="ct">smallint</td><td></td></tr><tr><td class="cn">cancel_fee</td><td class="ct">integer</td><td></td></tr></tbody></table></div></details></div>
+</section><section id="teams_chat" class="dom d-teams_chat">
+<header class="dh"><div><p class="eyebrow">6 tables · <code>supabase/migrations/20261122000003_teams_chat.sql</code></p><h2>Teams and chat</h2></div><p class="blurb">Teams with a captain, joining a team, and messaging: every team gets a chat, and players can message each other directly.</p></header>
+<div class="grid"><div class="flows"><div class="flow"><h4>Make a team</h4><ol><li>insert <b>teams</b>; the captain joins <b>team_members</b></li><li>a team <b>chats</b> row and <b>chat_members</b> follow automatically</li><li>others ask through <b>team_requests</b>; the captain accepts</li></ol></div></div>
+<figure class="diagram"><div class="scroll"><pre class="mermaid">
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#ffffff", "primaryBorderColor": "#94a39a", "lineColor": "#6d7a72", "fontFamily": "JetBrains Mono, ui-monospace, monospace", "fontSize": "12px"}}}%%
+erDiagram
+  chat_members {
+    text chat_id PK, FK
+    uuid profile_id PK, FK
+  }
+  chats {
+    text id PK
+    text team_id FK
+  }
+  messages {
+    text id PK
+    text chat_id FK
+    uuid from_id FK
+  }
+  team_members {
+    text team_id PK, FK
+    uuid profile_id PK, FK
+  }
+  team_requests {
+    text team_id PK, FK
+    uuid profile_id PK, FK
+  }
+  teams {
+    text id PK
+    uuid captain_id FK
+  }
+  chats ||--o{ chat_members : &quot;chat_id&quot;
+  chats ||--o{ messages : &quot;chat_id&quot;
+  profiles ||--o{ chat_members : &quot;profile_id&quot;
+  profiles ||--o{ messages : &quot;from_id&quot;
+  profiles ||--o{ team_members : &quot;profile_id&quot;
+  profiles ||--o{ team_requests : &quot;profile_id&quot;
+  profiles ||--o{ teams : &quot;captain_id&quot;
+  teams ||--o{ chats : &quot;team_id&quot;
+  teams ||--o{ team_members : &quot;team_id&quot;
+  teams ||--o{ team_requests : &quot;team_id&quot;
+</pre></div><figcaption>Keys only. Each line points from a table to the one it refers to.<p class="ext">Links out to <a href=#t-profiles>profiles</a>.</p></figcaption></figure></div>
+<div class="tables"><details class="tbl" id="t-chat_members"><summary><span class="tn">chat_members</span><span class="ta">who is in a conversation and what they&#x27;ve read</span><span class="tc">3 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">chat_id</td><td class="ct">text</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-chats">chats</a></span></td></tr><tr><td class="cn">profile_id</td><td class="ct">uuid</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">last_read_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-chats"><summary><span class="tn">chats</span><span class="ta">a conversation: a team&#x27;s chat or a direct message</span><span class="tc">5 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">kind</td><td class="ct">text</td><td></td></tr><tr><td class="cn">team_id</td><td class="ct">text<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-teams">teams</a></span></td></tr><tr><td class="cn">dm_key</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-messages"><summary><span class="tn">messages</span><span class="ta">one message</span><span class="tc">5 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">chat_id</td><td class="ct">text</td><td><span class="k fk">→ <a href="#t-chats">chats</a></span></td></tr><tr><td class="cn">from_id</td><td class="ct">uuid<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">body</td><td class="ct">text</td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-team_members"><summary><span class="tn">team_members</span><span class="ta">who plays for a team</span><span class="tc">3 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">team_id</td><td class="ct">text</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-teams">teams</a></span></td></tr><tr><td class="cn">profile_id</td><td class="ct">uuid</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">joined_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-team_requests"><summary><span class="tn">team_requests</span><span class="ta">a player asking to join a team</span><span class="tc">3 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">team_id</td><td class="ct">text</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-teams">teams</a></span></td></tr><tr><td class="cn">profile_id</td><td class="ct">uuid</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-teams"><summary><span class="tn">teams</span><span class="ta">a team with a captain and its kit colour</span><span class="tc">10 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">name</td><td class="ct">text</td><td></td></tr><tr><td class="cn">short</td><td class="ct">text</td><td></td></tr><tr><td class="cn">area</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">captain_id</td><td class="ct">uuid<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">kit</td><td class="ct">text</td><td></td></tr><tr><td class="cn">level</td><td class="ct">text</td><td></td></tr><tr><td class="cn">open_spots</td><td class="ct">smallint</td><td></td></tr><tr><td class="cn">wants</td><td class="ct">position_list</td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details></div>
+</section><section id="bookings" class="dom d-bookings">
+<header class="dh"><div><p class="eyebrow">8 tables · <code>supabase/migrations/20261122000004_bookings.sql</code></p><h2>Bookings</h2></div><p class="blurb">Booking a pitch. A squad of friends or a Kickoff (two teams plus solo players) holds a slot, everyone pays their own share, lineups and kits are dealt out, and each player gets a code for the gate.</p></header>
+<div class="grid"><div class="flows"><div class="flow"><h4>Book a squad and pay a share</h4><ol><li>turf_availability() shows free hours</li><li>hold_slot() creates a forming <b>bookings</b> row, the host's <b>booking_players</b> row and a <b>booking_invites</b> link</li><li>friends join_booking() into <b>booking_players</b></li><li>each pays their share (see Money); the last share confirms the booking</li><li>every player gets an <b>entry_codes</b> row the turf scans at the gate</li></ol></div><div class="flow"><h4>Kickoff with solo players</h4><ol><li>a captain holds a kickoff booking; another team takes it on</li><li>solo players request_solo() into <b>solo_requests</b></li><li>match_solos() adds two a side to <b>booking_players</b> (via solo)</li><li>when every share is paid, captains earn credit per solo player</li></ol></div><div class="flow"><h4>Open lobby</h4><ol><li>host_lobby() posts <b>lobbies</b>; players join <b>lobby_players</b></li><li>when it fills, it becomes a forming squad <b>bookings</b> row and everyone pays a share</li></ol></div></div>
+<figure class="diagram"><div class="scroll"><pre class="mermaid">
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#ffffff", "primaryBorderColor": "#94a39a", "lineColor": "#6d7a72", "fontFamily": "JetBrains Mono, ui-monospace, monospace", "fontSize": "12px"}}}%%
+erDiagram
+  booking_invites {
+    text code PK
+    text booking_id FK
+  }
+  booking_players {
+    text booking_id PK, FK
+    uuid profile_id PK, FK
+    uuid added_by FK
+    text team_id FK
+    text payment_id FK
+  }
+  bookings {
+    text id PK
+    text turf_id FK
+    text team_id FK
+    uuid booked_by FK
+    text team_b FK
+  }
+  entry_codes {
+    text code PK
+    text booking_id FK
+    uuid profile_id FK
+    uuid scanned_by FK
+  }
+  lobbies {
+    text id PK
+    text turf_id FK
+    uuid host_id FK
+    text booking_id FK
+  }
+  lobby_players {
+    text lobby_id PK, FK
+    uuid profile_id PK, FK
+  }
+  reschedule_passes {
+    uuid profile_id PK, FK
+    text booking_id PK, FK
+    text turf_id FK
+  }
+  solo_requests {
+    text id PK
+    uuid profile_id FK
+    text booking_id FK
+  }
+  bookings ||--o{ booking_invites : &quot;booking_id&quot;
+  bookings ||--o{ booking_players : &quot;booking_id&quot;
+  bookings ||--o{ entry_codes : &quot;booking_id&quot;
+  bookings ||--o{ lobbies : &quot;booking_id&quot;
+  bookings ||--o{ reschedule_passes : &quot;booking_id&quot;
+  bookings ||--o{ solo_requests : &quot;booking_id&quot;
+  lobbies ||--o{ lobby_players : &quot;lobby_id&quot;
+  payments ||--o{ booking_players : &quot;payment_id&quot;
+  profiles ||--o{ booking_players : &quot;added_by&quot;
+  profiles ||--o{ booking_players : &quot;profile_id&quot;
+  profiles ||--o{ bookings : &quot;booked_by&quot;
+  profiles ||--o{ entry_codes : &quot;profile_id&quot;
+  profiles ||--o{ entry_codes : &quot;scanned_by&quot;
+  profiles ||--o{ lobbies : &quot;host_id&quot;
+  profiles ||--o{ lobby_players : &quot;profile_id&quot;
+  profiles ||--o{ reschedule_passes : &quot;profile_id&quot;
+  profiles ||--o{ solo_requests : &quot;profile_id&quot;
+  teams ||--o{ booking_players : &quot;team_id&quot;
+  teams ||--o{ bookings : &quot;team_b&quot;
+  teams ||--o{ bookings : &quot;team_id&quot;
+  turfs ||--o{ bookings : &quot;turf_id&quot;
+  turfs ||--o{ lobbies : &quot;turf_id&quot;
+  turfs ||--o{ reschedule_passes : &quot;turf_id&quot;
+</pre></div><figcaption>Keys only. Each line points from a table to the one it refers to.<p class="ext">Links out to <a href=#t-payments>payments</a>, <a href=#t-profiles>profiles</a>, <a href=#t-teams>teams</a>, <a href=#t-turfs>turfs</a>.</p></figcaption></figure></div>
+<div class="tables"><details class="tbl" id="t-booking_invites"><summary><span class="tn">booking_invites</span><span class="ta">an invite link into a game (or into one side of a Kickoff)</span><span class="tc">3 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">code</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">booking_id</td><td class="ct">text</td><td><span class="k fk">→ <a href="#t-bookings">bookings</a></span></td></tr><tr><td class="cn">side</td><td class="ct">side<span class=opt>?</span></td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-booking_players"><summary><span class="tn">booking_players</span><span class="ta">a player&#x27;s spot in a game: side, position, shirt, and their paid share</span><span class="tc">13 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">booking_id</td><td class="ct">text</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-bookings">bookings</a></span></td></tr><tr><td class="cn">profile_id</td><td class="ct">uuid</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">checked_in_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">added_by</td><td class="ct">uuid<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">side</td><td class="ct">side<span class=opt>?</span></td><td></td></tr><tr><td class="cn">via</td><td class="ct">text</td><td></td></tr><tr><td class="cn">team_id</td><td class="ct">text<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-teams">teams</a></span></td></tr><tr><td class="cn">paid_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">payment_id</td><td class="ct">text<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-payments">payments</a></span></td></tr><tr><td class="cn">credit</td><td class="ct">integer</td><td></td></tr><tr><td class="cn">pay_by</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">position</td><td class="ct">position<span class=opt>?</span></td><td></td></tr><tr><td class="cn">shirt</td><td class="ct">smallint<span class=opt>?</span></td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-bookings"><summary><span class="tn">bookings</span><span class="ta">one game on one pitch at one time; forming until every share is paid, then confirmed</span><span class="tc">24 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">turf_id</td><td class="ct">text</td><td><span class="k fk">→ <a href="#t-turfs">turfs</a></span></td></tr><tr><td class="cn">night</td><td class="ct">date</td><td></td></tr><tr><td class="cn">hour</td><td class="ct">smallint</td><td></td></tr><tr><td class="cn">price</td><td class="ct">integer</td><td></td></tr><tr><td class="cn">team_id</td><td class="ct">text<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-teams">teams</a></span></td></tr><tr><td class="cn">booked_by</td><td class="ct">uuid<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">label</td><td class="ct">text</td><td></td></tr><tr><td class="cn">paid</td><td class="ct">boolean</td><td></td></tr><tr><td class="cn">paid_method</td><td class="ct">pay_method<span class=opt>?</span></td><td></td></tr><tr><td class="cn">paid_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">cancelled_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">kind</td><td class="ct">text</td><td></td></tr><tr><td class="cn">per_side</td><td class="ct">smallint<span class=opt>?</span></td><td></td></tr><tr><td class="cn">minutes</td><td class="ct">smallint</td><td></td></tr><tr><td class="cn">status</td><td class="ct">text</td><td></td></tr><tr><td class="cn">hold_until</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">share</td><td class="ct">integer<span class=opt>?</span></td><td></td></tr><tr><td class="cn">team_b</td><td class="ct">text<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-teams">teams</a></span></td></tr><tr><td class="cn">kit_a</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">kit_b</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">starts_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">ends_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-entry_codes"><summary><span class="tn">entry_codes</span><span class="ta">a player&#x27;s code the turf scans at the gate</span><span class="tc">5 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">code</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">booking_id</td><td class="ct">text</td><td><span class="k fk">→ <a href="#t-bookings">bookings</a></span></td></tr><tr><td class="cn">profile_id</td><td class="ct">uuid</td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">scanned_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">scanned_by</td><td class="ct">uuid<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr></tbody></table></div></details><details class="tbl" id="t-lobbies"><summary><span class="tn">lobbies</span><span class="ta">an open game a host posts for others to join; full lobbies become a squad booking</span><span class="tc">16 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">turf_id</td><td class="ct">text</td><td><span class="k fk">→ <a href="#t-turfs">turfs</a></span></td></tr><tr><td class="cn">night</td><td class="ct">date</td><td></td></tr><tr><td class="cn">hour</td><td class="ct">smallint</td><td></td></tr><tr><td class="cn">host_id</td><td class="ct">uuid</td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">format</td><td class="ct">pitch_format</td><td></td></tr><tr><td class="cn">size</td><td class="ct">smallint</td><td></td></tr><tr><td class="cn">needed</td><td class="ct">smallint</td><td></td></tr><tr><td class="cn">level</td><td class="ct">text</td><td></td></tr><tr><td class="cn">split_per_head</td><td class="ct">integer</td><td></td></tr><tr><td class="cn">note</td><td class="ct">text</td><td></td></tr><tr><td class="cn">wants</td><td class="ct">position_list</td><td></td></tr><tr><td class="cn">status</td><td class="ct">text</td><td></td></tr><tr><td class="cn">booking_id</td><td class="ct">text<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-bookings">bookings</a></span></td></tr><tr><td class="cn">hold_until</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-lobby_players"><summary><span class="tn">lobby_players</span><span class="ta">who joined or was invited to an open game</span><span class="tc">4 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">lobby_id</td><td class="ct">text</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-lobbies">lobbies</a></span></td></tr><tr><td class="cn">profile_id</td><td class="ct">uuid</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">invited</td><td class="ct">boolean</td><td></td></tr><tr><td class="cn">joined_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-reschedule_passes"><summary><span class="tn">reschedule_passes</span><span class="ta">30 days of priority at a turf after a team cancels</span><span class="tc">5 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">profile_id</td><td class="ct">uuid</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">booking_id</td><td class="ct">text</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-bookings">bookings</a></span></td></tr><tr><td class="cn">turf_id</td><td class="ct">text</td><td><span class="k fk">→ <a href="#t-turfs">turfs</a></span></td></tr><tr><td class="cn">expires_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-solo_requests"><summary><span class="tn">solo_requests</span><span class="ta">a solo player waiting for a Kickoff in a time window and radius</span><span class="tc">12 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">profile_id</td><td class="ct">uuid</td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">night</td><td class="ct">date</td><td></td></tr><tr><td class="cn">hour_from</td><td class="ct">smallint</td><td></td></tr><tr><td class="cn">hour_to</td><td class="ct">smallint</td><td></td></tr><tr><td class="cn">lat</td><td class="ct">float8</td><td></td></tr><tr><td class="cn">lng</td><td class="ct">float8</td><td></td></tr><tr><td class="cn">position</td><td class="ct">position<span class=opt>?</span></td><td></td></tr><tr><td class="cn">max_km</td><td class="ct">smallint</td><td></td></tr><tr><td class="cn">status</td><td class="ct">text</td><td></td></tr><tr><td class="cn">booking_id</td><td class="ct">text<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-bookings">bookings</a></span></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details></div>
+</section><section id="matches" class="dom d-matches">
+<header class="dh"><div><p class="eyebrow">4 tables · <code>supabase/migrations/20261122000005_matches.sql</code></p><h2>Matches</h2></div><p class="blurb">The live match. Whoever booked, a player in it, or the turf runs the console: they set the sides, log events and hand in the result, and both sides sign it off. Stats count confirmed games only.</p></header>
+<div class="grid"><div class="flows"><div class="flow"><h4>Run a match</h4><ol><li>insert <b>games</b> for a booking; its turf comes from the booking</li><li>set the sides in <b>game_players</b></li><li>log goals, saves and cards in <b>game_events</b>; the score follows</li><li>submit_result(), then each side confirms or disputes in <b>game_confirmations</b></li><li>confirmed games feed the player_stats view</li></ol></div></div>
+<figure class="diagram"><div class="scroll"><pre class="mermaid">
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#ffffff", "primaryBorderColor": "#94a39a", "lineColor": "#6d7a72", "fontFamily": "JetBrains Mono, ui-monospace, monospace", "fontSize": "12px"}}}%%
+erDiagram
+  game_confirmations {
+    text game_id PK, FK
+    side side PK
+    uuid profile_id FK
+  }
+  game_events {
+    text id PK
+    text game_id FK
+    uuid player_id FK
+    uuid assist_id FK
+    uuid victim_id FK
+    uuid in_id FK
+  }
+  game_players {
+    text game_id PK, FK
+    uuid profile_id PK, FK
+  }
+  games {
+    text id PK
+    text booking_id FK
+    text turf_id FK
+    uuid run_by FK
+    uuid best_id FK
+  }
+  bookings ||--o{ games : &quot;booking_id&quot;
+  games ||--o{ game_confirmations : &quot;game_id&quot;
+  games ||--o{ game_events : &quot;game_id&quot;
+  games ||--o{ game_players : &quot;game_id&quot;
+  profiles ||--o{ game_confirmations : &quot;profile_id&quot;
+  profiles ||--o{ game_events : &quot;assist_id&quot;
+  profiles ||--o{ game_events : &quot;in_id&quot;
+  profiles ||--o{ game_events : &quot;player_id&quot;
+  profiles ||--o{ game_events : &quot;victim_id&quot;
+  profiles ||--o{ game_players : &quot;profile_id&quot;
+  profiles ||--o{ games : &quot;best_id&quot;
+  profiles ||--o{ games : &quot;run_by&quot;
+  turfs ||--o{ games : &quot;turf_id&quot;
+</pre></div><figcaption>Keys only. Each line points from a table to the one it refers to.<p class="ext">Links out to <a href=#t-bookings>bookings</a>, <a href=#t-profiles>profiles</a>, <a href=#t-turfs>turfs</a>.</p></figcaption></figure></div>
+<div class="tables"><details class="tbl" id="t-game_confirmations"><summary><span class="tn">game_confirmations</span><span class="ta">each side confirming or disputing the result</span><span class="tc">6 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">game_id</td><td class="ct">text</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-games">games</a></span></td></tr><tr><td class="cn">side</td><td class="ct">side</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">profile_id</td><td class="ct">uuid<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">verdict</td><td class="ct">text</td><td></td></tr><tr><td class="cn">note</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-game_events"><summary><span class="tn">game_events</span><span class="ta">the timeline: goals, saves, cards, subs</span><span class="tc">12 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">game_id</td><td class="ct">text</td><td><span class="k fk">→ <a href="#t-games">games</a></span></td></tr><tr><td class="cn">type</td><td class="ct">game_event_type</td><td></td></tr><tr><td class="cn">side</td><td class="ct">side<span class=opt>?</span></td><td></td></tr><tr><td class="cn">player_id</td><td class="ct">uuid<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">assist_id</td><td class="ct">uuid<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">victim_id</td><td class="ct">uuid<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">in_id</td><td class="ct">uuid<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">detail</td><td class="ct">event_detail<span class=opt>?</span></td><td></td></tr><tr><td class="cn">period</td><td class="ct">smallint</td><td></td></tr><tr><td class="cn">clock_ms</td><td class="ct">integer</td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-game_players"><summary><span class="tn">game_players</span><span class="ta">who played for which side</span><span class="tc">3 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">game_id</td><td class="ct">text</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-games">games</a></span></td></tr><tr><td class="cn">profile_id</td><td class="ct">uuid</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">side</td><td class="ct">side</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-games"><summary><span class="tn">games</span><span class="ta">a game being played or played, with its score and result sign-off state</span><span class="tc">20 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">booking_id</td><td class="ct">text</td><td><span class="k fk">→ <a href="#t-bookings">bookings</a></span></td></tr><tr><td class="cn">turf_id</td><td class="ct">text</td><td><span class="k fk">→ <a href="#t-turfs">turfs</a></span></td></tr><tr><td class="cn">run_by</td><td class="ct">uuid<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">format</td><td class="ct">pitch_format</td><td></td></tr><tr><td class="cn">mode</td><td class="ct">jsonb</td><td></td></tr><tr><td class="cn">teams</td><td class="ct">jsonb<span class=opt>?</span></td><td></td></tr><tr><td class="cn">status</td><td class="ct">game_status</td><td></td></tr><tr><td class="cn">period</td><td class="ct">smallint</td><td></td></tr><tr><td class="cn">banked_ms</td><td class="ct">integer</td><td></td></tr><tr><td class="cn">running_since</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">best_id</td><td class="ct">uuid<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">score_a</td><td class="ct">smallint</td><td></td></tr><tr><td class="cn">score_b</td><td class="ct">smallint</td><td></td></tr><tr><td class="cn">result</td><td class="ct">game_result</td><td></td></tr><tr><td class="cn">started_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">ended_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">submitted_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">confirmed_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">updated_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details></div>
+</section><section id="money" class="dom d-money">
+<header class="dh"><div><p class="eyebrow">6 tables · <code>supabase/migrations/20261122000006_money.sql</code></p><h2>Money</h2></div><p class="blurb">Every taka: payments through EPS or at the desk, LineUp credit, LineUp's cancellation fee, refunds owed back, and payouts to turfs.</p></header>
+<div class="grid"><div class="flows"><div class="flow"><h4>Pay a share</h4><ol><li>start_payment() adds a pending <b>payments</b> row tied to its booking</li><li>any credit used is a negative <b>credits</b> row</li><li>settle_payment() from EPS marks it paid and the share is paid</li><li>a failed payment gives the credit back</li></ol></div><div class="flow"><h4>Cancel and refund</h4><ol><li>cancel_terms() shows each player what they get back</li><li>cancel_booking(), 48 hours or more ahead: <b>refunds</b> less ৳50 each, the ৳50 in <b>fees</b></li><li>inside 48 hours: what was paid becomes <b>credits</b> at that turf, with <b>reschedule_passes</b> for 30 days</li></ol></div><div class="flow"><h4>Pay the turf</h4><ol><li>build_payout() gathers games played, expired credit, desk and drinks sales, less refunds, into <b>payout_lines</b></li><li>one <b>payout_batches</b> row per period: draft, approved, sent with the bank reference</li></ol></div></div>
+<figure class="diagram"><div class="scroll"><pre class="mermaid">
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#ffffff", "primaryBorderColor": "#94a39a", "lineColor": "#6d7a72", "fontFamily": "JetBrains Mono, ui-monospace, monospace", "fontSize": "12px"}}}%%
+erDiagram
+  credits {
+    text id PK
+    uuid profile_id FK
+    text booking_id FK
+    text payment_id FK
+    text turf_id FK
+  }
+  fees {
+    text id PK
+    text booking_id FK
+    uuid profile_id FK
+    text payment_id FK
+  }
+  payments {
+    text id PK
+    text turf_id FK
+    uuid profile_id FK
+    text booking_id FK
+    text order_id FK
+  }
+  payout_batches {
+    text id PK
+    text turf_id FK
+  }
+  payout_lines {
+    text id PK
+    text batch_id FK
+  }
+  refunds {
+    text id PK
+    text payment_id FK
+  }
+  bookings ||--o{ credits : &quot;booking_id&quot;
+  bookings ||--o{ fees : &quot;booking_id&quot;
+  bookings ||--o{ payments : &quot;booking_id&quot;
+  payments ||--o{ credits : &quot;payment_id&quot;
+  payments ||--o{ fees : &quot;payment_id&quot;
+  payments ||--o{ refunds : &quot;payment_id&quot;
+  payout_batches ||--o{ payout_lines : &quot;batch_id&quot;
+  profiles ||--o{ credits : &quot;profile_id&quot;
+  profiles ||--o{ fees : &quot;profile_id&quot;
+  profiles ||--o{ payments : &quot;profile_id&quot;
+  shop_orders ||--o{ payments : &quot;order_id&quot;
+  turfs ||--o{ credits : &quot;turf_id&quot;
+  turfs ||--o{ payments : &quot;turf_id&quot;
+  turfs ||--o{ payout_batches : &quot;turf_id&quot;
+</pre></div><figcaption>Keys only. Each line points from a table to the one it refers to.<p class="ext">Links out to <a href=#t-bookings>bookings</a>, <a href=#t-profiles>profiles</a>, <a href=#t-shop_orders>shop_orders</a>, <a href=#t-turfs>turfs</a>.</p></figcaption></figure></div>
+<div class="tables"><details class="tbl" id="t-credits"><summary><span class="tn">credits</span><span class="ta">LineUp credit given or spent; a player&#x27;s balance is the sum</span><span class="tc">9 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">profile_id</td><td class="ct">uuid</td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">amount</td><td class="ct">integer</td><td></td></tr><tr><td class="cn">kind</td><td class="ct">text</td><td></td></tr><tr><td class="cn">title</td><td class="ct">text</td><td></td></tr><tr><td class="cn">booking_id</td><td class="ct">text<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-bookings">bookings</a></span></td></tr><tr><td class="cn">payment_id</td><td class="ct">text<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-payments">payments</a></span></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">turf_id</td><td class="ct">text<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-turfs">turfs</a></span></td></tr></tbody></table></div></details><details class="tbl" id="t-fees"><summary><span class="tn">fees</span><span class="ta">LineUp&#x27;s ৳50 cut when a team cancels early</span><span class="tc">7 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">kind</td><td class="ct">text</td><td></td></tr><tr><td class="cn">amount</td><td class="ct">integer</td><td></td></tr><tr><td class="cn">booking_id</td><td class="ct">text<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-bookings">bookings</a></span></td></tr><tr><td class="cn">profile_id</td><td class="ct">uuid<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">payment_id</td><td class="ct">text<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-payments">payments</a></span></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-payments"><summary><span class="tn">payments</span><span class="ta">one payment, tied to exactly what it pays for (a share, a booking, a drink, or money at the desk)</span><span class="tc">16 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">turf_id</td><td class="ct">text<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-turfs">turfs</a></span></td></tr><tr><td class="cn">profile_id</td><td class="ct">uuid<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">purpose</td><td class="ct">payment_purpose</td><td></td></tr><tr><td class="cn">amount</td><td class="ct">integer</td><td></td></tr><tr><td class="cn">method</td><td class="ct">pay_method</td><td></td></tr><tr><td class="cn">provider</td><td class="ct">text</td><td></td></tr><tr><td class="cn">status</td><td class="ct">payment_status</td><td></td></tr><tr><td class="cn">merchant_txn_id</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">provider_txn_id</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">payer</td><td class="ct">text</td><td></td></tr><tr><td class="cn">description</td><td class="ct">text</td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">paid_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">booking_id</td><td class="ct">text<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-bookings">bookings</a></span></td></tr><tr><td class="cn">order_id</td><td class="ct">text<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-shop_orders">shop_orders</a></span></td></tr></tbody></table></div></details><details class="tbl" id="t-payout_batches"><summary><span class="tn">payout_batches</span><span class="ta">one payout to a turf for a period</span><span class="tc">10 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">turf_id</td><td class="ct">text</td><td><span class="k fk">→ <a href="#t-turfs">turfs</a></span></td></tr><tr><td class="cn">period_from</td><td class="ct">date</td><td></td></tr><tr><td class="cn">period_to</td><td class="ct">date</td><td></td></tr><tr><td class="cn">amount</td><td class="ct">integer</td><td></td></tr><tr><td class="cn">status</td><td class="ct">text</td><td></td></tr><tr><td class="cn">bank_ref</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">approved_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">sent_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-payout_lines"><summary><span class="tn">payout_lines</span><span class="ta">what makes up a payout: games played, expired credit, desk and drinks sales, refunds</span><span class="tc">6 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">batch_id</td><td class="ct">text</td><td><span class="k fk">→ <a href="#t-payout_batches">payout_batches</a></span></td></tr><tr><td class="cn">kind</td><td class="ct">text</td><td></td></tr><tr><td class="cn">ref_id</td><td class="ct">text</td><td></td></tr><tr><td class="cn">amount</td><td class="ct">integer</td><td></td></tr><tr><td class="cn">note</td><td class="ct">text</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-refunds"><summary><span class="tn">refunds</span><span class="ta">money owed back on a payment, and whether it has been sent</span><span class="tc">11 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">payment_id</td><td class="ct">text</td><td><span class="k fk">→ <a href="#t-payments">payments</a></span></td></tr><tr><td class="cn">amount</td><td class="ct">integer</td><td></td></tr><tr><td class="cn">reason</td><td class="ct">text</td><td></td></tr><tr><td class="cn">status</td><td class="ct">text</td><td></td></tr><tr><td class="cn">attempts</td><td class="ct">smallint</td><td></td></tr><tr><td class="cn">claimed_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">provider_ref</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">last_error</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">sent_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr></tbody></table></div></details></div>
+</section><section id="drinks" class="dom d-drinks">
+<header class="dh"><div><p class="eyebrow">5 tables · <code>supabase/migrations/20261122000007_drinks.sql</code></p><h2>Drinks</h2></div><p class="blurb">Vending at the turf: machines paired to a turf, what each one sells, and a drinks order from the QR on screen to the can dropping.</p></header>
+<div class="grid"><div class="flows"><div class="flow"><h4>Buy a drink</h4><ol><li>start_vend() holds a can, adds <b>shop_orders</b> waiting for payment and a vend <b>payments</b> row</li><li>the machine polls, shows the QR, and drops the can once it's paid</li><li>each step is logged in <b>vend_events</b></li><li>if it can't drop the can, the money goes to <b>refunds</b></li></ol></div><div class="flow"><h4>Pair a machine</h4><ol><li>the machine shows a pairing code from <b>machine_keys</b></li><li>claim_machine() puts it on the turf and loads the turf's drinks into <b>turf_items</b></li></ol></div></div>
+<figure class="diagram"><div class="scroll"><pre class="mermaid">
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#ffffff", "primaryBorderColor": "#94a39a", "lineColor": "#6d7a72", "fontFamily": "JetBrains Mono, ui-monospace, monospace", "fontSize": "12px"}}}%%
+erDiagram
+  machine_keys {
+    text machine_id PK, FK
+  }
+  shop_orders {
+    text id PK
+    text turf_id FK
+    uuid profile_id FK
+    text machine_id FK
+    text payment_id FK
+  }
+  turf_items {
+    text id PK
+    text turf_id FK
+    text machine_id FK
+  }
+  vend_events {
+    bigint id PK
+    text order_id FK
+  }
+  vending_machines {
+    text id PK
+    text turf_id FK
+  }
+  payments ||--o{ shop_orders : &quot;payment_id&quot;
+  profiles ||--o{ shop_orders : &quot;profile_id&quot;
+  shop_orders ||--o{ vend_events : &quot;order_id&quot;
+  turfs ||--o{ shop_orders : &quot;turf_id&quot;
+  turfs ||--o{ turf_items : &quot;turf_id&quot;
+  turfs ||--o{ vending_machines : &quot;turf_id&quot;
+  vending_machines ||--o{ machine_keys : &quot;machine_id&quot;
+  vending_machines ||--o{ shop_orders : &quot;machine_id&quot;
+  vending_machines ||--o{ turf_items : &quot;machine_id&quot;
+</pre></div><figcaption>Keys only. Each line points from a table to the one it refers to.<p class="ext">Links out to <a href=#t-payments>payments</a>, <a href=#t-profiles>profiles</a>, <a href=#t-turfs>turfs</a>.</p></figcaption></figure></div>
+<div class="tables"><details class="tbl" id="t-machine_keys"><summary><span class="tn">machine_keys</span><span class="ta">a machine&#x27;s signing key and pairing code (server only)</span><span class="tc">3 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">machine_id</td><td class="ct">text</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-vending_machines">vending_machines</a></span></td></tr><tr><td class="cn">secret</td><td class="ct">text</td><td></td></tr><tr><td class="cn">pairing_code</td><td class="ct">text<span class=opt>?</span></td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-shop_orders"><summary><span class="tn">shop_orders</span><span class="ta">one order, from waiting for payment to dropped</span><span class="tc">12 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">turf_id</td><td class="ct">text</td><td><span class="k fk">→ <a href="#t-turfs">turfs</a></span></td></tr><tr><td class="cn">profile_id</td><td class="ct">uuid<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">lines</td><td class="ct">jsonb</td><td></td></tr><tr><td class="cn">total</td><td class="ct">integer</td><td></td></tr><tr><td class="cn">status</td><td class="ct">text</td><td></td></tr><tr><td class="cn">code</td><td class="ct">text</td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">updated_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">machine_id</td><td class="ct">text<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-vending_machines">vending_machines</a></span></td></tr><tr><td class="cn">payment_id</td><td class="ct">text<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-payments">payments</a></span></td></tr><tr><td class="cn">dispensed_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-turf_items"><summary><span class="tn">turf_items</span><span class="ta">what a turf sells or rents, with stock and which machine slot</span><span class="tc">15 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">turf_id</td><td class="ct">text</td><td><span class="k fk">→ <a href="#t-turfs">turfs</a></span></td></tr><tr><td class="cn">kind</td><td class="ct">text</td><td></td></tr><tr><td class="cn">name</td><td class="ct">text</td><td></td></tr><tr><td class="cn">detail</td><td class="ct">text</td><td></td></tr><tr><td class="cn">price</td><td class="ct">integer</td><td></td></tr><tr><td class="cn">stock</td><td class="ct">integer</td><td></td></tr><tr><td class="cn">art</td><td class="ct">text</td><td></td></tr><tr><td class="cn">tone</td><td class="ct">text</td><td></td></tr><tr><td class="cn">sizes</td><td class="ct">text_list</td><td></td></tr><tr><td class="cn">machine</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">slot</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">active</td><td class="ct">boolean</td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">machine_id</td><td class="ct">text<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-vending_machines">vending_machines</a></span></td></tr></tbody></table></div></details><details class="tbl" id="t-vend_events"><summary><span class="tn">vend_events</span><span class="ta">each step an order went through</span><span class="tc">4 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">bigint</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">order_id</td><td class="ct">text</td><td><span class="k fk">→ <a href="#t-shop_orders">shop_orders</a></span></td></tr><tr><td class="cn">status</td><td class="ct">text</td><td></td></tr><tr><td class="cn">at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-vending_machines"><summary><span class="tn">vending_machines</span><span class="ta">a vending machine and the turf it&#x27;s paired with</span><span class="tc">10 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">turf_id</td><td class="ct">text<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-turfs">turfs</a></span></td></tr><tr><td class="cn">name</td><td class="ct">text</td><td></td></tr><tr><td class="cn">model</td><td class="ct">text</td><td></td></tr><tr><td class="cn">firmware</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">fault</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">last_seen_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">spot</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">temp_c</td><td class="ct">numeric<span class=opt>?</span></td><td></td></tr></tbody></table></div></details></div>
+</section><section id="operations" class="dom d-operations">
+<header class="dh"><div><p class="eyebrow">6 tables · <code>supabase/migrations/20261122000008_operations.sql</code></p><h2>Operations</h2></div><p class="blurb">Keeping LineUp running: notifications and push, reports from players, the audit log and scheduled jobs.</p></header>
+<div class="grid"><div class="flows"><div class="flow"><h4>Tell people</h4><ol><li>triggers write <b>notifications</b> (a friend joined, game confirmed, refund sent)</li><li>players switch kinds off in <b>notification_prefs</b></li><li>the server pushes to <b>push_tokens</b></li></ol></div><div class="flow"><h4>Keep it honest</h4><ol><li>money, standing and access changes write <b>audit_log</b></li><li>pg_cron runs holds, matching, overdue results and credit expiry, logged in <b>job_runs</b></li></ol></div></div>
+<figure class="diagram"><div class="scroll"><pre class="mermaid">
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#ffffff", "primaryBorderColor": "#94a39a", "lineColor": "#6d7a72", "fontFamily": "JetBrains Mono, ui-monospace, monospace", "fontSize": "12px"}}}%%
+erDiagram
+  audit_log {
+    bigint id PK
+  }
+  job_runs {
+    bigint id PK
+  }
+  notification_prefs {
+    uuid profile_id PK, FK
+    text kind PK
+  }
+  notifications {
+    bigint id PK
+    uuid profile_id FK
+  }
+  push_tokens {
+    text token PK
+    uuid profile_id FK
+  }
+  reports {
+    text id PK
+    uuid reporter_id FK
+  }
+  profiles ||--o{ notification_prefs : &quot;profile_id&quot;
+  profiles ||--o{ notifications : &quot;profile_id&quot;
+  profiles ||--o{ push_tokens : &quot;profile_id&quot;
+  profiles ||--o{ reports : &quot;reporter_id&quot;
+</pre></div><figcaption>Keys only. Each line points from a table to the one it refers to.<p class="ext">Links out to <a href=#t-profiles>profiles</a>.</p></figcaption></figure></div>
+<div class="tables"><details class="tbl" id="t-audit_log"><summary><span class="tn">audit_log</span><span class="ta">who changed money, standing or access, and when</span><span class="tc">8 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">bigint</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">actor</td><td class="ct">uuid<span class=opt>?</span></td><td></td></tr><tr><td class="cn">action</td><td class="ct">text</td><td></td></tr><tr><td class="cn">subject_table</td><td class="ct">text</td><td></td></tr><tr><td class="cn">subject_id</td><td class="ct">text<span class=opt>?</span></td><td></td></tr><tr><td class="cn">before</td><td class="ct">jsonb<span class=opt>?</span></td><td></td></tr><tr><td class="cn">after</td><td class="ct">jsonb<span class=opt>?</span></td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-job_runs"><summary><span class="tn">job_runs</span><span class="ta">each scheduled job run and whether it worked</span><span class="tc">6 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">bigint</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">name</td><td class="ct">text</td><td></td></tr><tr><td class="cn">started_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">finished_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">ok</td><td class="ct">boolean<span class=opt>?</span></td><td></td></tr><tr><td class="cn">detail</td><td class="ct">text<span class=opt>?</span></td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-notification_prefs"><summary><span class="tn">notification_prefs</span><span class="ta">which kinds of notification a player switched off</span><span class="tc">3 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">profile_id</td><td class="ct">uuid</td><td><span class="k pk">key</span><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">kind</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">enabled</td><td class="ct">boolean</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-notifications"><summary><span class="tn">notifications</span><span class="ta">a message for a player, sent as a push</span><span class="tc">10 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">bigint</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">profile_id</td><td class="ct">uuid</td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">kind</td><td class="ct">text</td><td></td></tr><tr><td class="cn">title</td><td class="ct">text</td><td></td></tr><tr><td class="cn">body</td><td class="ct">text</td><td></td></tr><tr><td class="cn">data</td><td class="ct">jsonb</td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr><tr><td class="cn">read_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">sent_at</td><td class="ct">timestamptz<span class=opt>?</span></td><td></td></tr><tr><td class="cn">error</td><td class="ct">text<span class=opt>?</span></td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-push_tokens"><summary><span class="tn">push_tokens</span><span class="ta">a phone to push to</span><span class="tc">4 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">token</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">profile_id</td><td class="ct">uuid</td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">platform</td><td class="ct">text</td><td></td></tr><tr><td class="cn">updated_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details><details class="tbl" id="t-reports"><summary><span class="tn">reports</span><span class="ta">a player reporting a profile, message, team or game</span><span class="tc">7 cols</span></summary>
+<div class="cols"><table><tbody><tr><td class="cn">id</td><td class="ct">text</td><td><span class="k pk">key</span></td></tr><tr><td class="cn">reporter_id</td><td class="ct">uuid<span class=opt>?</span></td><td><span class="k fk">→ <a href="#t-profiles">profiles</a></span></td></tr><tr><td class="cn">kind</td><td class="ct">text</td><td></td></tr><tr><td class="cn">ref_id</td><td class="ct">text</td><td></td></tr><tr><td class="cn">reason</td><td class="ct">text</td><td></td></tr><tr><td class="cn">status</td><td class="ct">text</td><td></td></tr><tr><td class="cn">created_at</td><td class="ct">timestamptz</td><td></td></tr></tbody></table></div></details></div>
+</section>
+<p class="key">Removed in this rebuild: memberships and plans, cups (tournaments and fixtures) and referees. The old connections table became friend requests in <code>friends</code>. Generated from the migrations in <code>supabase/migrations/</code>; the same schema runs on LineUp-01.</p>
+</div>
