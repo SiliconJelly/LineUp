@@ -1,5 +1,7 @@
 # Launch checklist
 
+> The phase-by-phase plan, with who does what and the gate evidence, is [V1-LAUNCH.md](V1-LAUNCH.md). This file is the store checklist it points to.
+
 ## Accounts and setup (only you can do these)
 
 - [ ] Apple Developer Program and Google Play Console accounts
