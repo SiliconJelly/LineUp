@@ -49,5 +49,8 @@ export const onboardingBody = z.object({
 
 export type OnboardingBody = z.infer<typeof onboardingBody>;
 
+export const resetPasswordBody = z.object({ email });
+export const magicLinkBody = z.object({ email });
+
 /** The first readable message zod found, for the `{ error }` reply (shared by every module). */
 export { firstIssue } from '../../lib/http.js';

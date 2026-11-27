@@ -6,6 +6,8 @@
  *   POST /otp/verify       { phone, code }           → { session, user }
  *   POST /email/signup     { email, password }       → { session, user } | { needsConfirmation }
  *   POST /email/signin     { email, password }       → { session, user }
+ *   POST /email/reset      { email }                 send a password-reset link
+ *   POST /email/magic      { email }                 send a magic sign-in link
  *   POST /idtoken          { provider, idToken }     Google / Apple → { session, user }
  *   POST /refresh          { refreshToken }          → { session, user }
  *   POST /signout          Bearer                    revoke this device's session
@@ -13,6 +15,7 @@
  *   POST /onboarding       Bearer { role, name, … }  create the profile (role set once)
  *   POST /identity/sync    Bearer                    copy a linked phone onto the profile
  *   POST /email/link       Bearer { email, password } add email sign-in to this account
+ *   GET  /callback          Supabase → app deep link redirect
  */
 import { Router } from 'express';
 import { requireUser, requireUserStrict } from '../../middleware/auth.js';
@@ -25,6 +28,8 @@ authRoutes.post('/otp', otpSendLimiter, c.sendOtp);
 authRoutes.post('/otp/verify', signInLimiter, c.verifyOtp);
 authRoutes.post('/email/signup', signInLimiter, c.emailSignUp);
 authRoutes.post('/email/signin', signInLimiter, c.emailSignIn);
+authRoutes.post('/email/reset', signInLimiter, c.resetPassword);
+authRoutes.post('/email/magic', signInLimiter, c.magicLink);
 authRoutes.post('/idtoken', signInLimiter, c.idToken);
 authRoutes.post('/refresh', refreshLimiter, c.refresh);
 
@@ -34,3 +39,6 @@ authRoutes.get('/me', requireUserStrict, c.me);
 authRoutes.post('/onboarding', requireUser, c.onboarding);
 authRoutes.post('/identity/sync', requireUser, c.syncIdentity);
 authRoutes.post('/email/link', signInLimiter, requireUserStrict, c.linkEmail);
+
+// Supabase redirects here after email confirmation; we forward to the app's deep link.
+authRoutes.get('/callback', c.callback);

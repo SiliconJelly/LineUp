@@ -11,9 +11,18 @@
  * token). One human stays one profile across all of them.
  */
 import type { AuthError, Session, SupabaseClient, User } from '@supabase/supabase-js';
-import { anonClient, authRest } from '../../lib/supabase.js';
+import { env } from '../../config/env.js';
+import { hasMailConfig, sendMail } from '../../lib/mail.js';
+import * as tpl from '../../lib/mail-templates.js';
+import { anonClient, asServer, authRest } from '../../lib/supabase.js';
 import { HttpError } from '../../middleware/error.js';
 import type { OnboardingBody } from './auth.schema.js';
+
+/** Where confirmed-email links land: the app's deep link, or the backend's callback that redirects there. */
+function authRedirect() {
+  if (env.publicUrl) return `${env.publicUrl}/api/auth/callback`;
+  return 'lineup://';
+}
 
 /** What a successful sign-in returns: the session to keep, and who it is. */
 export type SignedIn = {
@@ -82,11 +91,32 @@ export async function signInWithEmail(email: string, password: string): Promise<
 }
 
 /**
- * Creates an email + password account. With confirmations on (hosted) there's
- * no session yet: the reply says so and the app shows "check your email".
+ * Creates an email + password account. When SMTP is configured the server
+ * generates the confirmation link itself (admin.generateLink) and sends the
+ * branded email through our own mail service — Supabase never sends one.
+ * Without SMTP it falls back to Supabase's built-in mailer.
  */
 export async function signUpWithEmail(email: string, password: string, redirectTo?: string): Promise<SignedIn | { needsConfirmation: true }> {
-  const { data, error } = await anon().auth.signUp({ email, password, options: { emailRedirectTo: redirectTo } });
+  const redirect = redirectTo || authRedirect();
+  const admin = hasMailConfig() ? asServer() : null;
+  if (admin) {
+    const { data, error } = await admin.auth.admin.generateLink({
+      type: 'signup',
+      email,
+      password,
+      options: { redirectTo: redirect },
+    });
+    if (error)
+      throw authProblem(error, [
+        [/already registered|already exists/i, 409, 'That email already has an account. Sign in instead.'],
+        [/password/i, 400, 'Use a stronger password: at least 8 characters.'],
+        RATE,
+      ]);
+    const link = data.properties?.action_link;
+    if (link) await sendMail({ to: email, ...tpl.confirmEmail(link) });
+    return { needsConfirmation: true };
+  }
+  const { data, error } = await anon().auth.signUp({ email, password, options: { emailRedirectTo: redirect } });
   if (error)
     throw authProblem(error, [
       [/already registered|already exists/i, 409, 'That email already has an account. Sign in instead.'],
@@ -165,8 +195,13 @@ export async function completeOnboarding(db: SupabaseClient, userId: string, p: 
   );
   const { data, error } = await db.from('profiles').upsert(row, { onConflict: 'id', ignoreDuplicates: true }).select('id');
   if (error) throw new HttpError(400, error.message);
+  const created = (data ?? []).length > 0;
   // The insert's own triggers copy the verified phone and link a referee invite.
-  return { created: (data ?? []).length > 0 };
+  if (created && hasMailConfig()) {
+    const { data: u } = await db.auth.getUser();
+    if (u?.user?.email) sendMail({ to: u.user.email, ...tpl.welcome(p.name) }).catch(() => {});
+  }
+  return { created };
 }
 
 /* ---------- Identity linking (one human, many identities) ---------- */
@@ -183,8 +218,9 @@ export async function syncIdentity(db: SupabaseClient): Promise<{ synced: true }
 }
 
 /**
- * Adds an email + password to an account made by phone or social. Supabase
- * sends a confirmation to the new address; the account stays the same person.
+ * Adds an email + password to an account made by phone or social. When SMTP is
+ * configured the server generates the confirmation link and sends a branded
+ * email; otherwise Supabase sends its own.
  */
 export async function linkEmail(token: string, email: string, password: string): Promise<{ needsConfirmation: true }> {
   anon();
@@ -198,5 +234,62 @@ export async function linkEmail(token: string, email: string, password: string):
       RATE,
     ]);
   }
+  if (hasMailConfig()) {
+    const admin = asServer();
+    if (admin) {
+      const { data } = await admin.auth.admin.generateLink({
+        type: 'email_change_new',
+        email,
+        newEmail: email,
+        options: { redirectTo: authRedirect() },
+      });
+      const link = data?.properties?.action_link;
+      if (link) await sendMail({ to: email, ...tpl.emailChange(link) });
+    }
+  }
   return { needsConfirmation: true };
+}
+
+/* ---------- Password reset ---------- */
+
+/** Sends a password-reset link to the email via our SMTP, or Supabase's mailer. */
+export async function resetPassword(email: string): Promise<{ sent: true }> {
+  const redirect = authRedirect();
+  const admin = hasMailConfig() ? asServer() : null;
+  if (admin) {
+    const { data, error } = await admin.auth.admin.generateLink({
+      type: 'recovery',
+      email,
+      options: { redirectTo: redirect },
+    });
+    if (error) throw authProblem(error, [RATE]);
+    const link = data.properties?.action_link;
+    if (link) await sendMail({ to: email, ...tpl.passwordReset(link) });
+    return { sent: true };
+  }
+  const { error } = await anon().auth.resetPasswordForEmail(email, { redirectTo: redirect });
+  if (error) throw authProblem(error, [RATE]);
+  return { sent: true };
+}
+
+/* ---------- Magic link ---------- */
+
+/** Sends a one-click sign-in link to the email. */
+export async function sendMagicLink(email: string): Promise<{ sent: true }> {
+  const redirect = authRedirect();
+  const admin = hasMailConfig() ? asServer() : null;
+  if (admin) {
+    const { data, error } = await admin.auth.admin.generateLink({
+      type: 'magiclink',
+      email,
+      options: { redirectTo: redirect },
+    });
+    if (error) throw authProblem(error, [RATE]);
+    const link = data.properties?.action_link;
+    if (link) await sendMail({ to: email, ...tpl.magicLink(link) });
+    return { sent: true };
+  }
+  const { error } = await anon().auth.signInWithOtp({ email, options: { emailRedirectTo: redirect } });
+  if (error) throw authProblem(error, [RATE]);
+  return { sent: true };
 }

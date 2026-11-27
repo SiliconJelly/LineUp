@@ -70,6 +70,15 @@ export const env = {
   /** Development only: lets POST /api/iot/dev-settle pretend the bank confirmed a vend. */
   devSettle: str('LINEUP_DEV_SETTLE') === '1',
 
+  /** SMTP mail (src/lib/mail.ts). Empty = mail disabled (Supabase's built-in mailer). */
+  smtp: {
+    host: str('SMTP_HOST'),
+    port: Number(str('SMTP_PORT', '587')),
+    user: str('SMTP_USER'),
+    pass: str('SMTP_PASS'),
+    from: str('SMTP_FROM', 'LineUp <noreply@lineup.app>'),
+  },
+
   /** What a scheduler sends (Bearer <this>) to run /api/jobs/*. Empty = jobs can't be run over HTTP. */
   cronSecret: str('CRON_SECRET'),
 } as const;

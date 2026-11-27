@@ -12,9 +12,11 @@ import {
   firstIssue,
   idTokenBody,
   linkEmailBody,
+  magicLinkBody,
   onboardingBody,
   otpBody,
   refreshBody,
+  resetPasswordBody,
   verifyBody,
 } from './auth.schema.js';
 import * as auth from './auth.service.js';
@@ -95,4 +97,26 @@ export async function linkEmail(req: Request, res: Response): Promise<void> {
   const b = parse(linkEmailBody, req.body, 'Enter an email and a password.');
   if (!req.token) throw new HttpError(401, 'Sign in first.');
   res.json(await auth.linkEmail(req.token, b.email, b.password));
+}
+
+/** POST /api/auth/email/reset { email } — send a password-reset link. */
+export async function resetPassword(req: Request, res: Response): Promise<void> {
+  const b = parse(resetPasswordBody, req.body, 'Enter your email address.');
+  res.json(await auth.resetPassword(b.email));
+}
+
+/** POST /api/auth/email/magic { email } — send a magic sign-in link. */
+export async function magicLink(req: Request, res: Response): Promise<void> {
+  const b = parse(magicLinkBody, req.body, 'Enter your email address.');
+  res.json(await auth.sendMagicLink(b.email));
+}
+
+/**
+ * GET /api/auth/callback — Supabase redirects here after confirming an email.
+ * Forwards the hash fragments to the app's deep link so the mobile app picks
+ * up the session.
+ */
+export function callback(req: Request, res: Response): void {
+  const qs = new URLSearchParams(req.query as Record<string, string>).toString();
+  res.redirect(`lineup://${qs ? `?${qs}` : ''}`);
 }
