@@ -2,7 +2,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { MapButton, MapKey, NearbyMap, type MapPin } from '@/components/map';
+import { GoogleMap } from '@/components/googleMap';
+import { MapButton, MapKey, type MapPin } from '@/components/map';
 import { AskTeamButton, ConnectButton, GameRow, PitchCard, PlayerRow, spotsWord, TeamRow, turfPins, TurfStrip } from '@/components/nearby';
 import { Tile } from '@/components/tile';
 import { positionName } from '@/components/profile';
@@ -338,7 +339,7 @@ export default function Play() {
       ) : (
         <>
           <View style={{ gap: space.sm }}>
-            <NearbyMap
+            <GoogleMap
               me={here.coords}
               meAccuracy={here.accuracy}
               radiusKm={radiusKm}
@@ -358,7 +359,7 @@ export default function Play() {
                   </View>
                 </View>
               )}
-            </NearbyMap>
+            </GoogleMap>
             <View style={styles.keyRow}>
               <MapKey
                 items={[
