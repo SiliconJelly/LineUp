@@ -208,6 +208,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "79f7cbc3-6965-42f5-846c-2aa52bb16d8e"
+      }
+    },
+    "owner": "lineup-team"
   }
 }
