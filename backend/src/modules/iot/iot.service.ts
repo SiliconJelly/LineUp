@@ -24,7 +24,7 @@ export type OrderStatus = 'awaiting_payment' | 'paid' | 'dispensing' | 'done' | 
 
 function admin(): SupabaseClient {
   const a = asServer();
-  if (!a) throw new HttpError(503, 'SUPABASE_SECRET_KEY isn’t set on this server, so machines can’t be served.');
+  if (!a) throw new HttpError(503, "SUPABASE_SECRET_KEY isn't set on this server, so machines can't be served.");
   return a;
 }
 
@@ -44,7 +44,7 @@ export async function authMachine(
   lookup: (id: string) => Promise<string | null> = machineSecret,
 ): Promise<{ id: string; secret: string }> {
   if (!/^vm-[a-z0-9-]{2,24}$/.test(h.id) || !Number.isFinite(h.ts)) throw new HttpError(400, 'Missing machine headers.');
-  if (Math.abs(now() - h.ts) > SKEW_S) throw new HttpError(401, 'The machine’s clock is off. Sync it over NTP.', { now: now() });
+  if (Math.abs(now() - h.ts) > SKEW_S) throw new HttpError(401, "The machine's clock is off. Sync it over NTP.", { now: now() });
   const secret = await lookup(h.id);
   if (!secret || !sameHex(await hmac(secret, canonical.poll(h.id, h.ts, h.body)), h.sig)) throw new HttpError(401, 'Bad signature.');
   return { id: h.id, secret };
@@ -118,7 +118,7 @@ export async function startVend(db: SupabaseClient, b: VendBody): Promise<Starte
   const { data, error } = await db.rpc('start_vend', { m: b.machine, item: b.item, method: b.method ?? 'bKash' });
   if (error) throw new HttpError(400, error.message);
   const row = (data as StartRow[] | null)?.[0];
-  if (!row) throw new HttpError(500, 'Couldn’t start that.');
+  if (!row) throw new HttpError(500, "Couldn't start that.");
 
   let command: PollReply | null = null;
   let qr: string | null = null;
@@ -164,14 +164,14 @@ type OrderRow = {
 export async function commandForOrder(db: SupabaseClient, orderId: string, nonce: string): Promise<{ status: string; command: Command | PollReply | null }> {
   // Read as the person asking first: RLS only shows their own orders (or their turf's).
   const { data: mine } = await db.from('shop_orders').select('id').eq('id', orderId).maybeSingle();
-  if (!mine) throw new HttpError(404, 'That isn’t your order.');
+  if (!mine) throw new HttpError(404, "That isn't your order.");
   const { data: o } = await admin()
     .from('shop_orders')
     .select('id, status, total, code, machine_id, lines, payments(merchant_txn_id), turfs(name)')
     .eq('id', orderId)
     .single();
   const order = o as OrderRow | null;
-  if (!order?.machine_id) throw new HttpError(400, 'That isn’t a machine order.');
+  if (!order?.machine_id) throw new HttpError(400, "That isn't a machine order.");
   const secret = await machineSecret(order.machine_id);
   if (!secret) throw new HttpError(503, 'This server has no key for that machine.');
   if (order.status === 'cancelled') return { status: order.status, command: await cancelFor(order.machine_id, secret, nonce, order.id) };
@@ -210,7 +210,7 @@ export async function relay(events: unknown[]): Promise<{ recorded: Recorded[] }
 export async function orderStatus(db: SupabaseClient, orderId: string): Promise<{ status: OrderStatus }> {
   const { data, error } = await db.from('shop_orders').select('status').eq('id', orderId).maybeSingle();
   if (error) throw new HttpError(400, error.message);
-  if (!data) throw new HttpError(404, 'That isn’t your order.');
+  if (!data) throw new HttpError(404, "That isn't your order.");
   return { status: (data as { status: OrderStatus }).status };
 }
 

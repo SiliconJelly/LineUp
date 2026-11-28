@@ -47,7 +47,7 @@ export async function invite(db: SupabaseClient, lobby: string, player: string) 
 /* ---------- People ---------- */
 
 export async function connect(db: SupabaseClient, uid: string, player: string) {
-  if (player === uid) throw new HttpError(400, 'You can’t connect with yourself.');
+  if (player === uid) throw new HttpError(400, "You can't connect with yourself.");
   const r = await db.from('connections').insert({ requester_id: uid, addressee_id: player });
   // Asking twice is fine: the request is already there.
   if (r.error?.code === '23505') return;
@@ -58,7 +58,7 @@ export async function connect(db: SupabaseClient, uid: string, player: string) {
 export async function accept(db: SupabaseClient, uid: string, player: string) {
   const r = await db.from('connections').update({ status: 'accepted' }).match({ requester_id: player, addressee_id: uid }).select('requester_id');
   done(r);
-  if (!r.data?.length) throw new HttpError(404, 'That request isn’t there any more.');
+  if (!r.data?.length) throw new HttpError(404, "That request isn't there any more.");
 }
 
 export async function requestTeam(db: SupabaseClient, uid: string, team: string) {

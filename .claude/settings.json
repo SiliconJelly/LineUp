@@ -1,5 +1,10 @@
 {
   "enabledPlugins": {
     "expo@claude-plugins-official": true
+  },
+  "permissions": {
+    "allow": [
+      "PowerShell(git diff --name-only -- apps/mobile/ | Where-Object { $_ -ne 'apps/mobile/src/app/host.tsx' } | ForEach-Object { git restore $_ })"
+    ]
   }
 }

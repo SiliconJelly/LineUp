@@ -118,7 +118,7 @@ test('without credentials: test refunds on a development server, queued again in
   assert.deepEqual(dev.of('refund_done'), [{ refund: 'r1', ref: 'TEST-REFUND-234567', by: 'refunds job' }]);
   const prod = fakeDb([row({ via: 'bkash' })]);
   await sendRefunds({}, { db: prod.db, gateways: { sslcommerz: null, bkash: null }, demo: false });
-  assert.deepEqual(prod.of('refund_failed'), [{ refund: 'r1', error: 'bKash isn’t set up on this server', retry: true }]);
+  assert.deepEqual(prod.of('refund_failed'), [{ refund: 'r1', error: "bKash isn't set up on this server", retry: true }]);
 });
 
 test('it stops starting new sends when its time is up', async () => {
@@ -135,7 +135,7 @@ test('it stops starting new sends when its time is up', async () => {
   assert.equal(d.calls.some((c) => c.fn === 'refunds_to_check'), false);
 });
 
-test('bKash refunds use the original payment’s paymentID, looked up from the payment', async () => {
+test("bKash refunds use the original payment's paymentID, looked up from the payment", async () => {
   const seen: RefundRow[] = [];
   const bk = gateway((r) => {
     seen.push(r);

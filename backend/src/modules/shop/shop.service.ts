@@ -20,7 +20,7 @@ export async function buy(db: SupabaseClient, b: z.infer<typeof buyBody>) {
     lng: b.lng ?? null,
   });
   const row = Array.isArray(r) ? r[0] : null;
-  if (!row) throw new HttpError(400, 'Couldn’t place the order.');
+  if (!row) throw new HttpError(400, "Couldn't place the order.");
   return { id: row.order_id, code: row.code, total: row.total };
 }
 
@@ -32,7 +32,7 @@ export async function markOrder(db: SupabaseClient, order: string, status: strin
 export async function setStock(db: SupabaseClient, item: string, stock: number) {
   const r = await db.from('turf_items').update({ stock }).eq('id', item).select('id');
   done(r);
-  if (!r.data?.length) throw new HttpError(403, 'You don’t have access to that.');
+  if (!r.data?.length) throw new HttpError(403, "You don't have access to that.");
 }
 
 export async function claimMachine(db: SupabaseClient, m: z.infer<typeof claimMachineBody>) {

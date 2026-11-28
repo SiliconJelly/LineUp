@@ -90,7 +90,7 @@ export async function settleConfirmed(
 ): Promise<string | null> {
   if (v.status !== 'paid') return null;
   const admin = asServer();
-  if (!admin) throw new Error('SUPABASE_SECRET_KEY isn’t set on this server, so payments can’t be recorded.');
+  if (!admin) throw new Error("SUPABASE_SECRET_KEY isn't set on this server, so payments can't be recorded.");
   const { data, error } = await admin.rpc('settle_payment', {
     txn,
     ok: true,

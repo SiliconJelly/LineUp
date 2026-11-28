@@ -93,8 +93,8 @@ export type RefundsResult = {
 
 const remarks = (r: RefundRow) =>
   ({
-    deadline: 'The game didn’t fill in time',
-    declined: 'The turf couldn’t take the booking',
+    deadline: "The game didn't fill in time",
+    declined: "The turf couldn't take the booking",
     cancelled: 'The booker cancelled the game',
     left: 'You left the game before it was confirmed',
     replaced: 'Someone took your seat',
@@ -222,7 +222,7 @@ export async function sendRefunds(
           out.done++;
         } else {
           // Nothing was sent, so it's safe to queue again once the keys are set.
-          await call('refund_failed', { refund: r.id, error: `${label(r.via)} isn’t set up on this server`, retry: true });
+          await call('refund_failed', { refund: r.id, error: `${label(r.via)} isn't set up on this server`, retry: true });
           out.failed++;
         }
         return;

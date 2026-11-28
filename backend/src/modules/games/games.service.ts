@@ -19,7 +19,7 @@ export async function get(db: SupabaseClient, game: string) {
     db.from('game_events').select(EVENT_COLS).eq('game_id', game).then(rows<Record<string, unknown>>),
   ]);
   if (g.error) throw dbError(g.error);
-  if (!g.data) throw new HttpError(404, 'That game isn’t there.');
+  if (!g.data) throw new HttpError(404, "That game isn't there.");
   return { game: g.data, events };
 }
 
@@ -55,7 +55,7 @@ export async function sync(db: SupabaseClient, uid: string, s: z.infer<typeof sy
   if (s.update && !made) {
     const r = await db.from('games').update(s.fields).eq('id', s.game).select('id');
     done(r);
-    if (!r.data?.length) throw new HttpError(403, 'You can’t change this game.');
+    if (!r.data?.length) throw new HttpError(403, "You can't change this game.");
   }
 
   if (add.length) {

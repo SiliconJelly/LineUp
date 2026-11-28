@@ -99,7 +99,7 @@ export async function startPayment(args: { db: SupabaseClient | null; body: Init
   const c = gatewayConfig();
   if (!c) {
     if (demoAllowed()) return { mode: 'test', gateway: 'sslcommerz', merchantTransactionId: txn, amount };
-    throw new HttpError(503, 'Payments aren’t set up on this server yet.');
+    throw new HttpError(503, "Payments aren't set up on this server yet.");
   }
   if (amount < LIMITS.min) throw new HttpError(400, `Online payments start at ৳${LIMITS.min}.`);
   const base = c.publicUrl || origin;
@@ -115,7 +115,7 @@ export async function startPayment(args: { db: SupabaseClient | null; body: Init
     });
     return { mode: 'gateway', gateway: 'sslcommerz', redirectUrl, merchantTransactionId: txn, amount };
   } catch (e) {
-    throw new HttpError(502, e instanceof Error ? e.message : 'SSLCommerz couldn’t start the payment.');
+    throw new HttpError(502, e instanceof Error ? e.message : "SSLCommerz couldn't start the payment.");
   }
 }
 
@@ -126,7 +126,7 @@ export async function startBkash(args: { db: SupabaseClient | null; body: Initia
   const c = bkashConfig();
   if (!c) {
     if (demoAllowed()) return { mode: 'test', gateway: 'bkash', merchantTransactionId: txn, amount };
-    throw new HttpError(503, 'bKash isn’t set up on this server yet.');
+    throw new HttpError(503, "bKash isn't set up on this server yet.");
   }
   const base = env.publicUrl || origin;
   try {
@@ -141,14 +141,14 @@ export async function startBkash(args: { db: SupabaseClient | null; body: Initia
     return { mode: 'gateway', gateway: 'bkash', redirectUrl: bkashURL, merchantTransactionId: txn, amount };
   } catch (e) {
     if (e instanceof HttpError) throw e;
-    throw new HttpError(502, e instanceof Error ? e.message : 'bKash couldn’t start the payment.');
+    throw new HttpError(502, e instanceof Error ? e.message : "bKash couldn't start the payment.");
   }
 }
 
 /** Asks SSLCommerz how a payment went and records the answer. */
 async function checkSslcommerz(txn: string): Promise<GatewayStatus> {
   const c = gatewayConfig();
-  if (!c) throw new HttpError(503, 'Payments aren’t set up on this server.');
+  if (!c) throw new HttpError(503, "Payments aren't set up on this server.");
   const v = await verify(c, txn);
   if (serverBackend()) await settleConfirmed(txn, v, 'sslcommerz');
   return v;
@@ -157,7 +157,7 @@ async function checkSslcommerz(txn: string): Promise<GatewayStatus> {
 /** Asks bKash how a payment went and records the answer. */
 async function checkBkash(txn: string, paymentId: string, execute: boolean) {
   const c = bkashConfig();
-  if (!c) throw new HttpError(503, 'bKash isn’t set up on this server.');
+  if (!c) throw new HttpError(503, "bKash isn't set up on this server.");
   const client = new Bkash(c);
   const v = readPayment(execute ? await client.executeOrQuery(paymentId) : await client.query(paymentId), txn);
   if (serverBackend()) await settleConfirmed(txn, v, 'bkash');
@@ -184,7 +184,7 @@ export async function verifyPayment(args: { db: SupabaseClient | null; merchantT
     // Read as the caller: RLS shows only their own payments (or their turf's).
     if (!db) throw new HttpError(401, 'Sign in first.');
     const own = await db.from('payments').select('id').eq('merchant_txn_id', txn).maybeSingle();
-    if (!own.data) throw new HttpError(403, 'That isn’t your payment.');
+    if (!own.data) throw new HttpError(403, "That isn't your payment.");
     const { data } = await admin().from('payments').select('provider, gateway_ref, status, method, provider_txn_id, amount').eq('merchant_txn_id', txn).single();
     row = data as PaymentRow;
     if (row.status === 'paid') {
@@ -194,7 +194,7 @@ export async function verifyPayment(args: { db: SupabaseClient | null; merchantT
   const gateway = (row?.provider ?? 'sslcommerz') as Gateway;
 
   if (!configured[gateway]?.()) {
-    if (!demoAllowed()) throw new HttpError(503, 'Payments aren’t set up on this server yet.');
+    if (!demoAllowed()) throw new HttpError(503, "Payments aren't set up on this server yet.");
     // Development without credentials: a test payment of your own is marked paid, as the gateway would.
     if (serverBackend() && test) {
       admin();
@@ -212,7 +212,7 @@ export async function verifyPayment(args: { db: SupabaseClient | null; merchantT
     return { mode: 'gateway', status: 'pending' };
   } catch (e) {
     if (e instanceof HttpError) throw e;
-    throw new HttpError(502, e instanceof Error ? e.message : 'Couldn’t check the payment.');
+    throw new HttpError(502, e instanceof Error ? e.message : "Couldn't check the payment.");
   }
 }
 
@@ -222,7 +222,7 @@ export async function verifyPayment(args: { db: SupabaseClient | null; merchantT
  * notification settles nothing. Throws 5xx so SSLCommerz tries again.
  */
 export async function handleIpn(txn: string): Promise<{ received: true; status: string }> {
-  if (!gatewayConfig() || !serverBackend()) throw new HttpError(503, 'Payments aren’t set up on this server.');
+  if (!gatewayConfig() || !serverBackend()) throw new HttpError(503, "Payments aren't set up on this server.");
   const v = await checkSslcommerz(txn);
   return { received: true, status: v.status };
 }
@@ -268,7 +268,7 @@ export async function bkashCallback(q: { paymentId: string; status: string; txn:
  */
 export async function banglaQrNotify(h: { ts: string; sig: string; raw: string; body: unknown }): Promise<{ received: true; status: string }> {
   const secret = env.banglaQr.webhookSecret;
-  if (!secret || !serverBackend()) throw new HttpError(503, 'Bangla QR payments aren’t set up on this server.');
+  if (!secret || !serverBackend()) throw new HttpError(503, "Bangla QR payments aren't set up on this server.");
   const check = notificationOk(secret, h);
   if (check === 'stale') throw new HttpError(401, 'The notification is too old, or its clock is off.');
   if (check !== 'ok') throw new HttpError(401, 'Bad signature.');
@@ -285,7 +285,7 @@ export async function banglaQrNotify(h: { ts: string; sig: string; raw: string; 
     const m = e instanceof Error ? e.message : '';
     if (/Unknown payment/.test(m)) throw new HttpError(404, 'Unknown payment.');
     if (/isn.t paid through|reports ৳/.test(m)) throw new HttpError(409, m);
-    throw new HttpError(500, 'Couldn’t record the payment. Try again.');
+    throw new HttpError(500, "Couldn't record the payment. Try again.");
   }
 }
 

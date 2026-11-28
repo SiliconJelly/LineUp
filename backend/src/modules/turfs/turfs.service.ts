@@ -38,13 +38,13 @@ export async function claim(db: SupabaseClient, turf: string) {
 export async function setPrice(db: SupabaseClient, turf: string, price: number) {
   const r = await db.from('turfs').update({ price_per_hour: price }).eq('id', turf).select('id');
   done(r);
-  if (!r.data?.length) throw new HttpError(403, 'You don’t have access to that.');
+  if (!r.data?.length) throw new HttpError(403, "You don't have access to that.");
 }
 
 export async function setPlanPrice(db: SupabaseClient, plan: string, price: number) {
   const r = await db.from('plans').update({ price }).eq('id', plan).select('id');
   done(r);
-  if (!r.data?.length) throw new HttpError(403, 'You don’t have access to that.');
+  if (!r.data?.length) throw new HttpError(403, "You don't have access to that.");
 }
 
 /** A player joins a turf's plan; they pay for it next (POST /api/payments/…, purpose "membership"). */

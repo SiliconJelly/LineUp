@@ -34,7 +34,7 @@ export type PublicUser = { id: string; phone: string | null; email: string | nul
 
 function anon(): SupabaseClient {
   const c = anonClient();
-  if (!c) throw new HttpError(503, 'Sign-in isn’t set up on this server yet.');
+  if (!c) throw new HttpError(503, "Sign-in isn't set up on this server yet.");
   return c;
 }
 
@@ -46,7 +46,7 @@ const publicUser = (u: User): PublicUser => ({
   providers: Array.from(new Set((u.identities ?? []).map((i) => i.provider))),
 });
 
-function signedIn(session: Session | null, user: User | null, fallback = 'Couldn’t sign in.'): SignedIn {
+function signedIn(session: Session | null, user: User | null, fallback = "Couldn't sign in."): SignedIn {
   if (!session || !user) throw new HttpError(401, fallback);
   const { access_token, refresh_token, expires_at, expires_in, token_type } = session;
   return { session: { access_token, refresh_token, expires_at, expires_in, token_type }, user: publicUser(user) };
@@ -56,7 +56,7 @@ function signedIn(session: Session | null, user: User | null, fallback = 'Couldn
 function authProblem(e: AuthError | { message: string; status?: number }, rules: [RegExp, number, string][]): HttpError {
   for (const [re, status, msg] of rules) if (re.test(e.message)) return new HttpError(status, msg);
   const s = e.status && e.status >= 400 && e.status < 500 ? e.status : 400;
-  return new HttpError(s, e.message || 'Couldn’t sign in.');
+  return new HttpError(s, e.message || "Couldn't sign in.");
 }
 
 const RATE: [RegExp, number, string] = [/rate|frequency|seconds|too many/i, 429, 'Wait a minute before asking for another code.'];
@@ -66,7 +66,7 @@ const RATE: [RegExp, number, string] = [/rate|frequency|seconds|too many/i, 429,
 /** Texts a one-time code. SMS costs money per send: the route is rate-limited. */
 export async function sendOtp(phone: string): Promise<{ sent: true }> {
   const { error } = await anon().auth.signInWithOtp({ phone });
-  if (error) throw authProblem(error, [RATE, [/sms|provider|phone.*(disabled|not enabled)/i, 503, 'Text sign-in isn’t switched on yet. Try email.']]);
+  if (error) throw authProblem(error, [RATE, [/sms|provider|phone.*(disabled|not enabled)/i, 503, "Text sign-in isn't switched on yet. Try email."]]);
   return { sent: true };
 }
 
@@ -138,8 +138,8 @@ export async function signInWithIdToken(provider: 'google' | 'apple', idToken: s
   const { data, error } = await anon().auth.signInWithIdToken({ provider, token: idToken, nonce });
   if (error)
     throw authProblem(error, [
-      [/provider.*(disabled|not enabled)|unsupported provider/i, 503, `${provider === 'google' ? 'Google' : 'Apple'} sign-in isn’t switched on yet.`],
-      [/nonce|audience|expired|invalid/i, 401, 'That sign-in didn’t check out. Try again.'],
+      [/provider.*(disabled|not enabled)|unsupported provider/i, 503, `${provider === 'google' ? 'Google' : 'Apple'} sign-in isn't switched on yet.`],
+      [/nonce|audience|expired|invalid/i, 401, "That sign-in didn't check out. Try again."],
     ]);
   return signedIn(data.session, data.user);
 }

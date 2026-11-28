@@ -41,7 +41,7 @@ export const holdBody = z.object({
 export const bookingParam = z.object({ booking: id });
 export const maxPlayersBody = bookingParam.extend({ players: z.coerce.number().int('Pick a number of players.').min(2).max(22) });
 export const friendBody = bookingParam.extend({
-  guestName: z.string().trim().min(1, 'Add your friend’s name.').max(40, 'Keep the name under 40 letters.'),
+  guestName: z.string().trim().min(1, "Add your friend's name.").max(40, 'Keep the name under 40 letters.'),
 });
 
 export const seatRequestBody = lobbyParam.extend({ note: z.string().max(140, 'Keep the note under 140 letters.').default('') });

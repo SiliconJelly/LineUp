@@ -54,10 +54,10 @@ export function dbError(e: Pick<PostgrestError, 'message' | 'code'>): HttpError 
   const code = e.code ?? '';
   const msg = e.message ?? '';
   if (code === 'PGRST301' || code === 'PGRST303' || /JWT/i.test(msg)) return new HttpError(401, 'Your sign-in expired. Sign in again.');
-  if (BUILT_IN_DENIAL.test(msg)) return new HttpError(403, 'You don’t have access to that.');
-  if (code === '42501') return new HttpError(403, msg || 'You don’t have access to that.');
-  if (code === '23505') return new HttpError(409, BUILT_IN_DUPLICATE.test(msg) || !msg ? 'That’s already there.' : msg);
-  return new HttpError(400, msg || 'That didn’t work. Try again.');
+  if (BUILT_IN_DENIAL.test(msg)) return new HttpError(403, "You don't have access to that.");
+  if (code === '42501') return new HttpError(403, msg || "You don't have access to that.");
+  if (code === '23505') return new HttpError(409, BUILT_IN_DUPLICATE.test(msg) || !msg ? "That's already there." : msg);
+  return new HttpError(400, msg || "That didn't work. Try again.");
 }
 
 /** Calls a SQL function as the caller and returns its result, or throws its message. */
@@ -100,7 +100,7 @@ export function handle<S extends z.ZodType>(schema: S, fallback: string, fn: (ct
 /** A record id: turf, booking, lobby, game, chat… (text in the database). */
 export const id = z.string().trim().min(1).max(120);
 /** A person: their auth user id. */
-export const personId = z.string().uuid('That person couldn’t be found.');
+export const personId = z.string().uuid("That person couldn't be found.");
 /** A night, as the app's nightKey() gives it (YYYY-MM-DD, the evening that started it). */
 export const night = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a night.');
 export const hour = z.coerce.number().int().min(0).max(23);

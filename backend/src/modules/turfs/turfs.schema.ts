@@ -31,12 +31,12 @@ export const assignRefereeBody = bookingParam.extend({ referee: id });
 export const arrivedBody = bookingParam.extend({ player: personId });
 export const checkInBody = bookingParam.extend({ lat, lng });
 
-export const addRefereeBody = turfParam.extend({ name: z.string().trim().min(1, 'Enter the referee’s name.').max(60), phone: bdPhone, fee: taka.default(400) });
+export const addRefereeBody = turfParam.extend({ name: z.string().trim().min(1, "Enter the referee's name.").max(60), phone: bdPhone, fee: taka.default(400) });
 export const removeRefereeBody = turfParam.extend({ referee: id });
 
 export const addMemberBody = turfParam.extend({
   plan: id,
-  name: z.string().trim().min(1, 'Enter the member’s name.').max(60),
+  name: z.string().trim().min(1, "Enter the member's name.").max(60),
   phone: bdPhone,
   player: personId.nullish(),
   method: payMethod,

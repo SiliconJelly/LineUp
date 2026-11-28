@@ -75,7 +75,7 @@ export async function runJob(job: JobName): Promise<Run> {
     throw new HttpError(500, `The ${job} job failed: ${message}`);
   }
   const recorded = await db.rpc('record_job', { job, started: started.toISOString(), result, error: null });
-  if (recorded.error) throw new HttpError(500, `The ${job} job ran but couldn’t be recorded: ${recorded.error.message}`);
+  if (recorded.error) throw new HttpError(500, `The ${job} job ran but couldn't be recorded: ${recorded.error.message}`);
   return { job, ok: true, result, ms: Date.now() - started.getTime() };
 }
 
@@ -124,7 +124,7 @@ async function notifyGamesSoon(db: SupabaseClient): Promise<void> {
 /** Every job's last run, including jobs that have never run. */
 export async function jobStatus(now = Date.now()): Promise<JobStatus[]> {
   const { data, error } = await admin().from('jobs').select('name, last_started_at, last_ok_at, last_error, last_result, runs, failures');
-  if (error) throw new HttpError(500, `Couldn’t read the jobs’ last runs: ${error.message}`);
+  if (error) throw new HttpError(500, `Couldn't read the jobs' last runs: ${error.message}`);
   const byName = new Map(((data ?? []) as JobRow[]).map((r) => [r.name, r]));
   return (Object.keys(JOBS) as JobName[]).map((name) => {
     const r = byName.get(name);

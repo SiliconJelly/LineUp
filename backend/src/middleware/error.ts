@@ -30,7 +30,7 @@ function parserError(err: unknown): { status: number; message: string } | null {
   if (typeof status !== 'number' || status < 400 || status >= 500) return null;
   if (type === 'entity.parse.failed') return { status: 400, message: 'Body must be JSON.' };
   if (type === 'entity.too.large') return { status: 413, message: 'That request is too large.' };
-  return { status, message: 'That request couldn’t be read.' };
+  return { status, message: "That request couldn't be read." };
 }
 
 export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction): void {

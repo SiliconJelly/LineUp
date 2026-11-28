@@ -143,5 +143,5 @@ export function notificationOk(secret: string, h: { ts: string; sig: string; raw
  */
 export function assertQrSettles(): void {
   if (env.banglaQr.webhookSecret || env.nodeEnv !== 'production') return;
-  throw Object.assign(new Error('Bangla QR payments aren’t available yet. Pay with bKash, Nagad, a card or your bank.'), { status: 503 });
+  throw Object.assign(new Error("Bangla QR payments aren't available yet. Pay with bKash, Nagad, a card or your bank."), { status: 503 });
 }

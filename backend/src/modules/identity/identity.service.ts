@@ -25,7 +25,7 @@ export async function uploadUrl(db: SupabaseClient, uid: string, { bucket, kind 
   if ((bucket === 'avatars') !== (kind === 'card')) throw new HttpError(400, 'Card photos go in avatars, ID photos in kyc.');
   const path = `${uid}/${kind}-${Date.now()}.jpg`;
   const { data, error } = await db.storage.from(bucket).createSignedUploadUrl(path);
-  if (error || !data) throw new HttpError(400, `Couldn’t get somewhere to upload your photo. ${error?.message ?? ''}`.trim());
+  if (error || !data) throw new HttpError(400, `Couldn't get somewhere to upload your photo. ${error?.message ?? ''}`.trim());
   const publicUrl = bucket === 'avatars' ? db.storage.from(bucket).getPublicUrl(path).data.publicUrl : null;
   return { path, uploadUrl: data.signedUrl, publicUrl };
 }

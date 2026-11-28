@@ -28,7 +28,7 @@ function app(): Express {
     throw new HttpError(409, 'That slot was just booked.');
   });
   a.get('/ours-5xx', () => {
-    throw new HttpError(503, 'Payments aren’t set up on this server yet.');
+    throw new HttpError(503, "Payments aren't set up on this server yet.");
   });
   a.get('/crash', () => {
     throw new Error('connect ECONNREFUSED 10.0.0.5:5432 password=hunter2');
@@ -49,7 +49,7 @@ test('a deliberate 5xx keeps its words and adds the request id', async () => {
   await serve(app(), async (base) => {
     const res = await fetch(`${base}/ours-5xx`);
     assert.equal(res.status, 503);
-    assert.deepEqual(await res.json(), { error: 'Payments aren’t set up on this server yet.', requestId: 'req-test-1' });
+    assert.deepEqual(await res.json(), { error: "Payments aren't set up on this server yet.", requestId: 'req-test-1' });
   });
 });
 

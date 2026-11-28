@@ -64,7 +64,7 @@ test('a valid sign-in on a server with no auth configured is a 503, not a crash'
   await withServer(async (base) => {
     const res = await post(base, '/api/auth/email/signin', { email: 'player@example.com', password: 'correct horse' });
     assert.equal(res.status, 503);
-    assert.match(await error(res), /isn’t set up/);
+    assert.match(await error(res), /isn't set up/);
   });
 });
 
@@ -97,7 +97,7 @@ test('texting codes is rate-limited per number, not per network', async () => {
   });
 });
 
-test('guessing one account’s code is rate-limited per number', async () => {
+test("guessing one account's code is rate-limited per number", async () => {
   await withServer(async (base) => {
     let limited: Response | null = null;
     for (let i = 0; i < 12 && !limited; i++) {

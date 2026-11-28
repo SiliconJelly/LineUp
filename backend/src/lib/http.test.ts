@@ -17,30 +17,30 @@ import { dbError, parse } from './http.js';
 
 const uid = '11111111-1111-4111-8111-111111111111';
 
-test('a function’s own message goes back as a 400, word for word', () => {
+test("a function's own message goes back as a 400, word for word", () => {
   const e = dbError({ code: 'P0001', message: 'That hour is already booked.' });
   assert.equal(e.status, 400);
   assert.equal(e.message, 'That hour is already booked.');
 });
 
-test('a function’s own 42501 or 23505 message is kept; Postgres’s own wording is not', () => {
+test("a function's own 42501 or 23505 message is kept; Postgres's own wording is not", () => {
   const own = dbError({ code: '42501', message: 'List or claim the turf first' });
   assert.equal(own.status, 403);
   assert.equal(own.message, 'List or claim the turf first');
   assert.equal(dbError({ code: '23505', message: 'You already have that booking' }).message, 'You already have that booking');
-  assert.equal(dbError({ code: '23505', message: 'duplicate key value violates unique constraint "bookings_pkey"' }).message, 'That’s already there.');
+  assert.equal(dbError({ code: '23505', message: 'duplicate key value violates unique constraint "bookings_pkey"' }).message, "That's already there.");
 });
 
 test('permission and sign-in failures get plain words and the right status', () => {
   const denied = dbError({ code: '42501', message: 'permission denied for table turfs' });
   assert.equal(denied.status, 403);
-  assert.equal(denied.message, 'You don’t have access to that.');
-  assert.equal(dbError({ code: '', message: 'new row violates row-level security policy' }).message, 'You don’t have access to that.');
+  assert.equal(denied.message, "You don't have access to that.");
+  assert.equal(dbError({ code: '', message: 'new row violates row-level security policy' }).message, "You don't have access to that.");
   assert.equal(dbError({ code: 'PGRST301', message: 'JWT expired' }).status, 401);
   assert.equal(dbError({ code: '23505', message: 'duplicate key' }).status, 409);
 });
 
-test('parse refuses with our message, not zod’s', () => {
+test("parse refuses with our message, not zod's", () => {
   assert.throws(
     () => parse(bookBody, { turf: 't-1', night: 'tonight', hour: 20 }, 'Pick a turf and an hour.'),
     (e: unknown) => e instanceof HttpError && e.status === 400 && e.message === 'Pick a night.',
@@ -59,7 +59,7 @@ test('nights shift across month and year ends', () => {
   assert.equal(shiftNight('2026-12-31', 1), '2027-01-01');
 });
 
-test('a profile update takes only the card’s own fields, never the role', () => {
+test("a profile update takes only the card's own fields, never the role", () => {
   assert.deepEqual(parse(profileBody, { kit: '#C6FF3D', number: 9 }, ''), { kit: '#C6FF3D', number: 9 });
   assert.throws(() => parse(profileBody, { role: 'owner' }, 'x'));
   assert.throws(() => parse(profileBody, { kit: 'green' }, 'x'), /kit colour/);
@@ -110,7 +110,7 @@ test('a game upload: the first one carries the game, later ones just what change
   assert.ok(!syncBody.safeParse({ game: 'g-1', first: false, fields, add: [{ id: 'g-1:e2', type: 'own-goal', period: 1, clock_ms: 0 }] }).success);
 });
 
-test('paying with points: never a top-up, and amounts are the SQL’s business', () => {
+test("paying with points: never a top-up, and amounts are the SQL's business", () => {
   assert.ok(!payBody.safeParse({ purpose: 'topup', ref: null }).success);
   assert.ok(payBody.safeParse({ purpose: 'booking', ref: 'b-1' }).success);
   // start_payment() enforces ৳50–৳50,000; the schema only asks for a whole number.

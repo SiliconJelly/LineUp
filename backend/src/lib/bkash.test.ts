@@ -66,7 +66,7 @@ test('create sends our id as the invoice and the token with the app key', async 
   assert.deepEqual(call.body, { payerReference: '017111', callbackURL: 'https://api.lineup.test/cb', amount: '500.00', currency: 'BDT', intent: 'sale', merchantInvoiceNumber: TXN });
 });
 
-test('bKash’s own error message comes back', async () => {
+test("bKash's own error message comes back", async () => {
   const b = fakeBkash({ 'auth/grant-token': grant, 'payment/create': () => ({ body: { statusCode: '2006', statusMessage: 'Invalid amount' } }) });
   await assert.rejects(new Bkash(c, memoryTokenStore(), b.f).create({ txn: TXN, amount: 1, payerReference: 'x', callbackURL: 'u' }), /Invalid amount/);
 });
@@ -130,7 +130,7 @@ test('a Bangla QR notification is refused when the server has no acquirer set up
   });
 });
 
-test('bKash’s callback never settles on its own word, and bounces only to the app', async () => {
+test("bKash's callback never settles on its own word, and bounces only to the app", async () => {
   await withServer(async (base) => {
     const res = await fetch(`${base}/api/payments/bkash/callback?txn=${TXN}&to=${encodeURIComponent('https://evil.example')}&paymentID=PAY1&status=success`, { redirect: 'manual' });
     assert.equal(res.status, 303);
@@ -138,15 +138,15 @@ test('bKash’s callback never settles on its own word, and bounces only to the 
   });
 });
 
-test('a refund goes to v2 refund/payment/transaction with the payment’s ids', async () => {
+test("a refund goes to v2 refund/payment/transaction with the payment's ids", async () => {
   const b = fakeBkash({
     'auth/grant-token': grant,
     'refund/payment/transaction': () => ({ body: { originalTrxId: 'TRX1', refundTrxId: 'RF1', refundTransactionStatus: 'Completed', refundAmount: '150.00', currency: 'BDT' } }),
   });
-  const r = await new Bkash(c, memoryTokenStore(), b.f).refund({ paymentId: 'PAY1', trxId: 'TRX1', amount: 150, reason: 'The game didn’t fill in time', sku: 'lineup-share' });
+  const r = await new Bkash(c, memoryTokenStore(), b.f).refund({ paymentId: 'PAY1', trxId: 'TRX1', amount: 150, reason: "The game didn't fill in time", sku: 'lineup-share' });
   assert.deepEqual(r, { outcome: 'done', ref: 'RF1' });
   const call = b.calls.find((x) => x.path === 'refund/payment/transaction')!;
-  assert.deepEqual(call.body, { paymentId: 'PAY1', trxId: 'TRX1', refundAmount: '150.00', sku: 'lineup-share', reason: 'The game didn’t fill in time' });
+  assert.deepEqual(call.body, { paymentId: 'PAY1', trxId: 'TRX1', refundAmount: '150.00', sku: 'lineup-share', reason: "The game didn't fill in time" });
   assert.equal(call.headers.get('x-app-key'), 'key');
   assert.equal(call.headers.get('authorization'), 'tok-1');
 });

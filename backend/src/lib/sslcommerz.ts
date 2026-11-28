@@ -86,7 +86,7 @@ export async function initialize(c: GatewayConfig, i: InitInput, fetcher: typeof
   });
   const data = (await res.json().catch(() => ({}))) as { status?: string; GatewayPageURL?: string; sessionkey?: string; failedreason?: string };
   if (!res.ok || data.status !== 'SUCCESS' || !data.GatewayPageURL) {
-    throw new Error(data.failedreason || `SSLCommerz couldn’t start the payment (${res.status})`);
+    throw new Error(data.failedreason || `SSLCommerz couldn't start the payment (${res.status})`);
   }
   return { redirectUrl: data.GatewayPageURL, sessionKey: data.sessionkey };
 }
@@ -189,7 +189,7 @@ export function readRefund(data: RefundReply): RefundAnswer {
   }
   const ref = data.refund_ref_id || undefined;
   if (data.status === 'success' || data.status === 'processing') return { outcome: 'sent', ref };
-  return { outcome: 'refused', error: data.errorReason || `SSLCommerz couldn’t start the refund (${data.status ?? 'no status'})`, retry: false };
+  return { outcome: 'refused', error: data.errorReason || `SSLCommerz couldn't start the refund (${data.status ?? 'no status'})`, retry: false };
 }
 
 /** Sends one refund to SSLCommerz. Throws only when the outcome is unknown (no answer, or not JSON). */

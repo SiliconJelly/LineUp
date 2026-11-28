@@ -49,7 +49,7 @@ export const ipnLimiter = limit(MIN, 600, 'Too many notifications. Try again in 
  * project (dashboard → Auth → Rate limits).
  */
 export const otpSendLimiter = [
-  limit(10 * MIN, 3, 'We’ve sent that number a few codes already. Wait a few minutes and try again.', account),
+  limit(10 * MIN, 3, "We've sent that number a few codes already. Wait a few minutes and try again.", account),
   limit(10 * MIN, 100, 'Too many codes asked for from this network. Wait a few minutes and try again.', ip),
 ];
 

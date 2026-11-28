@@ -146,7 +146,7 @@ export class Bkash {
 
   private remember(data: Json, previousRefresh: Token | null): Token {
     const token = s(data.id_token);
-    if (!token) throw new BkashError('bKash didn’t return a token');
+    if (!token) throw new BkashError("bKash didn't return a token");
     const life = Number(data.expires_in ?? 3600) * 1000;
     const refreshToken = s(data.refresh_token) ?? previousRefresh?.refreshToken ?? null;
     const freshRefresh = !!s(data.refresh_token) && s(data.refresh_token) !== previousRefresh?.refreshToken;
@@ -195,7 +195,7 @@ export class Bkash {
     });
     const paymentId = s(d.paymentId) ?? s(d.paymentID);
     const bkashURL = s(d.bKashURL) ?? s(d.bkashURL);
-    if (!paymentId || !bkashURL) throw new BkashError('bKash didn’t return a payment page');
+    if (!paymentId || !bkashURL) throw new BkashError("bKash didn't return a payment page");
     return { paymentId, bkashURL };
   }
 

@@ -56,15 +56,15 @@ function FreeToggle() {
     <Pressable
       accessibilityRole="switch"
       accessibilityState={{ checked: free }}
-      accessibilityLabel={free ? 'You're free tonight. Tap to hide yourself' : 'Show you're free tonight'}
+      accessibilityLabel={free ? 'You’re free tonight. Tap to hide yourself' : 'Show you’re free tonight'}
       onPress={() => {
         toggle(!free);
-        toast(free ? 'Hidden from the pool' : 'You're in the pool! Players near you can see you're free');
+        toast(free ? 'Hidden from the pool' : 'You’re in the pool! Players near you can see you’re free');
       }}
       style={({ pressed }) => [styles.freeChip, free && styles.freeChipOn, pressed && { opacity: 0.8 }]}>
       <Icon name={free ? 'hand-wave' : 'hand-wave-outline'} size={18} tint={free ? color.onAccent : color.accent} />
       <Txt v="label" tint={free ? color.onAccent : color.accent} style={{ fontFamily: font.bodySemi }}>
-        {free ? 'Free' : 'I'm free'}
+        {free ? 'Free' : 'I’m free'}
       </Txt>
     </Pressable>
   );

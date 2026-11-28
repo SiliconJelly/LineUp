@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { placeLine, whenLabel } from '@/components/nearby';
 import { Button, Card, Chip, Empty, Field, hourLabel, Icon, List, ListRow, Screen, Section, Segmented, Sheet, taka, tap, Txt } from '@/components/ui';
@@ -36,6 +36,11 @@ export default function Host() {
   const [keeper, setKeeper] = useState(false);
   const [note, setNote] = useState('');
   const [choosing, setChoosing] = useState(false);
+  const [forTeam, setForTeam] = useState(false);
+
+  const me = players[ME_ID];
+  const myTeam = me?.teamIds[0] ? teams[me.teamIds[0]] : undefined;
+  const isCaptain = myTeam?.captainId === ME_ID;
 
   // Fall back gracefully if the slot you picked was just taken.
   const choice = options.find((o) => o.t.id === turfPick) ?? options[0];
@@ -77,8 +82,13 @@ export default function Host() {
                 format,
                 level,
                 wants: keeper ? ['GK'] : [],
-                note: note.trim() || `${level} ${format}. Everyone welcome, we split the fee.`,
+                note: note.trim() || (forTeam && myTeam ? `${myTeam.name} game` : `${level} ${format}. Everyone welcome, we split the fee.`),
               });
+              if (forTeam && myTeam) {
+                for (const pid of myTeam.memberIds) {
+                  if (pid !== ME_ID) inviteToLobby(id, pid);
+                }
+              }
               tap('success');
               router.replace({ pathname: '/lobby/[id]', params: { id } });
             }}
@@ -140,6 +150,20 @@ export default function Host() {
         <Txt v="caption">Keepers nearby see your game first.</Txt>
       </Section>
 
+      {isCaptain && myTeam ? (
+        <Section title="Your team">
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityLabel={`Invite ${myTeam.name}`}
+            accessibilityState={{ checked: forTeam }}
+            onPress={() => { setForTeam((v) => !v); tap(); }}
+            style={[styles.teamChip, forTeam && { borderColor: color.accent, backgroundColor: color.accentSoft }]}>
+            <View style={[styles.teamDot, { backgroundColor: myTeam.kit || color.accent }]} />
+            <Txt v="caption" tint={forTeam ? color.accent : color.inkFaint}>{forTeam ? 'Inviting' : 'Invite team'}</Txt>
+          </Pressable>
+        </Section>
+      ) : null}
+
       <Field label="Note for players" helper="Optional. Bibs, skill level, who it’s for." placeholder="Bibs provided. Mixed game, all welcome." value={note} onChangeText={setNote} maxLength={120} />
 
       <Card style={{ gap: space.md }}>
@@ -191,4 +215,6 @@ const styles = themed(() => StyleSheet.create({
   turfIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.accentSoft, alignItems: 'center', justifyContent: 'center' },
   step: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   stepNum: { width: 26, height: 26, borderRadius: 13, backgroundColor: color.accentSoft, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+  teamChip: { flexDirection: 'row', alignItems: 'center', gap: space.sm, alignSelf: 'flex-start', padding: space.md, borderRadius: radius.md, borderWidth: 1.5, borderColor: color.line },
+  teamDot: { width: 10, height: 10, borderRadius: 5 },
 }));

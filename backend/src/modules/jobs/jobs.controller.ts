@@ -19,7 +19,7 @@ export function requireCron(req: Request, res: Response, next: NextFunction): vo
   const given = bearer(req);
   // Compared as digests, so the time taken says nothing about the secret.
   if (!given || !timingSafeEqual(digest(given), digest(env.cronSecret))) {
-    res.status(401).json({ error: 'Send the scheduler’s secret.' });
+    res.status(401).json({ error: "Send the scheduler's secret." });
     return;
   }
   if (!serverBackend()) {

@@ -43,7 +43,7 @@ export const blockBody = z.object({ player: personId });
 export const reportBody = z.object({
   kind: z.enum(['profile', 'message', 'team', 'game']),
   ref: id,
-  reason: z.string().trim().min(1, 'Say what’s wrong.').max(500),
+  reason: z.string().trim().min(1, "Say what's wrong.").max(500),
 });
 
 export const pushTokenBody = z.object({

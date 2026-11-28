@@ -46,7 +46,7 @@ test('initialize posts the order form-encoded to the sandbox and returns the che
   assert.equal(form.get('shipping_method'), 'NO');
 });
 
-test('initialize passes on SSLCommerz’s own reason when it refuses', async () => {
+test("initialize passes on SSLCommerz's own reason when it refuses", async () => {
   const { f } = fake({ status: 'FAILED', failedreason: 'Store Credential Error Or Store is De-active' });
   await assert.rejects(
     initialize(c, { tranId: TXN, amount: 50, productName: 'x', category: 'x', customer: { name: '', phone: '' }, returnUrl: () => 'u', ipnUrl: 'u' }, f),
@@ -84,7 +84,7 @@ test('failed, pending or no attempts are never final', () => {
   assert.equal(readTransactions({ APIConnect: 'DONE', no_of_trans_found: 0 } as never, TXN).status, 'pending');
 });
 
-test('another payment’s success doesn’t count for this one', () => {
+test("another payment's success doesn't count for this one", () => {
   assert.equal(readTransactions({ APIConnect: 'DONE', element: [{ status: 'VALID', tran_id: '999', amount: '500.00' }] }, TXN).status, 'pending');
 });
 
@@ -101,7 +101,7 @@ test('a refused status check is an error, not "pending"', () => {
   assert.throws(() => readTransactions({ APIConnect: 'FAILED' }, TXN), /FAILED/);
 });
 
-test('card types read as LineUp’s pay methods', () => {
+test("card types read as LineUp's pay methods", () => {
   assert.equal(payMethodFrom('BKash'), 'bKash');
   assert.equal(payMethodFrom('BKASH-BKash'), 'bKash');
   assert.equal(payMethodFrom('NAGAD-Nagad'), 'Nagad');
@@ -112,7 +112,7 @@ test('card types read as LineUp’s pay methods', () => {
   assert.equal(payMethodFrom(''), null);
 });
 
-test('the return only bounces to LineUp’s own destinations', () => {
+test("the return only bounces to LineUp's own destinations", () => {
   const origin = 'https://api.lineup.test';
   assert.equal(returnDestination({ outcome: 'success', txn: TXN, to: 'lineup://payments/return', origin }), `lineup://payments/return?status=success&merchantTransactionId=${TXN}`);
   assert.match(returnDestination({ outcome: 'cancel', txn: TXN, to: 'https://evil.example/steal', origin }), /^lineup:\/\/payments\/return\?status=cancel/);
@@ -121,14 +121,14 @@ test('the return only bounces to LineUp’s own destinations', () => {
 
 test('a refund is asked for by bank_tran_id, with our unique refund id', async () => {
   const { f, calls } = fake({ APIConnect: 'DONE', bank_tran_id: 'BT9', trans_id: TXN, refund_ref_id: '59bd63fea5455', status: 'success', errorReason: '' });
-  const r = await refund(c, { bankTranId: 'BT9', amount: 150, remarks: 'The game didn’t fill in time', refId: 'refund-1', refundTransId: `R${TXN}` }, f);
+  const r = await refund(c, { bankTranId: 'BT9', amount: 150, remarks: "The game didn't fill in time", refId: 'refund-1', refundTransId: `R${TXN}` }, f);
   assert.deepEqual(r, { outcome: 'sent', ref: '59bd63fea5455' });
   const u = new URL(calls[0].url);
   assert.equal(u.origin + u.pathname, 'https://sandbox.sslcommerz.com/validator/api/merchantTransIDvalidationAPI.php');
   assert.equal(u.searchParams.get('bank_tran_id'), 'BT9');
   assert.equal(u.searchParams.get('refund_trans_id'), `R${TXN}`);
   assert.equal(u.searchParams.get('refund_amount'), '150.00');
-  assert.equal(u.searchParams.get('refund_remarks'), 'The game didn’t fill in time');
+  assert.equal(u.searchParams.get('refund_remarks'), "The game didn't fill in time");
   assert.equal(u.searchParams.get('refe_id'), 'refund-1');
   assert.equal(u.searchParams.get('store_id'), 'lineup0test');
   assert.equal(u.searchParams.get('format'), 'json');

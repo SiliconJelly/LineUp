@@ -38,13 +38,13 @@ export async function startQrTopUp(db: SupabaseClient, amount: number) {
     asked: amount,
   });
   const row = Array.isArray(r) ? r[0] : null;
-  if (!row) throw new HttpError(400, 'Couldn’t start the top-up.');
+  if (!row) throw new HttpError(400, "Couldn't start the top-up.");
   return { id: row.payment_id, txn: row.merchant_txn_id, amount: row.amount };
 }
 
 /** pending | paid | failed | refunded. A payment the caller can't see reads as not found. */
 export async function status(db: SupabaseClient, payment: string) {
   const found = rows(await db.from('payments').select('status').eq('id', payment).limit(1)) as { status: string }[];
-  if (!found[0]) throw new HttpError(404, 'That payment isn’t there.');
+  if (!found[0]) throw new HttpError(404, "That payment isn't there.");
   return { status: found[0].status };
 }

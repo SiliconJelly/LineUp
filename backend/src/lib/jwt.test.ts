@@ -81,21 +81,21 @@ test('expired, not ours, or not a user: refused', async () => {
   assert.deepEqual(await verifyJwt('not.a-token', keys, opts), { status: 'invalid', reason: 'malformed' });
 });
 
-test('a token can’t choose a different algorithm than its key', async () => {
+test("a token can't choose a different algorithm than its key", async () => {
   const k = pair('ec', 'k1');
   const keys = served(k.jwk).jwks();
   const t = token(k, {}, { alg: 'RS256' });
   assert.deepEqual(await verifyJwt(t, keys, opts), { status: 'invalid', reason: 'bad-signature' });
 });
 
-test('a legacy HS256 token isn’t decided here (Supabase Auth checks it)', async () => {
+test("a legacy HS256 token isn't decided here (Supabase Auth checks it)", async () => {
   const h = b64({ alg: 'HS256', typ: 'JWT' });
   const p = b64({ sub: 'user-1', role: 'authenticated', aud: 'authenticated', iss: ISS, exp: NOW / 1000 + 3600 });
   const t = `${h}.${p}.${createHmac('sha256', 'secret').update(`${h}.${p}`).digest('base64url')}`;
   assert.deepEqual(await verifyJwt(t, served().jwks(), opts), { status: 'unknown', reason: 'unsupported-alg' });
 });
 
-test('a rotated key is fetched, but an unknown kid doesn’t hammer the endpoint', async () => {
+test("a rotated key is fetched, but an unknown kid doesn't hammer the endpoint", async () => {
   const k1 = pair('ec', 'k1');
   const k2 = pair('ec', 'k2');
   const { state, jwks } = served(k1.jwk);
