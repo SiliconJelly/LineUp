@@ -8,6 +8,7 @@
  * the rows it changes, and settling a payment is idempotent.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { onGameSoon, onSlotConfirmed, onSlotReleased } from '../../lib/push-events.js';
 import { asServer } from '../../lib/supabase.js';
 import { HttpError } from '../../middleware/error.js';
 import { reconcilePending } from '../payments/payments.service.js';
@@ -29,15 +30,17 @@ async function count(db: SupabaseClient, fn: string): Promise<number> {
 }
 
 const work: Record<JobName, (db: SupabaseClient) => Promise<Result>> = {
-  tick: async (db) => ({
-    expiredVends: await count(db, 'expire_all_vends'),
-    confirmedResults: await count(db, 'confirm_overdue_results'),
-    // Shared slots (migration 012). Releasing first, so a slot past its deadline is never settled.
-    releasedHolds: await count(db, 'release_shared_holds'),
-    expiredSeats: await count(db, 'expire_seats'),
-    settledSlots: await count(db, 'settle_shared_slots'),
-    payoutsDue: await count(db, 'refresh_payouts'),
-  }),
+  tick: async (db) => {
+    const expiredVends = await count(db, 'expire_all_vends');
+    const confirmedResults = await count(db, 'confirm_overdue_results');
+    const releasedHolds = await count(db, 'release_shared_holds');
+    const expiredSeats = await count(db, 'expire_seats');
+    const settledSlots = await count(db, 'settle_shared_slots');
+    const payoutsDue = await count(db, 'refresh_payouts');
+    // Push: games kicking off in the next hour that haven't been notified.
+    await notifyGamesSoon(db);
+    return { expiredVends, confirmedResults, releasedHolds, expiredSeats, settledSlots, payoutsDue };
+  },
   refunds: async (db) => {
     const refundedVends = await count(db, 'refund_stuck_vends');
     const { firstError, ...r } = await sendRefunds();
@@ -98,6 +101,25 @@ type JobRow = {
   runs: number;
   failures: number;
 };
+
+/** Push "game in 1 hour" to rosters of confirmed bookings kicking off soon. */
+async function notifyGamesSoon(db: SupabaseClient): Promise<void> {
+  const now = new Date();
+  const soon = new Date(now.getTime() + 65 * 60_000);
+  const justNow = new Date(now.getTime() + 55 * 60_000);
+  const { data } = await db
+    .from('bookings')
+    .select('id, roster_ids, night, hour')
+    .eq('shared', true)
+    .eq('paid', true)
+    .gte('hour', justNow.getHours())
+    .lte('hour', soon.getHours());
+  if (!data?.length) return;
+  for (const b of data) {
+    const roster = b.roster_ids as string[] | null;
+    if (roster?.length) onGameSoon(b.id, roster);
+  }
+}
 
 /** Every job's last run, including jobs that have never run. */
 export async function jobStatus(now = Date.now()): Promise<JobStatus[]> {

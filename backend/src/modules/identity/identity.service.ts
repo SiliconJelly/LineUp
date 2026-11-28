@@ -7,7 +7,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { z } from 'zod';
 import { done, rpc } from '../../lib/http.js';
 import { HttpError } from '../../middleware/error.js';
-import type { kycBody, profileBody, reportBody, uploadBody } from './identity.schema.js';
+import type { kycBody, profileBody, pushTokenBody, reportBody, uploadBody } from './identity.schema.js';
 
 export async function updateProfile(db: SupabaseClient, uid: string, p: z.infer<typeof profileBody>) {
   // A missing key means "leave it"; PostgREST leaves undefined keys out of the update.
@@ -56,6 +56,14 @@ export async function block(db: SupabaseClient, player: string) {
 
 export async function report(db: SupabaseClient, uid: string, r: z.infer<typeof reportBody>) {
   done(await db.from('reports').insert({ reporter_id: uid, kind: r.kind, ref_id: r.ref, reason: r.reason }));
+}
+
+export async function registerPushToken(db: SupabaseClient, uid: string, p: z.infer<typeof pushTokenBody>) {
+  done(await db.from('push_tokens').upsert({ user_id: uid, token: p.token, platform: p.platform }, { onConflict: 'user_id,token' }));
+}
+
+export async function removePushToken(db: SupabaseClient, uid: string, token: string) {
+  done(await db.from('push_tokens').delete().eq('user_id', uid).eq('token', token));
 }
 
 export async function deleteAccount(db: SupabaseClient) {

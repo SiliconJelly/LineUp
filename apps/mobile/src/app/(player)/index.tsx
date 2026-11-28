@@ -189,7 +189,7 @@ export default function Home() {
   const card = playerCard(me, games);
   const yours = lobbies.filter((l) => l.joinedIds.includes(ME_ID) && !slotOver(l.hour, now) && !(l.hostId === ME_ID && l.status === 'booked'));
   const near = lobbies
-    .filter((l) => lobbyOpen(l, now) && !l.joinedIds.includes(ME_ID))
+    .filter((l) => lobbyOpen(l, now) && !l.joinedIds.includes(ME_ID) && turfs[l.turfId])
     .sort((a, b) => metres(here.coords, turfs[a.turfId].coords) - metres(here.coords, turfs[b.turfId].coords))
     .slice(0, 6);
   const cup = Object.values(tournaments)

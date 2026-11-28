@@ -18,6 +18,17 @@ async function fetchWithin(url: string, init: RequestInit, ms: number): Promise<
   }
 }
 
+/** Decodes a file:// or data: URI into raw bytes for upload. */
+async function photoBytes(uri: string): Promise<ArrayBuffer> {
+  if (uri.startsWith('data:')) {
+    const raw = atob(uri.split(',')[1]);
+    const buf = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) buf[i] = raw.charCodeAt(i);
+    return buf.buffer;
+  }
+  return (await fetch(uri)).arrayBuffer();
+}
+
 /**
  * Calls the backend API (backend/src) at EXPO_PUBLIC_API_BASE, as the
  * signed-in person when there is one. This is how live mode reads and writes
@@ -69,7 +80,7 @@ export async function uploadPhoto(kind: 'card' | 'nid_front' | 'nid_back' | 'sel
   const slot = await api<{ path: string; uploadUrl: string; publicUrl: string | null }>('/api/identity/uploads', { body: { bucket, kind } });
   let res: Response;
   try {
-    const body = await (await fetch(uri)).arrayBuffer();
+    const body = await photoBytes(uri);
     res = await fetchWithin(slot.uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body }, 60_000);
   } catch (e) {
     throw new Error(problem(e));

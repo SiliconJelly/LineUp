@@ -33,6 +33,7 @@ export default function Deck() {
   const withdraw = useLineUp((s) => s.withdrawSeatRequest);
   const skip = useLineUp((s) => s.skipSlot);
   const toast = useLineUp((s) => s.showToast);
+  const freeNow = useLineUp((s) => s.freeNow);
   const here = useHere();
   const now = useNow(30_000);
   const tonight = nightKey(now);
@@ -77,7 +78,7 @@ export default function Deck() {
       setLast({ key: `${c.slot.id}-skip-${Date.now()}`, text: `Skipped ${where} for tonight`, slotId: c.slot.id, kind: 'skip' });
       return;
     }
-    const r = requestSeat(c.slot.id);
+    const r = requestSeat(c.slot.id, freeNow ? 'Free tonight' : undefined);
     if (!r.ok) {
       toast(r.error);
       return;

@@ -219,6 +219,7 @@ export default function BookingScreen() {
         <List inset={space.lg + 40 + space.md}>
           {booking.rosterIds.map((pid) => {
             const p = players[pid];
+            if (!p) return null;
             const isHere = booking.checkedInIds.includes(pid);
             return (
               <ListRow

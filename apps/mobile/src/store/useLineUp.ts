@@ -102,6 +102,8 @@ export interface State extends SoloState {
   referees: Record<string, Referee>;
   /** People you blocked: no messages, invites or suggestions from them. */
   blocked: string[];
+  /** "I'm free tonight" toggle: makes you visible in the pool for nearby games. */
+  freeNow: boolean;
   toast: Toast | null;
 
   // actions
@@ -144,6 +146,7 @@ export interface State extends SoloState {
   setMotionPref: (pref: 'on' | 'off') => void;
   /** Ticks or unticks the terms and privacy box at sign-up. */
   agreeTerms: (on?: boolean) => void;
+  setFreeNow: (free: boolean) => void;
   blockPlayer: (playerId: string) => void;
   /** Sends a report to LineUp's review queue. */
   reportContent: (r: { kind: 'profile' | 'message' | 'team' | 'game'; refId: string; reason: string }) => void;
@@ -330,6 +333,7 @@ export const useLineUp = create<State>()(
   here: null,
   walletTxns: seed.walletTxns,
   blocked: [],
+  freeNow: false,
   themePref: 'system',
   motionPref: 'on',
   agreedAt: null,
@@ -613,6 +617,8 @@ export const useLineUp = create<State>()(
   setThemePref: (themePref) => set({ themePref }),
   setMotionPref: (motionPref) => set({ motionPref }),
   agreeTerms: (on = true) => set({ agreedAt: on ? Date.now() : null }),
+
+  setFreeNow: (free) => set({ freeNow: free }),
 
   blockPlayer: (playerId) =>
     set((s) => {

@@ -12,7 +12,7 @@ export default function Cups() {
   const turfs = useLineUp((s) => s.turfs);
   const matches = useLineUp((s) => s.matches);
   const registered = useLineUp((s) => s.registeredTournaments);
-  const myTeam = useLineUp((s) => s.players[ME_ID].teamIds[0]);
+  const myTeam = useLineUp((s) => s.players[ME_ID]?.teamIds[0]);
   const all = Object.values(tournaments);
   const open = all.filter((t) => t.status === 'registering').sort((a, b) => prizePool(b) - prizePool(a));
   const live = all.filter((t) => t.status === 'live');
@@ -34,7 +34,7 @@ export default function Cups() {
               <View style={{ flex: 1 }}>
                 <Txt v="headline">{t.name}</Txt>
                 <Txt v="label">
-                  {t.format}, {turfs[t.turfId].area}. {t.maxTeams - t.teamIds.length} places left
+                  {t.format}, {turfs[t.turfId]?.area}. {t.maxTeams - t.teamIds.length} places left
                 </Txt>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
@@ -59,7 +59,7 @@ export default function Cups() {
               <View>
                 <Txt v="headline">{t.name}</Txt>
                 <Txt v="label">
-                  {t.format} at {turfs[t.turfId].name}. {taka(prizePool(t))} prize money
+                  {t.format} at {turfs[t.turfId]?.name}. {taka(prizePool(t))} prize money
                 </Txt>
               </View>
             </Card>

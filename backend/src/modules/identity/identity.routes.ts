@@ -22,5 +22,7 @@ identityRoutes.post('/kyc', c.submitKyc);
 identityRoutes.get('/referee-invite', c.refereeInvite);
 identityRoutes.post('/blocks', c.block);
 identityRoutes.post('/reports', c.report);
+identityRoutes.post('/push-token', c.registerPushToken);
+identityRoutes.delete('/push-token', c.removePushToken);
 // Deleting the account asks Supabase Auth itself, so a session ended elsewhere can't.
 identityRoutes.delete('/account', requireUserStrict, c.deleteAccount);

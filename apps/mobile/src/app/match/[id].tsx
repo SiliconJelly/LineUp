@@ -34,7 +34,8 @@ export default function MatchCentre() {
   if (!m || !turf) return null;
   const home = teams[m.homeId];
   const away = teams[m.awayId];
-  const canKeepScore = m.status === 'live' && role === 'player' && (me.teamIds.includes(m.homeId) || me.teamIds.includes(m.awayId));
+  if (!home || !away) return null;
+  const canKeepScore = m.status === 'live' && role === 'player' && !!me && (me.teamIds.includes(m.homeId) || me.teamIds.includes(m.awayId));
 
   const describe = (e: MatchEvent) => {
     const who = e.playerId ? players[e.playerId]?.name : undefined;
@@ -58,7 +59,7 @@ export default function MatchCentre() {
   };
 
   const logGoal = (teamId: string) => {
-    const scorerId = me.teamIds.includes(teamId) ? ME_ID : teams[teamId].captainId;
+    const scorerId = me?.teamIds.includes(teamId) ? ME_ID : teams[teamId]?.captainId;
     const event: MatchEvent = { id: `me${Date.now()}`, minute: m.minute, type: 'goal', teamId, playerId: scorerId };
     apply(m.id, event);
     realtime.publish({ kind: 'match.event', matchId: m.id, event });

@@ -1,7 +1,8 @@
 import { distanceM } from '@/data/game';
 import { areaCoords, freeSlots, formatSize, lobbyOpen, playerSpot, slotJoinable } from '@/data/nearby';
-import { holdsSeat, openSeats, slotShares } from '@/data/solo';
+import { holdsSeat, hourWord, openSeats, slotShares, slotWords } from '@/data/solo';
 import type { Format, Lobby } from '@/data/types';
+import { notifyLocal } from '@/iot/notify';
 import { useLineUp, ME_ID } from '@/store/useLineUp';
 
 import type { Listener, RealtimeClient, RealtimeEvent } from './client';
@@ -75,6 +76,37 @@ export class MockRealtime implements RealtimeClient {
 
   private emit(event: RealtimeEvent) {
     this.listeners.forEach((l) => l(event));
+    this.maybePush(event);
+  }
+
+  private maybePush(e: RealtimeEvent) {
+    const s = useLineUp.getState();
+    if (e.kind === 'slot.answered') {
+      const r = s.seatRequests[e.requestId];
+      if (!r || r.playerId !== ME_ID) return;
+      const slot = s.slots[r.slotId];
+      if (!slot) return;
+      const where = slotWords(slot, s.turfs[slot.turfId]?.name);
+      if (e.approve) {
+        void notifyLocal('You\'re in! Pay to keep your seat', `Approved for ${where}. Pay your share in 30 min.`, '/requests');
+      } else {
+        void notifyLocal('Seat request declined', `${where} — swipe for more games nearby.`, '/solo/deck');
+      }
+    } else if (e.kind === 'slot.asked') {
+      const slot = s.slots[e.slotId];
+      if (!slot || slot.bookerId !== ME_ID) return;
+      const name = s.players[e.playerId]?.name.split(' ')[0] ?? 'Someone';
+      void notifyLocal(`${name} wants to join`, `${name} asked to join your ${hourWord(slot.hour)} game. Open to approve.`, '/requests');
+    } else if (e.kind === 'chat.message' && e.fromId !== ME_ID) {
+      const name = s.players[e.fromId]?.name.split(' ')[0] ?? 'Someone';
+      void notifyLocal(name, 'Sent you a message', '/messages');
+    } else if (e.kind === 'lobby.joined') {
+      const lobby = s.lobbies.find((l) => l.id === e.lobbyId);
+      if (lobby?.hostId === ME_ID && e.playerId !== ME_ID) {
+        const name = s.players[e.playerId]?.name.split(' ')[0] ?? 'Someone';
+        void notifyLocal(`${name} joined your game`, `${lobby.joinedIds.length + 1} of ${lobby.needed + 1} players`, `/lobby/${e.lobbyId}`);
+      }
+    }
   }
 
   private later(ms: number, event: RealtimeEvent) {

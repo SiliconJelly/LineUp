@@ -48,7 +48,7 @@ function liveTable(t: Tournament, matches: Record<string, Match>): Row[] {
 
 function Table({ rows }: { rows: Row[] }) {
   const teams = useLineUp((s) => s.teams);
-  const myTeam = useLineUp((s) => s.players[ME_ID].teamIds[0]);
+  const myTeam = useLineUp((s) => s.players[ME_ID]?.teamIds[0]);
   const cols = ['P', 'W', 'D', 'L', 'GD', 'Pts'];
   return (
     <Card>

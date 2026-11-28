@@ -32,7 +32,7 @@ export default function Me() {
   /** A photo for the card: square, so it frames the same on every card shape. */
   const pickPhoto = async (from: 'camera' | 'library') => {
     setPhotoSheet(false);
-    const options: ImagePicker.ImagePickerOptions = { mediaTypes: 'images', allowsEditing: true, aspect: [1, 1], quality: 0.7 };
+    const options: ImagePicker.ImagePickerOptions = { mediaTypes: 'images', allowsEditing: true, aspect: [1, 1], quality: 0.7, base64: true };
     try {
       if (from === 'camera') {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -40,7 +40,9 @@ export default function Me() {
       }
       const r = from === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
       if (r.canceled || !r.assets[0]) return;
-      updateProfile({ photo: r.assets[0].uri });
+      const a = r.assets[0];
+      const photo = a.base64 ? `data:image/jpeg;base64,${a.base64}` : a.uri;
+      updateProfile({ photo });
       tap('success');
       toast('Photo on your card');
     } catch {

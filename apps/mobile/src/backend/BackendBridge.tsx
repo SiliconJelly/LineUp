@@ -1,8 +1,10 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
+import { getExpoPushToken } from '@/iot/notify';
 import { realtime } from '@/realtime';
 
+import { api } from './api';
 import { supabase } from './client';
 import { myUid } from './ids';
 import { useSync } from './status';
@@ -10,6 +12,15 @@ import { begin, e164, end, installBackend, retryNow } from './sync';
 
 // Before the first render, so no screen ever shows demo data in a live build.
 installBackend();
+
+async function registerPush() {
+  try {
+    const info = await getExpoPushToken();
+    if (info) await api('/api/identity/push-token', { body: info });
+  } catch {
+    // Push registration is best-effort.
+  }
+}
 
 /**
  * Follows the Supabase sign-in: loads the person's world when they sign in
@@ -26,6 +37,8 @@ export function BackendBridge() {
       realtime.disconnect();
       await begin(uid, who);
       realtime.connect();
+      // Register push token after sign-in (fire-and-forget).
+      void registerPush();
     };
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       const user = session?.user;

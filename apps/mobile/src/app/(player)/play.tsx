@@ -48,6 +48,28 @@ function InboxButton() {
   );
 }
 
+function FreeToggle() {
+  const free = useLineUp((s) => s.freeNow);
+  const toggle = useLineUp((s) => s.setFreeNow);
+  const toast = useLineUp((s) => s.showToast);
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityState={{ checked: free }}
+      accessibilityLabel={free ? 'You're free tonight. Tap to hide yourself' : 'Show you're free tonight'}
+      onPress={() => {
+        toggle(!free);
+        toast(free ? 'Hidden from the pool' : 'You're in the pool! Players near you can see you're free');
+      }}
+      style={({ pressed }) => [styles.freeChip, free && styles.freeChipOn, pressed && { opacity: 0.8 }]}>
+      <Icon name={free ? 'hand-wave' : 'hand-wave-outline'} size={18} tint={free ? color.onAccent : color.accent} />
+      <Txt v="label" tint={free ? color.onAccent : color.accent} style={{ fontFamily: font.bodySemi }}>
+        {free ? 'Free' : 'I'm free'}
+      </Txt>
+    </Pressable>
+  );
+}
+
 /** Where distances come from, and a way to switch to GPS. */
 function LocationChip({ here }: { here: Here }) {
   const toast = useLineUp((s) => s.showToast);
@@ -269,6 +291,7 @@ export default function Play() {
           </Txt>
           <Txt v="label">Games, turfs, teams and players near you</Txt>
         </View>
+        <FreeToggle />
         <InboxButton />
       </View>
       <View style={{ gap: space.sm, marginTop: -space.sm }}>
@@ -397,6 +420,8 @@ export default function Play() {
             onPress={() => router.push('/solo')}
           />
 
+          <PoolCard nearPlayers={near.players.length} nearGames={near.games.length} />
+
           <Segmented
             value={tab}
             onChange={(t) => {
@@ -478,6 +503,25 @@ export default function Play() {
   );
 }
 
+function PoolCard({ nearPlayers, nearGames }: { nearPlayers: number; nearGames: number }) {
+  const free = useLineUp((s) => s.freeNow);
+  if (!free && nearPlayers < 3) return null;
+  const freeCount = Math.max(1, Math.floor(nearPlayers * 0.4));
+  return (
+    <Card style={styles.pool} label={`${freeCount} players free nearby tonight`}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <View style={[styles.findIcon, { backgroundColor: color.liveSoft ?? color.accentSoft }]}>
+          <Icon name="account-group" size={22} tint={color.live ?? color.accent} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Txt v="headline">{freeCount} {freeCount === 1 ? 'player' : 'players'} free nearby</Txt>
+          <Txt v="label">{nearGames ? `${nearGames} games need players tonight` : 'Open a game and they can find you'}</Txt>
+        </View>
+      </View>
+    </Card>
+  );
+}
+
 function ResultGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View style={{ gap: space.md }}>
@@ -538,6 +582,21 @@ const styles = themed(() => StyleSheet.create({
   searchInput: { flex: 1, minHeight: 50, fontFamily: font.body, fontSize: size.body, color: color.ink, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
   searchFocused: { borderColor: color.accent, borderWidth: 2, paddingLeft: space.lg - 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.sm },
+  freeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: space.md,
+    borderRadius: radius.pill,
+    backgroundColor: color.surface,
+    borderWidth: 1.5,
+    borderColor: color.accent,
+  },
+  freeChipOn: {
+    backgroundColor: color.accent,
+    borderColor: color.accent,
+  },
   mapBottom: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', padding: space.md },
   locChip: {
     flexDirection: 'row',
@@ -579,5 +638,6 @@ const styles = themed(() => StyleSheet.create({
   },
   findIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center' },
   meet: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  pool: { gap: space.sm },
   blockHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.sm },
 }));

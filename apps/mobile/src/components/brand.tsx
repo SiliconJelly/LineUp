@@ -78,7 +78,7 @@ export function Wordmark({ size = 28, tint }: { size?: number; tint?: string }) 
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: size * 0.35 }} accessible accessibilityRole="header" accessibilityLabel="LineUp">
       <LineUpMark size={size} tint={tint} />
-      <Txt style={{ fontFamily: font.bodySemi, fontSize: size * 0.9, lineHeight: size * 1.05, color: tint ?? color.ink, letterSpacing: -0.4 }}>LineUp</Txt>
+      <Txt style={{ fontFamily: font.bodySemi, fontSize: Math.max(size * 0.9, 1), lineHeight: size * 1.05, color: tint ?? color.ink, letterSpacing: -0.4 }}>LineUp</Txt>
     </View>
   );
 }

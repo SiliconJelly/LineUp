@@ -149,8 +149,8 @@ export function ProfileView({ player, actions }: { player: Player; actions?: Rea
                   key={g.id}
                   left={<FormStrip form={[r]} />}
                   title={`${sc[side]}–${sc[other]} in ${SIDE_NAME[side].toLowerCase()}`}
-                  subtitle={`${turfs[g.turfId].name}${bits.length ? `. ${bits.join(', ')}` : ''}`}
-                  label={`${r === 'W' ? 'Won' : r === 'L' ? 'Lost' : 'Drew'} ${sc[side]}–${sc[other]} at ${turfs[g.turfId].name}. ${bits.join(', ')}`}
+                  subtitle={`${turfs[g.turfId]?.name ?? 'Unknown turf'}${bits.length ? `. ${bits.join(', ')}` : ''}`}
+                  label={`${r === 'W' ? 'Won' : r === 'L' ? 'Lost' : 'Drew'} ${sc[side]}–${sc[other]} at ${turfs[g.turfId]?.name ?? 'Unknown turf'}. ${bits.join(', ')}`}
                   onPress={() => router.push({ pathname: '/game/[id]', params: { id: g.id } })}
                 />
               );
@@ -188,6 +188,7 @@ export function ProfileView({ player, actions }: { player: Player; actions?: Rea
           <List>
             {player.teamIds.map((id) => {
               const t = teams[id];
+              if (!t) return null;
               return (
                 <ListRow
                   key={id}

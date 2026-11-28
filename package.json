@@ -14,6 +14,7 @@
     "smoke:hosted": "npm run smoke:hosted --prefix backend --",
     "jobs": "npm run jobs --prefix backend --",
     "sandbox:gateways": "npm run sandbox:gateways --prefix backend --",
+    "test:photo": "node apps/mobile/tests/photo.test.mjs",
     "test:firmware": "sh firmware/lineup-vend/test/native/run.sh",
     "seed:sql": "npm run seed:sql --prefix backend",
     "machine:sim": "npm run machine:sim --prefix backend --",

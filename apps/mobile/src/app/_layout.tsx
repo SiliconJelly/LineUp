@@ -206,6 +206,7 @@ export default function RootLayout() {
           <Stack.Screen name="payments/return" />
           {/* A machine's QR sticker and NFC tag open this, signed in or not. */}
           <Stack.Screen name="m/[machineId]" />
+          <Stack.Screen name="index" options={{ animation: 'fade' }} />
           <Stack.Screen name="privacy" />
           <Stack.Screen name="terms" />
           <Stack.Screen name="game/[id]" options={{ animation: 'fade_from_bottom' }} />

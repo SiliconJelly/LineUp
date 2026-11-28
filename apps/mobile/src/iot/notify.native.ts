@@ -1,16 +1,33 @@
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
-import { AppState } from 'react-native';
+import { Platform, AppState } from 'react-native';
 
 /**
- * The way back from the wallet app. No app can pull itself to the front, so
- * when a machine payment lands while you're still in bKash, LineUp posts a
- * notification: one tap and you're back watching your drink drop.
+ * Push notification setup. Handles:
+ * 1. Vend wallet-app-return (local notification when backgrounded)
+ * 2. Remote push from the backend (seat requests, slot confirmed, etc.)
+ * 3. Deep-linking from tapped notifications
+ * 4. Expo push token registration
  */
+
 Notifications.setNotificationHandler({
-  // In LineUp already: the screen shows it, no banner needed.
-  handleNotification: async () => ({ shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false }),
+  handleNotification: async (notification) => {
+    // Remote push from the backend: show it (banner + sound).
+    if (notification.request.trigger?.type === 'push') {
+      return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false };
+    }
+    // Local (vend callback): the screen shows it, no banner needed.
+    return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
+  },
 });
+
+if (Platform.OS === 'android') {
+  Notifications.setNotificationChannelAsync('default', {
+    name: 'LineUp',
+    importance: Notifications.AndroidImportance.HIGH,
+    sound: 'default',
+  });
+}
 
 let asked = false;
 
@@ -36,6 +53,14 @@ export async function notifyPaid(title: string, body: string, url: string) {
   }
 }
 
+/** A local notification for demo mode events when the app is backgrounded. */
+export async function notifyLocal(title: string, body: string, url: string) {
+  if (AppState.currentState === 'active') return;
+  try {
+    await Notifications.scheduleNotificationAsync({ content: { title, body, data: { url }, sound: 'default' }, trigger: null });
+  } catch {}
+}
+
 /** Opens the screen a tapped notification points at. Call once from the root layout. */
 export function listenForTaps() {
   const go = (r: Notifications.NotificationResponse | null) => {
@@ -45,4 +70,22 @@ export function listenForTaps() {
   go(Notifications.getLastNotificationResponse());
   const sub = Notifications.addNotificationResponseReceivedListener(go);
   return () => sub.remove();
+}
+
+/**
+ * Gets the Expo push token for this device. Returns null if permissions
+ * aren't granted or something goes wrong. Asks for permission if needed.
+ */
+export async function getExpoPushToken(): Promise<{ token: string; platform: 'ios' | 'android' } | null> {
+  try {
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status !== 'granted') {
+      const { status: s2 } = await Notifications.requestPermissionsAsync();
+      if (s2 !== 'granted') return null;
+    }
+    const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: undefined as unknown as string });
+    return { token, platform: Platform.OS as 'ios' | 'android' };
+  } catch {
+    return null;
+  }
 }

@@ -8,8 +8,8 @@ import { formatSize, freeSlots, metres } from '@/data/nearby';
 import type { Format, Lobby } from '@/data/types';
 import { useHere } from '@/hooks/useHere';
 import { useNow } from '@/hooks/useNow';
-import { useLineUp } from '@/store/useLineUp';
-import { color, font, space } from '@/theme/tokens';
+import { ME_ID, useLineUp } from '@/store/useLineUp';
+import { color, font, radius, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
 /** Turn an empty slot into an open game that fills itself. */
@@ -19,7 +19,10 @@ export default function Host() {
   const now = useNow(30_000);
   const turfs = useLineUp((s) => s.turfs);
   const lobbies = useLineUp((s) => s.lobbies);
+  const players = useLineUp((s) => s.players);
+  const teams = useLineUp((s) => s.teams);
   const hostLobby = useLineUp((s) => s.hostLobby);
+  const inviteToLobby = useLineUp((s) => s.inviteToLobby);
 
   const options = Object.values(turfs)
     .map((t) => ({ t, m: metres(here.coords, t.coords), free: freeSlots(t, lobbies, now) }))

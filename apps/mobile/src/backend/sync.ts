@@ -460,16 +460,16 @@ export function installBackend() {
     updateProfile: (p) => {
       orig.updateProfile(p);
       server(async () => {
-        // Removing the photo clears it on the server too.
         let photo_url: string | null | undefined = 'photo' in p && !p.photo ? null : undefined;
         if (p.photo && !p.photo.startsWith('https://')) {
-          // A new card photo: into this person's own folder in the public bucket.
           photo_url = (await uploadPhoto('card', p.photo)).publicUrl;
         }
         await api('/api/identity/profile', {
           method: 'PATCH',
           body: { kit: p.kit, number: p.number, area: p.area, position: p.position, availability: p.availability, photo_url },
         });
+        // Swap the data URI for the remote URL so the ~150 KB base64 string can be GC'd.
+        if (typeof photo_url === 'string') orig.updateProfile({ photo: photo_url });
       });
     },
 

@@ -46,4 +46,9 @@ export const reportBody = z.object({
   reason: z.string().trim().min(1, 'Say what’s wrong.').max(500),
 });
 
+export const pushTokenBody = z.object({
+  token: z.string().trim().min(1, 'Missing push token.').max(200),
+  platform: z.enum(['ios', 'android', 'web']),
+});
+
 export const empty = z.object({});

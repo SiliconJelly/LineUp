@@ -71,7 +71,7 @@ export default function Wallet() {
   const [topUp, setTopUp] = useState(false);
 
   const mine = Object.values(members)
-    .filter((m) => m.playerId === ME_ID)
+    .filter((m) => m.playerId === ME_ID && turfs[m.turfId] && plans[m.planId])
     .sort((a, b) => b.paidUntil - a.paidUntil);
   const groups = [...txns]
     .sort((a, b) => b.at - a.at)

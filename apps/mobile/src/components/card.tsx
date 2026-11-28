@@ -158,7 +158,7 @@ export function PlayerCard({
           {/* Photo window */}
           <G clipPath={`url(#${id}p)`}>
             <Path d={WINDOW} fill={lit ? '#141A10' : '#000000'} fillOpacity={lit ? 1 : 0.14} />
-            {player.photo ? <SvgImage href={{ uri: player.photo }} x={30} y={8} width={66} height={66} preserveAspectRatio="xMidYMid slice" /> : null}
+            {player.photo ? <SvgImage key={player.photo} href={player.photo} x={30} y={8} width={66} height={66} preserveAspectRatio="xMidYMid slice" /> : null}
             <Path d={WINDOW} fill={`url(#${id}w)`} />
           </G>
           <Path d={WINDOW} fill="none" stroke={lit ? '#C6F432' : ink} strokeOpacity={lit ? 0.5 : 0.25} strokeWidth={0.6} />

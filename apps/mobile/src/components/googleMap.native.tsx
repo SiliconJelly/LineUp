@@ -196,11 +196,8 @@ function PinMarker({ pin, tint, selected, dark }: { pin: MapPin; tint: string; s
         {pin.kit ? <View style={[styles.kit, { backgroundColor: pin.kit }]} /> : null}
         {pin.icon ? <Icon name={pin.icon} size={12} tint={fg} /> : null}
         {pin.label ? (
-          <View style={{ maxWidth: 120 }}>
-            <Icon name="map-marker" size={0} tint="transparent" />
-            <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center' }}>
-              <MarkerText text={pin.label} color={fg} />
-            </View>
+          <View style={{ maxWidth: 120, minHeight: 16, justifyContent: 'center' }}>
+            <MarkerText text={pin.label} color={fg} />
           </View>
         ) : null}
       </View>

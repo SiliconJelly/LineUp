@@ -25,8 +25,11 @@ export default function TurfDetail() {
   const shares = useLineUp((s) => s.shares);
   const bookings = useLineUp((s) => s.bookings);
   const session = useLineUp((s) => s.session);
+  const players = useLineUp((s) => s.players);
+  const teams = useLineUp((s) => s.teams);
   const book = useLineUp((s) => s.bookSlot);
   const hold = useLineUp((s) => s.holdSlot);
+  const invite = useLineUp((s) => s.inviteToSlot);
   const here = useHere();
   const now = useNow(30_000);
   const toast = useLineUp((s) => s.showToast);
@@ -36,7 +39,12 @@ export default function TurfDetail() {
   const [how, setHow] = useState<How>('split');
   const [format, setFormat] = useState<Format | null>(null);
   const [level, setLevel] = useState<'Casual' | 'Competitive'>('Casual');
+  const [forTeam, setForTeam] = useState(false);
   const [paying, setPaying] = useState<{ shareId: string; slotId: string } | null>(null);
+
+  const me = players[ME_ID];
+  const myTeam = me?.teamIds[0] ? teams[me.teamIds[0]] : undefined;
+  const isCaptain = myTeam?.captainId === ME_ID;
 
   if (!turf) {
     return (
@@ -66,8 +74,13 @@ export default function TurfDetail() {
       goBack();
       return;
     }
-    const r = hold({ turfId: turf.id, night, hour, format: fmt, level, wants: [], note: '' });
+    const r = hold({ turfId: turf.id, night, hour, format: fmt, level, wants: [], note: forTeam && myTeam ? `${myTeam.name} game` : '' });
     if (!r.ok) return toast(r.error);
+    if (forTeam && myTeam) {
+      for (const pid of myTeam.memberIds) {
+        if (pid !== ME_ID) invite(r.slotId, pid);
+      }
+    }
     setPaying({ shareId: r.shareId, slotId: r.slotId });
   };
 
@@ -219,6 +232,18 @@ export default function TurfDetail() {
                   { value: 'Competitive', label: 'Competitive' },
                 ]}
               />
+              {isCaptain && myTeam ? (
+                <Pressable
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: forTeam }}
+                  accessibilityLabel={`Invite ${myTeam.name}`}
+                  onPress={() => { tap(); setForTeam((f) => !f); }}
+                  style={[styles.teamChip, forTeam && { borderColor: color.accent, backgroundColor: color.accentSoft }]}>
+                  <View style={[styles.teamDot, { backgroundColor: myTeam.kit }]} />
+                  <Txt v="label" style={{ flex: 1 }}>{myTeam.name}</Txt>
+                  <Txt v="caption" tint={forTeam ? color.accent : color.inkFaint}>{forTeam ? 'Inviting' : 'Invite team'}</Txt>
+                </Pressable>
+              ) : null}
               <Txt v="caption">If more than {min} join, everyone pays less: the extra comes back as points after kick-off.</Txt>
             </View>
           ) : null}
@@ -294,4 +319,6 @@ const styles = themed(() => StyleSheet.create({
   slotGame: { borderColor: color.accent, backgroundColor: color.accentSoft },
   hostIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.accentSoft, alignItems: 'center', justifyContent: 'center' },
   option: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1.5, borderColor: color.line },
+  teamChip: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: 1.5, borderColor: color.line },
+  teamDot: { width: 14, height: 14, borderRadius: 7 },
 }));

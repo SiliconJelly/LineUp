@@ -18,6 +18,7 @@ export function HeatPitch({ player, width = 300 }: { player: Player; width?: num
   const w = width - pad * 2;
   const ph = h - pad * 2;
   const zones = [...player.heat].sort((a, b) => b.w - a.w);
+  if (!zones.length) return null;
   const where = zones[0].y > 0.65 ? 'the final third' : zones[0].y < 0.35 ? 'their own box' : 'midfield';
   const line = 'rgba(255,255,255,0.85)';
   return (

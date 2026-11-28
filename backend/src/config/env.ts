@@ -79,6 +79,9 @@ export const env = {
     from: str('SMTP_FROM', 'LineUp <noreply@lineup.app>'),
   },
 
+  /** Expo Push API access token (expo.dev → project → credentials). Empty = push disabled. */
+  expoPushToken: str('EXPO_PUSH_ACCESS_TOKEN'),
+
   /** What a scheduler sends (Bearer <this>) to run /api/jobs/*. Empty = jobs can't be run over HTTP. */
   cronSecret: str('CRON_SECRET'),
 } as const;

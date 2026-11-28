@@ -30,6 +30,7 @@ export default function FixtureSetup() {
   }
   const home = teams[m.homeId];
   const away = teams[m.awayId];
+  if (!home || !away) return null;
   const allowed = session?.userId === m.refereeId || (session?.role === 'owner' && session.turfId === m.turfId);
 
   return (
