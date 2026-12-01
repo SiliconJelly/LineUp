@@ -203,7 +203,7 @@ const styles = themed(() =>
     score: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, borderTopWidth: 1, borderBottomWidth: 1, borderColor: color.boardLine },
     scoreNum: { fontFamily: font.display, fontSize: 40, lineHeight: 44, color: color.onBoard },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-    chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.md, minHeight: 36, borderRadius: radius.pill, backgroundColor: color.boardRaised, borderWidth: 1, borderColor: color.boardLine },
+    chip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, minHeight: 36, borderRadius: radius.pill, backgroundColor: color.boardRaised, borderWidth: 1, borderColor: color.boardLine },
     chipValue: { fontFamily: font.display, fontSize: 20, lineHeight: 24, color: color.onBoard },
     refuel: { flexDirection: 'row', alignItems: 'center', minHeight: 196, borderRadius: radius.tile, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
     refuelGlow: { position: 'absolute', left: -40, top: 10, width: 220, height: 220, borderRadius: 110, backgroundColor: '#C6F432', opacity: 0.14 },

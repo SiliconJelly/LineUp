@@ -134,7 +134,7 @@ export function Screen({
       ) : null}
     </>
   );
-  const pad = { paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, gap: space.xl };
+  const pad = { paddingTop: insets.top + space.sm, paddingHorizontal: space.lg, gap: space.lg };
 
   return (
     <View style={{ flex: 1, backgroundColor: bg ?? color.bg }}>
@@ -773,7 +773,7 @@ export function greeting(now = new Date()) {
 }
 
 const styles = themed(() => StyleSheet.create({
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -space.sm, marginBottom: -space.md },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -space.sm, marginBottom: -space.sm },
   footer: {
     position: 'absolute',
     left: 0,
@@ -843,8 +843,8 @@ const styles = themed(() => StyleSheet.create({
     color: color.ink,
   },
   formCell: { width: 22, height: 22, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
-  tile: { flex: 1, flexBasis: 0, minWidth: 0, padding: space.lg, gap: 2 },
-  tileIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginBottom: space.sm },
+  tile: { flex: 1, flexBasis: 0, minWidth: 0, padding: space.md, gap: 2 },
+  tileIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: space.sm },
   sheet: { backgroundColor: color.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet },
   grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: color.lineStrong, marginTop: space.sm },
   sheetHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.lg, paddingRight: space.sm, paddingTop: space.sm, paddingBottom: space.xs },

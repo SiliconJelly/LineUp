@@ -26,8 +26,8 @@ export const ballTab = (title: string) => ({
         alignItems: 'center',
         justifyContent: 'center',
         overflow: 'hidden',
-        borderWidth: 3,
-        borderColor: focused ? color.ink : color.surface,
+        borderWidth: 2.5,
+        borderColor: focused ? color.ink : 'transparent',
       }}>
       <LinearGradient colors={grad.action} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
       <BallMark size={28} ball={color.onAction} panel="#C6F432" />
@@ -54,7 +54,7 @@ export function useTabBarStyle() {
       borderTopRightRadius: 24,
       position: 'absolute' as const,
     },
-    tabBarLabelStyle: { fontFamily: font.bodyMedium, fontSize: 12 },
+    tabBarLabelStyle: { fontFamily: font.bodySemi, fontSize: 12 },
     tabBarBadgeStyle: { backgroundColor: color.live, color: color.onBoard, fontFamily: font.bodySemi, fontSize: 11 },
   } as const;
 }
