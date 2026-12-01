@@ -45,7 +45,7 @@ const phoneKey = (p: string) => p.replace(/\D/g, '').slice(-10);
 function Stage({ art, title, body, children, footer }: { art?: ReactNode; title: string; body?: string; children?: ReactNode; footer?: ReactNode }) {
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ gap: space.xl, paddingBottom: space.xl }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ gap: space.lg, paddingBottom: space.xl }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {art}
         <View style={{ gap: space.sm }}>
           <Txt v="largeTitle" accessibilityRole="header">

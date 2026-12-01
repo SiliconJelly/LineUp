@@ -156,7 +156,7 @@ function MethodStep({ onPhone, onEmail }: { onPhone: () => void; onEmail: () => 
       </Checkbox>
       <ErrorLine text={error} />
       <View style={{ flex: 1 }} />
-      <View style={{ gap: space.sm }}>
+      <View style={{ gap: 6 }}>
         <Button label="Continue with phone" icon="cellphone-message" disabled={!!busy} onPress={() => agreed() && onPhone()} />
         <Button label="Continue with email" icon="email-outline" kind="secondary" disabled={!!busy} onPress={() => agreed() && onEmail()} />
         {social.map((p) => (
@@ -547,7 +547,7 @@ const styles = themed(() =>
     wrap: { flex: 1, paddingHorizontal: space.lg, gap: space.lg, width: '100%', maxWidth: 520, alignSelf: 'center' },
     top: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 },
     brand: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-    hero: { fontFamily: font.bodyBold, fontSize: 38, lineHeight: 42, letterSpacing: -1, color: color.ink },
+    hero: { fontFamily: font.bodyBold, fontSize: 40, lineHeight: 44, letterSpacing: -1, color: color.ink },
     link: { textDecorationLine: 'underline' },
   }),
 );
