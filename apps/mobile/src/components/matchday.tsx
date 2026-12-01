@@ -199,7 +199,7 @@ const styles = themed(() =>
     top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
     liveRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 1 },
     dot: { width: 8, height: 8, borderRadius: 4 },
-    clock: { fontFamily: font.display, fontSize: 76, lineHeight: 78, color: '#C6F432', fontVariant: ['tabular-nums'], letterSpacing: 1 },
+    clock: { fontFamily: font.display, fontSize: 76, lineHeight: 82, color: '#C6F432', fontVariant: ['tabular-nums'], letterSpacing: 1 },
     score: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, borderTopWidth: 1, borderBottomWidth: 1, borderColor: color.boardLine },
     scoreNum: { fontFamily: font.display, fontSize: 40, lineHeight: 44, color: color.onBoard },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
