@@ -185,8 +185,8 @@ export function PlayerCard({
 
       {/* Rating, position, nation, team */}
       <View style={[at(5, 9), { width: 26 * k, alignItems: 'center', gap: 1.2 * k }]}>
-        <Text style={{ fontFamily: font.display, fontSize: 21 * k, lineHeight: 22 * k, color: accent }}>{card.ovr}</Text>
-        <Text style={{ fontFamily: font.bodyBold, fontSize: 7 * k, lineHeight: 8.5 * k, color: ink }}>{player.position}</Text>
+        <Text style={{ fontFamily: font.display, fontSize: 26 * k, lineHeight: 28 * k, color: accent }}>{card.ovr}</Text>
+        <Text style={{ fontFamily: font.displayMedium, fontSize: 8.5 * k, lineHeight: 10 * k, color: ink }}>{player.position}</Text>
         <View style={{ height: Math.max(1, 0.3 * k), width: 11 * k, backgroundColor: ink, opacity: 0.35, marginVertical: 1.2 * k }} />
         <Flag w={10 * k} />
         <View style={{ height: 1.5 * k }} />
@@ -194,7 +194,7 @@ export function PlayerCard({
       </View>
 
       {/* Name */}
-      <View style={[at(6, compact ? 82 : 77), { width: 88 * k, alignItems: 'center' }]}>
+      <View style={[at(6, compact ? 82 : 78), { width: 88 * k, alignItems: 'center' }]}>
         <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: font.display, fontSize: (compact ? 15 : 12) * k, lineHeight: (compact ? 17 : 13.5) * k, color: ink, letterSpacing: 0.4 * k }}>
           {(compact ? player.name.split(' ')[0] : player.name).toUpperCase()}
         </Text>
@@ -203,13 +203,13 @@ export function PlayerCard({
 
       {/* Six attributes, two columns */}
       {!compact ? (
-        <View style={[at(12, 93.5), { width: 76 * k, flexDirection: 'row' }]}>
+        <View style={[at(10, 94), { width: 80 * k, flexDirection: 'row' }]}>
           {[0, 1].map((col) => (
-            <View key={col} style={{ flex: 1, gap: 0.2 * k, alignItems: 'center', borderLeftWidth: col ? Math.max(1, 0.3 * k) : 0, borderColor: ink === '#FFFFFF' ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.2)' }}>
+            <View key={col} style={{ flex: 1, gap: 0, alignItems: 'center', borderLeftWidth: col ? Math.max(1, 0.3 * k) : 0, borderColor: ink === '#FFFFFF' ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.2)' }}>
               {card.attrs.slice(col * 3, col * 3 + 3).map((a) => (
-                <View key={a.key} style={{ flexDirection: 'row', alignItems: 'baseline', gap: 2.4 * k, width: 30 * k }}>
-                  <Text style={{ fontFamily: font.display, fontSize: 9 * k, lineHeight: 10.2 * k, color: ink, minWidth: 11 * k, fontVariant: ['tabular-nums'] }}>{a.value}</Text>
-                  <Text style={{ fontFamily: font.bodySemi, fontSize: 5.6 * k, color: ink, opacity: 0.8 }}>{a.key}</Text>
+                <View key={a.key} style={{ flexDirection: 'row', alignItems: 'baseline', gap: 2.4 * k, width: 30 * k, paddingVertical: 0.4 * k }}>
+                  <Text style={{ fontFamily: font.display, fontSize: 10.5 * k, lineHeight: 12 * k, color: ink, minWidth: 13 * k, fontVariant: ['tabular-nums'] }}>{a.value}</Text>
+                  <Text style={{ fontFamily: font.bodySemi, fontSize: 6.2 * k, color: ink, opacity: 0.8 }}>{a.key}</Text>
                 </View>
               ))}
             </View>
