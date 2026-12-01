@@ -235,8 +235,8 @@ export const mapPalettes = { dark: mapDark, light: mapLight } as const;
 
 export const font = {
   /** Big moments: ratings, scores, balances, the clock. Condensed like a stadium board. */
-  display: 'BigShouldersDisplay_800ExtraBold',
-  displayMedium: 'BigShouldersDisplay_600SemiBold',
+  display: 'Teko_700Bold',
+  displayMedium: 'Teko_500Medium',
   /** Anek Bangla carries Latin and Bangla script in one modern grotesque. */
   body: 'AnekBangla_400Regular',
   bodyMedium: 'AnekBangla_500Medium',

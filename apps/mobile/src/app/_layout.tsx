@@ -5,7 +5,7 @@ import {
   AnekBangla_700Bold,
   useFonts,
 } from '@expo-google-fonts/anek-bangla';
-import { BigShouldersDisplay_600SemiBold, BigShouldersDisplay_800ExtraBold } from '@expo-google-fonts/big-shoulders-display';
+import { Teko_500Medium, Teko_700Bold } from '@expo-google-fonts/teko';
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider, usePathname, type ErrorBoundaryProps, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -118,8 +118,8 @@ export default function RootLayout() {
     AnekBangla_500Medium,
     AnekBangla_600SemiBold,
     AnekBangla_700Bold,
-    BigShouldersDisplay_600SemiBold,
-    BigShouldersDisplay_800ExtraBold,
+    Teko_500Medium,
+    Teko_700Bold,
   });
   const hydrated = useHydrated();
   const session = useLineUp((s) => s.session);

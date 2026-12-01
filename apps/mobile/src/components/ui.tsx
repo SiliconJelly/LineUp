@@ -75,8 +75,8 @@ const variants = themed(() => ({
   dim: { fontFamily: font.body, fontSize: size.body, lineHeight: 24, color: color.inkDim },
   label: { fontFamily: font.bodyMedium, fontSize: size.label, lineHeight: 20, color: color.inkDim },
   caption: { fontFamily: font.body, fontSize: size.caption, lineHeight: 18, color: color.inkFaint },
-  numeral: { fontFamily: font.display, fontSize: size.numeral, lineHeight: 32, color: color.ink, fontVariant: ['tabular-nums'] },
-  score: { fontFamily: font.display, fontSize: size.score, lineHeight: size.score + 4, color: color.ink, fontVariant: ['tabular-nums'] },
+  numeral: { fontFamily: font.display, fontSize: size.numeral, lineHeight: 34, color: color.ink, fontVariant: ['tabular-nums'] },
+  score: { fontFamily: font.display, fontSize: size.score, lineHeight: size.score + 8, color: color.ink, fontVariant: ['tabular-nums'] },
 }) satisfies Record<string, TextStyle>);
 
 export type TxtVariant = 'largeTitle' | 'title' | 'headline' | 'body' | 'dim' | 'label' | 'caption' | 'numeral' | 'score';
