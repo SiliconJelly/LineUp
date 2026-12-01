@@ -227,7 +227,7 @@ const styles = themed(() => StyleSheet.create({
   balance: {
     fontFamily: font.display,
     fontSize: 72,
-    lineHeight: 78,
+    lineHeight: 74,
     color: color.ink,
     fontVariant: ["tabular-nums"],
   },

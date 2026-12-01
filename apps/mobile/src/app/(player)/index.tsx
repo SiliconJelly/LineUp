@@ -236,7 +236,7 @@ export default function Home() {
           <FormStrip form={card.form} />
           <Pressable accessibilityRole="button" accessibilityLabel={`${balance} points. Opens your points`} onPress={() => router.push('/wallet')} style={styles.balance}>
             <Art kind="coin" size={26} />
-            <Txt v="headline" style={{ fontFamily: font.display, fontSize: 22, lineHeight: 26 }}>
+            <Txt v="headline" style={{ fontFamily: font.display, fontSize: 22, lineHeight: 26, letterSpacing: 0.5 }}>
               {balance.toLocaleString('en-IN')}
             </Txt>
             <Txt v="caption">points</Txt>
@@ -323,7 +323,7 @@ export default function Home() {
 const styles = themed(() => StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.sm },
   hero: { flexDirection: 'row', alignItems: 'center', gap: space.xl, paddingVertical: space.lg, marginHorizontal: -space.lg, paddingHorizontal: space.lg },
-  ovr: { fontFamily: font.display, fontSize: 64, lineHeight: 66, color: color.ink },
+  ovr: { fontFamily: font.display, fontSize: 64, lineHeight: 64, color: color.ink },
   balance: {
     flexDirection: 'row',
     alignItems: 'center',
