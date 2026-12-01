@@ -445,7 +445,7 @@ export function GameTile({ lobby, from, now }: { lobby: Lobby; from: LatLng; now
       }}
       style={({ pressed }) => [styles.tile, pressed && { transform: [{ scale: 0.97 }] }]}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
-        <Txt v="headline" style={{ fontFamily: font.display, fontSize: 30, lineHeight: 32 }}>
+        <Txt v="headline" style={{ fontFamily: font.display, fontSize: 30, lineHeight: 34 }}>
           {hourLabel(lobby.hour)}
         </Txt>
         <Txt v="caption">{when === hourLabel(lobby.hour) ? 'Tonight' : when}</Txt>
