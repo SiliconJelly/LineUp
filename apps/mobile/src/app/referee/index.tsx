@@ -37,7 +37,7 @@ function Assignment({ time, title, subtitle, game, onPress }: { time: string; ti
       }}
       style={({ pressed }) => [styles.card, pressed && { transform: [{ scale: 0.98 }] }]}>
       <View style={styles.time}>
-        <Txt style={{ fontFamily: font.display, fontSize: 30, lineHeight: 32, color: color.onBoard }}>{time}</Txt>
+        <Txt style={{ fontFamily: font.display, fontSize: 30, lineHeight: 34, color: color.onBoard }}>{time}</Txt>
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <Txt v="headline" numberOfLines={1}>
