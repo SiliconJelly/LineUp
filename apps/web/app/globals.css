@@ -1,0 +1,248 @@
+@import "tailwindcss";
+
+/* ── Floodlit tokens — dark default, light via class or media ── */
+
+:root {
+  --bg: #0B0D0C;
+  --surface: #161A18;
+  --surface-alt: #212622;
+  --glass: rgba(22, 26, 24, 0.78);
+  --glass-line: rgba(255, 255, 255, 0.09);
+  --ink: #F4F7F2;
+  --ink-dim: #BAC3B8;
+  --ink-faint: #8C968A;
+  --line: rgba(244, 247, 242, 0.09);
+  --line-strong: rgba(244, 247, 242, 0.22);
+  --accent: #C6F432;
+  --on-accent: #0B0D0C;
+  --accent-soft: rgba(198, 244, 50, 0.14);
+  --on-action: #0B0D0C;
+  --action-from: #DBFF5C;
+  --action-to: #A8E01F;
+  --go: #4ADE9A;
+  --go-soft: rgba(74, 222, 154, 0.14);
+  --live: #FF5C6C;
+  --live-soft: rgba(255, 92, 108, 0.16);
+  --warn: #FFB547;
+  --warn-soft: rgba(255, 181, 71, 0.15);
+  --scrim: rgba(3, 4, 3, 0.74);
+
+  --radius-md: 14px;
+  --radius-card: 24px;
+  --radius-pill: 999px;
+
+  color-scheme: dark;
+}
+
+.light {
+  --bg: #F4F6EF;
+  --surface: #FFFFFF;
+  --surface-alt: #E9EDE2;
+  --glass: rgba(255, 255, 255, 0.8);
+  --glass-line: rgba(14, 17, 12, 0.08);
+  --ink: #0E110C;
+  --ink-dim: #454C40;
+  --ink-faint: #5F6759;
+  --line: rgba(14, 17, 12, 0.09);
+  --line-strong: rgba(14, 17, 12, 0.2);
+  --accent: #3F6B00;
+  --on-accent: #FFFFFF;
+  --accent-soft: rgba(110, 170, 0, 0.13);
+  --on-action: #0B0D0C;
+  --action-from: #D4FA4A;
+  --action-to: #A3D91A;
+  --go: #0B7A4B;
+  --go-soft: rgba(11, 122, 75, 0.11);
+  --live: #D7263D;
+  --live-soft: #FDE8EB;
+  --warn: #9A5006;
+  --warn-soft: #FFF1DE;
+  --scrim: rgba(14, 17, 12, 0.42);
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not(.dark) {
+    --bg: #F4F6EF;
+    --surface: #FFFFFF;
+    --surface-alt: #E9EDE2;
+    --glass: rgba(255, 255, 255, 0.8);
+    --glass-line: rgba(14, 17, 12, 0.08);
+    --ink: #0E110C;
+    --ink-dim: #454C40;
+    --ink-faint: #5F6759;
+    --line: rgba(14, 17, 12, 0.09);
+    --line-strong: rgba(14, 17, 12, 0.2);
+    --accent: #3F6B00;
+    --on-accent: #FFFFFF;
+    --accent-soft: rgba(110, 170, 0, 0.13);
+    --on-action: #0B0D0C;
+    --action-from: #D4FA4A;
+    --action-to: #A3D91A;
+    --go: #0B7A4B;
+    --go-soft: rgba(11, 122, 75, 0.11);
+    --live: #D7263D;
+    --live-soft: #FDE8EB;
+    --warn: #9A5006;
+    --warn-soft: #FFF1DE;
+    --scrim: rgba(14, 17, 12, 0.42);
+
+    color-scheme: light;
+  }
+}
+
+/* ── Tailwind v4 theme — maps Floodlit vars to utility classes ── */
+
+@theme {
+  --color-background: var(--bg);
+  --color-foreground: var(--ink);
+  --color-surface: var(--surface);
+  --color-surface-alt: var(--surface-alt);
+  --color-glass: var(--glass);
+  --color-glass-line: var(--glass-line);
+  --color-ink: var(--ink);
+  --color-dim: var(--ink-dim);
+  --color-faint: var(--ink-faint);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-action: var(--on-action);
+  --color-action-from: var(--action-from);
+  --color-action-to: var(--action-to);
+  --color-go: var(--go);
+  --color-go-soft: var(--go-soft);
+  --color-live: var(--live);
+  --color-live-soft: var(--live-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-scrim: var(--scrim);
+
+  --font-display: 'Teko', sans-serif;
+  --font-body: 'Anek Bangla', sans-serif;
+
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-card: 24px;
+  --radius-pill: 999px;
+
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 12px;
+  --spacing-lg: 16px;
+  --spacing-xl: 24px;
+  --spacing-2xl: 32px;
+  --spacing-3xl: 48px;
+}
+
+/* ── Base ── */
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+  body {
+    font-family: var(--font-body);
+    font-weight: 400;
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--ink);
+    background: var(--bg);
+    min-height: 100vh;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+}
+
+/* ── Domain components (not migrated to Tailwind) ── */
+
+@layer components {
+  .slot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: var(--spacing-md) var(--spacing-lg);
+    border-radius: var(--radius-md);
+    border: 1.5px solid var(--line);
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-weight: 500;
+    transition: border-color 0.15s, background 0.15s;
+    cursor: default;
+  }
+  .slot-free {
+    border-color: var(--accent);
+    color: var(--accent);
+    cursor: pointer;
+  }
+  .slot-free:hover { background: var(--accent-soft); }
+  .slot-taken {
+    border-color: var(--line);
+    color: var(--ink-faint);
+    opacity: 0.5;
+  }
+
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .backdrop-blob {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(120px);
+    opacity: 0.3;
+    animation: drift 18s ease-in-out infinite alternate;
+  }
+
+  .field-lines {
+    position: absolute;
+    inset: 0;
+    opacity: 0.04;
+    pointer-events: none;
+  }
+  .field-lines::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: var(--ink);
+  }
+  .field-lines::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 200px;
+    height: 200px;
+    border: 1px solid var(--ink);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+  }
+}
+
+@keyframes drift {
+  0% { transform: translate(0, 0) scale(1); }
+  100% { transform: translate(20px, -15px) scale(1.05); }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-16px); }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}

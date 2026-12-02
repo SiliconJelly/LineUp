@@ -79,3 +79,6 @@ export const jobsLimiter = limit(MIN, 30, 'Too many job runs. Wait a minute.', i
  * a ceiling well above what one person does, even a referee running a game.
  */
 export const apiLimiter = limit(MIN, 300, 'Too many requests. Wait a moment and try again.');
+
+/** Public (unauthenticated) endpoints: tighter, IP-only. */
+export const publicApiLimiter = limit(MIN, 60, 'Too many requests. Wait a moment and try again.', ip);

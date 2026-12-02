@@ -11,7 +11,7 @@ import { pinoHttp } from 'pino-http';
 import { env } from './config/env.js';
 import { identify } from './middleware/auth.js';
 import { errorHandler, notFound } from './middleware/error.js';
-import { apiLimiter } from './middleware/rateLimit.js';
+import { apiLimiter, publicApiLimiter } from './middleware/rateLimit.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { gamesRoutes } from './modules/games/games.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
@@ -21,6 +21,7 @@ import { jobsRoutes } from './modules/jobs/jobs.routes.js';
 import { matchmakingRoutes } from './modules/matchmaking/matchmaking.routes.js';
 import { paymentsRoutes } from './modules/payments/payments.routes.js';
 import { shopRoutes } from './modules/shop/shop.routes.js';
+import { publicRoutes } from './modules/public/public.routes.js';
 import { turfsRoutes } from './modules/turfs/turfs.routes.js';
 import { walletRoutes } from './modules/wallet/wallet.routes.js';
 import { worldRoutes } from './modules/world/world.routes.js';
@@ -66,6 +67,7 @@ export function createApp(): Express {
   app.use(identify);
 
   // Modules. Each owns its slice; add the next one with one more line.
+  app.use('/api/public', publicApiLimiter, publicRoutes);
   app.use('/health', healthRoutes);
   app.use('/api/auth', authRoutes);
   app.use('/api/payments', paymentsRoutes);
