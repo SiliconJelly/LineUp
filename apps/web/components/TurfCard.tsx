@@ -11,7 +11,7 @@ export function TurfCard({ turf, slots }: { turf: Turf; slots?: Slot[] }) {
   const freeHours = turfSlots.filter((s) => !s.taken).map((s) => s.hour);
 
   return (
-    <Card asChild>
+    <Card asChild data-turf-id={turf.id}>
       <Link href={`/turfs/${turf.id}`} className="flex flex-col gap-lg no-underline text-ink hover:no-underline">
         <div className="flex justify-between items-start gap-md">
           <div>

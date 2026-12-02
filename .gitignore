@@ -50,3 +50,9 @@ example
 # generated native folders (CNG — live under apps/mobile in the monorepo)
 ios/
 android/
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
