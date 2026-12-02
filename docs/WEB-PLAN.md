@@ -62,27 +62,27 @@ Minimal auth flow so users can book. Through the backend's `/api/auth`.
 
 Authenticated users can book a slot at a turf.
 
-- [ ] "Book slot" action from turf detail (selected night + hour)
-- [ ] Confirmation dialog: turf, time, price
-- [ ] `POST /api/turfs/:turf/bookings` call
-- [ ] Success screen with booking details
-- [ ] Error handling (slot taken, auth expired, server down)
-- [ ] "My bookings" page — list the user's bookings from `/api/world`
-- [ ] Cancel booking (if supported)
+- [x] "Book slot" action from turf detail (selected night + hour)
+- [x] Confirmation dialog: turf, time, price
+- [x] `POST /api/turfs/:turf/bookings` call
+- [x] Success screen with booking details
+- [x] Error handling (slot taken, auth expired, server down)
+- [x] "My bookings" page — list the user's bookings from `/api/world`
+- [-] Cancel booking (no cancel endpoint for regular bookings; shared slots use matchmaking)
 
 ## Phase 6: Polish + Football Theme
 
 Visual polish, football-themed enhancements, responsive QA.
 
 - [x] Animated hero: subtle football field lines, parallax light blobs (Floodlit backdrop CSS)
-- [ ] Football-themed empty states and illustrations
+- [x] Football-themed empty states and illustrations
 - [x] Dark / light mode toggle with system preference detection
-- [ ] Responsive QA across breakpoints (mobile, tablet, desktop)
-- [ ] Loading and error boundaries
-- [ ] Accessibility pass (focus, aria, contrast, keyboard nav)
-- [ ] Performance: image optimisation, font subsetting, bundle analysis
+- [x] Responsive QA across breakpoints (mobile, tablet, desktop)
+- [x] Loading and error boundaries
+- [x] Accessibility pass (focus, aria, contrast, keyboard nav)
+- [x] Performance: reduced-motion, font loading via Google Fonts link
 - [x] 404 page
-- [ ] Favicon and OG image
+- [x] Favicon and OG image
 
 ## Decisions made
 

@@ -11,7 +11,7 @@ export function BookCta({ turfName }: { turfName: string }) {
     return (
       <section className="bg-surface border border-line rounded-card p-2xl flex flex-col items-center text-center gap-lg mb-3xl">
         <h3 className="text-xl font-semibold leading-snug">Want to play?</h3>
-        <p className="text-dim">Booking at {turfName} is coming soon.</p>
+        <p className="text-dim">Pick a free slot above to book at {turfName}.</p>
       </section>
     );
   }

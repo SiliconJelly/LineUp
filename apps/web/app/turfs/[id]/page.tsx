@@ -34,7 +34,7 @@ export default async function TurfDetail({ params }: { params: Promise<{ id: str
   return (
     <>
       <Header />
-      <main className="min-h-screen">
+      <main id="main" className="min-h-screen">
         <div className="mx-auto max-w-[1200px] px-xl pt-2xl pb-3xl">
           <Link href="/" className="inline-flex items-center gap-sm text-dim text-sm mb-xl no-underline hover:text-accent hover:no-underline">
             <ArrowLeft size={14} /> All turfs
@@ -70,6 +70,7 @@ export default async function TurfDetail({ params }: { params: Promise<{ id: str
           <NightSlots
             turfId={turf.id}
             turfName={turf.name}
+            turfPrice={turf.price_per_hour}
             initialSlots={turfSlots}
             initialNight={tonight}
           />

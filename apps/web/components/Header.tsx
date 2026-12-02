@@ -31,6 +31,9 @@ export function Header() {
           </Link>
           {user ? (
             <div className="flex items-center gap-md">
+              <Link href="/bookings" className="text-dim font-medium text-[0.9375rem] no-underline hover:text-ink hover:no-underline transition-colors hidden sm:inline">
+                My bookings
+              </Link>
               <span className="text-sm text-dim hidden sm:inline">
                 {profile?.name ?? user.email ?? user.phone ?? 'Player'}
               </span>

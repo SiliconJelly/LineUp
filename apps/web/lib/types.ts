@@ -62,3 +62,25 @@ export interface MeResponse {
   user: PublicUser;
   profile: Profile | null;
 }
+
+export interface Booking {
+  id: string;
+  turf_id: string;
+  night: string;
+  hour: number;
+  label: string;
+  paid: boolean;
+  mode: string;
+  status: string;
+  booked_by: string;
+  team_id: string | null;
+  referee_id: string | null;
+  created_at: string;
+}
+
+export interface WorldResponse {
+  night: string;
+  turfs: Turf[];
+  bookings: Booking[];
+  profiles: { id: string; name: string; role: string }[];
+}

@@ -32,6 +32,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         />
       </head>
       <body>
+        <a href="#main" className="skip-link">Skip to content</a>
         <div className="backdrop" aria-hidden="true">
           <div className="backdrop-blob" style={{ background: '#1D4ED8', width: '50vw', height: '50vw', top: '-10%', right: '-5%' }} />
           <div className="backdrop-blob" style={{ background: '#A8E01F', width: '40vw', height: '40vw', top: '15%', left: '-10%', animationDelay: '-5s' }} />

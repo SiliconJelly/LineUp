@@ -1,4 +1,4 @@
-import type { AuthSession, SignedIn, MeResponse } from './types';
+import type { AuthSession, SignedIn, MeResponse, WorldResponse } from './types';
 
 const BASE = process.env.NEXT_PUBLIC_API_BASE ?? 'http://localhost:8080';
 
@@ -46,6 +46,14 @@ export const submitOnboarding = (token: string, body: {
   area?: string | null;
   position?: string | null;
 }) => post<{ created: boolean }>('/api/auth/onboarding', body, token);
+
+// ── Booking + World ──
+
+export const bookSlot = (token: string, turfId: string, night: string, hour: number) =>
+  post<{ id: string }>(`/api/turfs/${turfId}/bookings`, { night, hour }, token);
+
+export const fetchWorld = (token: string, night: string) =>
+  get<WorldResponse>(`/api/world?night=${night}`, token);
 
 // ── Token storage (memory + localStorage backup) ──
 

@@ -107,7 +107,7 @@ export default function Home() {
   return (
     <>
       <Header />
-      <main>
+      <main id="main">
         {/* Hero */}
         <section className="relative overflow-hidden pt-[120px] pb-[80px] max-md:pt-[80px] max-md:pb-[48px]">
           <div className="mx-auto max-w-[1200px] px-xl flex items-center justify-between gap-3xl relative max-md:flex-col max-md:text-center max-md:items-center">

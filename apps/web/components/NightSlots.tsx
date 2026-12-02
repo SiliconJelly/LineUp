@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { Slot } from '@/lib/types';
 import { hourLabel } from '@/lib/api';
+import { useSession } from '@/components/AuthProvider';
+import { BookingDialog } from '@/components/BookingDialog';
 
 const BASE = process.env.NEXT_PUBLIC_API_BASE ?? 'http://localhost:8080';
 
@@ -32,15 +34,18 @@ function nightsFromToday(): { key: string; label: string }[] {
 interface Props {
   turfId: string;
   turfName: string;
+  turfPrice: number;
   initialSlots: Slot[];
   initialNight: string;
 }
 
-export function NightSlots({ turfId, turfName, initialSlots, initialNight }: Props) {
+export function NightSlots({ turfId, turfName, turfPrice, initialSlots, initialNight }: Props) {
   const nights = nightsFromToday();
   const [selected, setSelected] = useState(initialNight);
   const [slots, setSlots] = useState(initialSlots);
   const [loading, setLoading] = useState(false);
+  const [bookingHour, setBookingHour] = useState<number | null>(null);
+  const { user, profile } = useSession();
 
   const fetchSlots = useCallback(async (night: string) => {
     setLoading(true);
@@ -62,18 +67,29 @@ export function NightSlots({ turfId, turfName, initialSlots, initialNight }: Pro
   }, [selected, initialNight, initialSlots, fetchSlots]);
 
   const freeCount = slots.filter((s) => !s.taken).length;
+  const signedIn = !!(user && profile);
+
+  function handleSlotClick(hour: number) {
+    setBookingHour(hour);
+  }
+
+  function handleClose() {
+    setBookingHour(null);
+    fetchSlots(selected);
+  }
 
   return (
     <section className="mb-3xl">
       <div className="flex items-center justify-between gap-lg mb-lg max-sm:flex-col max-sm:items-start max-sm:gap-md">
         <h2 className="text-xl font-semibold leading-snug">
-          {selected === initialNight ? "Tonight’s slots" : `Slots for ${nights.find((n) => n.key === selected)?.label}`}
+          {selected === initialNight ? "Tonight's slots" : `Slots for ${nights.find((n) => n.key === selected)?.label}`}
         </h2>
-        <div className="flex gap-sm">
+        <div className="flex gap-sm" role="group" aria-label="Pick a night">
           {nights.map((n) => (
             <button
               key={n.key}
               onClick={() => setSelected(n.key)}
+              aria-pressed={n.key === selected}
               className={`px-lg py-xs rounded-pill text-sm font-medium border transition-colors cursor-pointer ${
                 n.key === selected
                   ? 'bg-accent text-on-accent border-accent'
@@ -89,25 +105,52 @@ export function NightSlots({ turfId, turfName, initialSlots, initialNight }: Pro
       <p className="text-[0.8125rem] text-faint mb-xl">
         {loading
           ? 'Loading…'
-          : `${freeCount} of ${slots.length} slots free. Sign in to book.`}
+          : signedIn
+            ? `${freeCount} of ${slots.length} slots free. Tap a free slot to book.`
+            : `${freeCount} of ${slots.length} slots free. Sign in to book.`}
       </p>
 
       {slots.length === 0 && !loading ? (
-        <p className="text-dim">No slot data available.</p>
+        <div className="flex flex-col items-center py-3xl gap-lg text-center">
+          <svg width="48" height="48" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+            <circle cx="24" cy="24" r="20" stroke="var(--ink-faint)" strokeWidth="2" strokeDasharray="4 3" />
+            <path d="M18 24h12M24 18v12" stroke="var(--ink-faint)" strokeWidth="2" strokeLinecap="round" />
+          </svg>
+          <p className="text-dim">No slot data available for this night.</p>
+        </div>
       ) : (
-        <div className={`grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-md max-md:grid-cols-[repeat(auto-fill,minmax(80px,1fr))] ${loading ? 'opacity-50 pointer-events-none' : ''}`}>
+        <div
+          className={`grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-md max-md:grid-cols-[repeat(auto-fill,minmax(80px,1fr))] ${loading ? 'opacity-50 pointer-events-none' : ''}`}
+          role="list"
+          aria-label="Slot times"
+        >
           {slots.map((s) => (
-            <div
+            <button
               key={s.hour}
+              role="listitem"
+              disabled={s.taken || loading}
+              onClick={() => !s.taken && handleSlotClick(s.hour)}
               className={`slot ${s.taken ? 'slot-taken' : 'slot-free'}`}
+              aria-label={`${hourLabel(s.hour)}, ${s.taken ? 'taken' : 'free'}`}
             >
               <span>{hourLabel(s.hour)}</span>
               <span className="text-xs font-body font-medium">
                 {s.taken ? 'Taken' : 'Free'}
               </span>
-            </div>
+            </button>
           ))}
         </div>
+      )}
+
+      {bookingHour !== null && (
+        <BookingDialog
+          turfId={turfId}
+          turfName={turfName}
+          night={selected}
+          hour={bookingHour}
+          price={turfPrice}
+          onClose={handleClose}
+        />
       )}
     </section>
   );
