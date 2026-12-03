@@ -5,10 +5,10 @@ import { AuthProvider } from '@/components/AuthProvider';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'LineUp — Football at Dhaka turfs',
+  title: 'LineUp - Football at Dhaka turfs',
   description: 'Find a turf, check tonight\'s slots, and book your game. Football at Dhaka\'s best turfs.',
   openGraph: {
-    title: 'LineUp — Football at Dhaka turfs',
+    title: 'LineUp - Football at Dhaka turfs',
     description: 'Find a turf, check tonight\'s slots, and book your game.',
     type: 'website',
   },

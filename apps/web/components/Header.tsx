@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { useSession } from '@/components/AuthProvider';
+import { NavSearch } from '@/components/NavSearch';
 import { LogOut } from 'lucide-react';
 
 export function Header() {
@@ -17,16 +18,17 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-100 bg-glass backdrop-blur-[16px] border-b border-glass-line">
-      <div className="mx-auto max-w-[1200px] px-xl flex items-center justify-between h-16">
-        <Link href="/" className="flex items-center gap-2.5 no-underline text-ink hover:no-underline">
+      <div className="mx-auto max-w-[1200px] px-xl flex items-center justify-between h-16 gap-lg">
+        <Link href="/" className="flex items-center gap-2.5 no-underline text-ink hover:no-underline shrink-0">
           <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
             <rect width="32" height="32" rx="8" fill="var(--accent)" />
             <text x="6" y="24" fontFamily="var(--font-display)" fontWeight="700" fontSize="22" fill="var(--on-accent)">L</text>
           </svg>
           <span className="font-body font-bold text-xl tracking-tight">LineUp</span>
         </Link>
-        <nav className="flex items-center gap-xl">
-          <Link href="/#turfs" className="text-dim font-medium text-[0.9375rem] no-underline hover:text-ink hover:no-underline transition-colors">
+        <NavSearch />
+        <nav className="flex items-center gap-lg">
+          <Link href="/#turfs" className="text-dim font-medium text-[0.9375rem] no-underline hover:text-ink hover:no-underline transition-colors hidden sm:inline">
             Turfs
           </Link>
           {user ? (

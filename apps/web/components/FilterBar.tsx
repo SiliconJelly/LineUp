@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Search, X } from 'lucide-react';
 import type { Turf, Slot, Format } from '@/lib/types';
 import { TurfCard } from './TurfCard';
@@ -16,6 +16,12 @@ export function FilteredTurfGrid({ turfs, slots }: { turfs: Turf[]; slots: Slot[
   const [formats, setFormats] = useState<Set<Format>>(new Set());
   const [rooftop, setRooftop] = useState(false);
   const [sort, setSort] = useState<SortKey>('rating');
+
+  useEffect(() => {
+    const handler = (e: Event) => setSearch((e as CustomEvent<string>).detail);
+    window.addEventListener('lineup:search', handler);
+    return () => window.removeEventListener('lineup:search', handler);
+  }, []);
 
   const areas = useMemo(() => [...new Set(turfs.map((t) => t.area))].sort(), [turfs]);
 

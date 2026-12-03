@@ -26,7 +26,7 @@ if (Platform.OS === 'android') {
     name: 'LineUp',
     importance: Notifications.AndroidImportance.HIGH,
     sound: 'default',
-  });
+  }).catch(() => {});
 }
 
 let asked = false;

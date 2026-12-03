@@ -7,7 +7,7 @@ interface Props {
 }
 
 export function MapEmbed({ lat, lng, name }: Props) {
-  const key = process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY;
+  const key = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
   if (!key) return null;
 
   const q = encodeURIComponent(name);

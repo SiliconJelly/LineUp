@@ -32,32 +32,32 @@ export function TurfCard({ turf, slots }: { turf: Turf; slots?: Slot[] }) {
           {turf.amenities.slice(0, 3).map((a) => <Badge key={a}>{a}</Badge>)}
         </div>
 
-        <div className="flex justify-between items-end gap-md mt-auto pt-md border-t border-line">
-          <div className="flex items-baseline gap-1">
-            <span className="font-display font-bold text-[1.75rem] leading-none">{taka(turf.price_per_hour)}</span>
-            <span className="text-[0.8125rem] text-faint">/hour</span>
-          </div>
-          <div className="flex flex-col items-end gap-1">
+        <div className="flex flex-col gap-md mt-auto pt-md border-t border-line">
+          <div className="flex justify-between items-end gap-md">
+            <div className="flex items-baseline gap-1">
+              <span className="font-display font-bold text-[1.75rem] leading-none">{taka(turf.price_per_hour)}</span>
+              <span className="text-[0.8125rem] text-faint">/hour</span>
+            </div>
             {freeCount > 0 ? (
-              <>
-                <span className="text-go font-semibold text-sm">{freeCount} free tonight</span>
-                <div className="flex gap-1">
-                  {freeHours.slice(0, 4).map((h) => (
-                    <span key={h} className="text-xs font-medium px-sm py-0.5 rounded-pill bg-accent-soft text-accent">
-                      {hourLabel(h)}
-                    </span>
-                  ))}
-                  {freeHours.length > 4 && (
-                    <span className="text-xs font-medium px-sm py-0.5 rounded-pill bg-accent-soft text-accent">
-                      +{freeHours.length - 4}
-                    </span>
-                  )}
-                </div>
-              </>
+              <span className="text-go font-semibold text-sm">{freeCount} free tonight</span>
             ) : turfSlots.length > 0 ? (
               <span className="text-faint text-sm">Full tonight</span>
             ) : null}
           </div>
+          {freeCount > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {freeHours.slice(0, 4).map((h) => (
+                <span key={h} className="text-xs font-medium px-sm py-1 rounded-pill bg-accent-soft text-accent">
+                  {hourLabel(h)}
+                </span>
+              ))}
+              {freeHours.length > 4 && (
+                <span className="text-xs font-medium px-sm py-1 rounded-pill bg-accent-soft text-accent">
+                  +{freeHours.length - 4}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </Link>
     </Card>
