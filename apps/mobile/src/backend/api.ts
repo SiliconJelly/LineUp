@@ -75,8 +75,8 @@ export const seg = (id: string) => encodeURIComponent(id);
  * Uploads a photo the backend has made room for (POST /api/identity/uploads):
  * the bytes go straight to storage at a one-time URL, in your own folder.
  */
-export async function uploadPhoto(kind: 'card' | 'nid_front' | 'nid_back' | 'selfie' | 'licence', uri: string) {
-  const bucket = kind === 'card' ? 'avatars' : 'kyc';
+export async function uploadPhoto(kind: 'card' | 'turf' | 'nid_front' | 'nid_back' | 'selfie' | 'licence', uri: string) {
+  const bucket = kind === 'card' || kind === 'turf' ? 'avatars' : 'kyc';
   const slot = await api<{ path: string; uploadUrl: string; publicUrl: string | null }>('/api/identity/uploads', { body: { bucket, kind } });
   let res: Response;
   try {

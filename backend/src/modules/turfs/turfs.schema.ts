@@ -15,9 +15,11 @@ export const registerTurfBody = z.object({
   lng,
   formats: z.array(format).min(1, 'Pick at least one format.').max(3),
   rooftop: z.boolean().default(false),
+  photoUrl: z.string().url().nullish(),
 });
 
 export const turfParam = z.object({ turf: id });
+export const turfPhotoBody = turfParam.extend({ photoUrl: z.string().url('Enter the photo URL.') });
 export const turfPriceBody = turfParam.extend({ pricePerHour: taka });
 export const planPriceBody = z.object({ plan: id, price: taka });
 export const joinPlanBody = z.object({ plan: id, name: z.string().trim().min(1, 'Tell us your name.').max(60) });

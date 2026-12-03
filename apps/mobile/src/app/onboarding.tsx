@@ -515,6 +515,26 @@ export default function Onboarding() {
           </Card>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel={nt.photo ? 'Change turf photo' : 'Add a turf photo'}
+            onPress={async () => {
+              tap();
+              const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8, allowsEditing: true, aspect: [16, 9] });
+              if (!r.canceled && r.assets[0]) setNt((cur) => ({ ...cur, photo: r.assets[0].uri }));
+            }}
+            style={styles.locate}>
+            {nt.photo ? (
+              <Image source={{ uri: nt.photo }} style={{ width: 56, height: 36, borderRadius: radius.md }} />
+            ) : (
+              <Art kind="store" size={44} tone="teal" />
+            )}
+            <View style={{ flex: 1 }}>
+              <Txt v="headline">{nt.photo ? 'Photo added' : 'Add a photo'}</Txt>
+              <Txt v="caption">Players see this on the map and turf page</Txt>
+            </View>
+            <Icon name={nt.photo ? 'check-circle' : 'camera-plus-outline'} tint={nt.photo ? color.go : color.accent} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
             onPress={async () => {
               tap();
               const r = await locateMe();

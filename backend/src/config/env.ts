@@ -79,6 +79,9 @@ export const env = {
     from: str('SMTP_FROM', 'LineUp <noreply@lineup.app>'),
   },
 
+  /** Cloudflare Turnstile secret for the web app's sign-in forms. Empty = skip verification. */
+  turnstileSecret: str('TURNSTILE_SECRET_KEY'),
+
   /** Expo Push API access token (expo.dev → project → credentials). Empty = push disabled. */
   expoPushToken: str('EXPO_PUSH_ACCESS_TOKEN'),
 

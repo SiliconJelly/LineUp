@@ -4,6 +4,7 @@ import * as s from './turfs.schema.js';
 import * as turfs from './turfs.service.js';
 
 export const register = handle(s.registerTurfBody, "Fill in the turf's details.", ({ db, input }) => turfs.register(db, input));
+export const setPhoto = handle(s.turfPhotoBody, 'Upload a photo first.', ({ db, input }) => turfs.setPhoto(db, input.turf, input.photoUrl));
 export const claim = handle(s.turfParam, 'Pick a turf.', ({ db, input }) => turfs.claim(db, input.turf));
 export const setPrice = handle(s.turfPriceBody, 'Enter a price in taka.', ({ db, input }) => turfs.setPrice(db, input.turf, input.pricePerHour));
 export const setPlanPrice = handle(s.planPriceBody, 'Enter a price in taka.', ({ db, input }) => turfs.setPlanPrice(db, input.plan, input.price));

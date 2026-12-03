@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import MapView, { Circle, Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 
@@ -76,7 +76,8 @@ export function GoogleMap({
     }
   }, [c.lat, c.lng, radiusKm, reduced, region]);
 
-  const handlePress = useCallback(() => {
+  const handlePress = useCallback((e: { nativeEvent: { action?: string } }) => {
+    if (e.nativeEvent.action === 'marker-press') return;
     onSelect?.(null);
   }, [onSelect]);
 
@@ -128,27 +129,9 @@ export function GoogleMap({
           />
         ) : null}
 
-        {pins.map((pin) => {
-          const selected = pin.id === selectedId;
-          const tint = selected
-            ? dark ? '#F4F7F2' : '#0E110C'
-            : pinColor[pin.tone][dark ? 'dark' : 'light'];
-          return (
-            <Marker
-              key={pin.id}
-              identifier={pin.id}
-              coordinate={{ latitude: pin.at.lat, longitude: pin.at.lng }}
-              tracksViewChanges={false}
-              onPress={() => {
-                tap();
-                onSelect?.(pin.id === selectedId ? null : pin.id);
-              }}
-              anchor={{ x: 0.5, y: 1 }}
-              opacity={pin.dim && !selected ? 0.45 : 1}>
-              <PinMarker pin={pin} tint={tint} selected={selected} dark={dark} />
-            </Marker>
-          );
-        })}
+        {pins.map((pin) => (
+          <TrackedPin key={pin.id} pin={pin} selectedId={selectedId} onSelect={onSelect} dark={dark} />
+        ))}
 
         <Marker
           coordinate={{ latitude: me.lat, longitude: me.lng }}
@@ -165,6 +148,34 @@ export function GoogleMap({
         {children}
       </View>
     </View>
+  );
+}
+
+function TrackedPin({ pin, selectedId, onSelect, dark }: { pin: MapPin; selectedId?: string | null; onSelect?: (id: string | null) => void; dark: boolean }) {
+  const selected = pin.id === selectedId;
+  const tint = selected
+    ? dark ? '#F4F7F2' : '#0E110C'
+    : pinColor[pin.tone][dark ? 'dark' : 'light'];
+  const [track, setTrack] = useState(true);
+  useEffect(() => {
+    setTrack(true);
+    const t = setTimeout(() => setTrack(false), 500);
+    return () => clearTimeout(t);
+  }, [pin.label, pin.tone, selected]);
+
+  return (
+    <Marker
+      identifier={pin.id}
+      coordinate={{ latitude: pin.at.lat, longitude: pin.at.lng }}
+      tracksViewChanges={track}
+      onPress={() => {
+        tap();
+        onSelect?.(pin.id === selectedId ? null : pin.id);
+      }}
+      anchor={{ x: 0.5, y: 1 }}
+      opacity={pin.dim && !selected ? 0.45 : 1}>
+      <PinMarker pin={pin} tint={tint} selected={selected} dark={dark} />
+    </Marker>
   );
 }
 

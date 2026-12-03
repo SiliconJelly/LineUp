@@ -1,13 +1,15 @@
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { GoogleMap } from '@/components/googleMap';
 import { MapButton, MapKey, type MapPin } from '@/components/map';
+import { Art } from '@/components/art';
 import { AskTeamButton, ConnectButton, GameRow, PitchCard, PlayerRow, spotsWord, TeamRow, turfPins, TurfStrip } from '@/components/nearby';
 import { Tile } from '@/components/tile';
 import { positionName } from '@/components/profile';
-import { Button, Card, Chip, Empty, hourLabel, Icon, IconButton, List, Screen, Segmented, Txt } from '@/components/ui';
+import { Button, Card, Chip, Empty, hourLabel, Icon, IconButton, List, Screen, Segmented, taka, Txt } from '@/components/ui';
 import { distanceLabel } from '@/data/game';
 import {
   fit,
@@ -136,36 +138,70 @@ function PinCard({ id, here, now, onClose }: { id: string; here: Here; now: numb
   const bookings = useLineUp((s) => s.bookings);
   const [kind, ref] = id.split(':') as ['t' | 'team' | 'p', string];
 
+  if (kind === 't' && turfs[ref]) {
+    const t = turfs[ref];
+    const m = metres(here.coords, t.coords);
+    const st = turfState(t, lobbies, ME_ID, now);
+    const free = freeSlots(t, lobbies, now);
+    const goTurf = () => router.push({ pathname: '/turf/[id]', params: { id: t.id } });
+
+    let statusLine = '';
+    let contextAction: ReactNode = null;
+    if (st.kind === 'game') {
+      const g = st.games[0];
+      statusLine = st.games.length > 1 ? `${st.games.length} games with space tonight` : `${hourLabel(g.hour)} game, ${spotsWord(g.needed - (g.joinedIds.length - 1))} left`;
+      contextAction = <Button compact label="See game" onPress={() => router.push({ pathname: '/lobby/[id]', params: { id: g.id } })} />;
+    } else if (st.kind === 'empty') {
+      statusLine = `Free at ${st.free.slice(0, 3).map(hourLabel).join(', ')}`;
+      contextAction = <Button compact label={`Start ${hourLabel(st.free[0])}`} accessibilityHint="Opens a game here and fills it with players nearby" onPress={() => router.push({ pathname: '/host', params: { turfId: t.id, hour: String(st.free[0]) } })} />;
+    } else if (st.kind === 'mine') {
+      statusLine = `You're playing at ${hourLabel(st.hour)}`;
+      const hosted = lobbies.find((l) => l.turfId === t.id && l.hostId === ME_ID && l.hour === st.hour);
+      const booking = bookings[`b-${t.id}-${st.hour}`];
+      contextAction = <Button compact kind="secondary" label="Open" onPress={() => (hosted ? router.push({ pathname: '/lobby/[id]', params: { id: hosted.id } }) : booking && router.push({ pathname: '/booking/[id]', params: { id: booking.id } }))} />;
+    } else {
+      statusLine = 'Full tonight';
+    }
+
+    return (
+      <View style={styles.pinCard}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${t.name}. ${taka(t.pricePerHour)} an hour. ${distanceLabel(m)}`} accessibilityHint="Opens turf details" onPress={goTurf} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: space.sm }, pressed && { opacity: 0.6 }]}>
+          {t.photo ? <Image source={{ uri: t.photo }} style={{ width: 44, height: 44, borderRadius: radius.md }} /> : <Art kind={t.rooftop ? 'store' : 'pin'} size={44} tone="teal" />}
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Txt v="headline" numberOfLines={1}>{t.name}</Txt>
+            <Txt v="label" numberOfLines={1}>{taka(t.pricePerHour)}/hr · {t.formats.join(', ')} · {distanceLabel(m)}</Txt>
+          </View>
+          <Icon name="chevron-right" size={20} tint={color.inkFaint} />
+        </Pressable>
+        <View style={{ position: 'absolute', top: 0, right: 0 }}>
+          <IconButton icon="close" label="Close" onPress={onClose} />
+        </View>
+        {statusLine ? <Txt v="caption" tint={color.accent} numberOfLines={1}>{statusLine}</Txt> : null}
+        {free.length > 0 ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {free.slice(0, 4).map((h) => (
+              <Pressable key={h} accessibilityRole="button" accessibilityLabel={`Start a game at ${hourLabel(h)}`} onPress={() => router.push({ pathname: '/host', params: { turfId: t.id, hour: String(h) } })} style={({ pressed }) => [styles.miniTime, pressed && { backgroundColor: color.accentSoft }]}>
+                <Txt v="caption" tint={color.accent} style={{ fontFamily: font.bodySemi }}>{hourLabel(h)}</Txt>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+        <View style={{ flexDirection: 'row', gap: space.sm }}>
+          <Button compact label="View turf" onPress={goTurf} />
+          {contextAction}
+        </View>
+      </View>
+    );
+  }
+
+  // Teams and players: compact card
   let title = '';
   let line = '';
   let status = '';
   let open: (() => void) | undefined;
   let action: ReactNode = null;
 
-  if (kind === 't' && turfs[ref]) {
-    const t = turfs[ref];
-    const m = metres(here.coords, t.coords);
-    const st = turfState(t, lobbies, ME_ID, now);
-    title = t.name;
-    line = `${distanceLabel(m)}, ${travel(m)}`;
-    open = () => router.push({ pathname: '/turf/[id]', params: { id: t.id } });
-    if (st.kind === 'game') {
-      const g = st.games[0];
-      status = st.games.length > 1 ? `${st.games.length} games with space tonight` : `${hourLabel(g.hour)} game, ${spotsWord(g.needed - (g.joinedIds.length - 1))} left`;
-      action = <Button compact label="See game" onPress={() => router.push({ pathname: '/lobby/[id]', params: { id: g.id } })} />;
-    } else if (st.kind === 'empty') {
-      status = `Empty at ${st.free.slice(0, 3).map(hourLabel).join(', ')}`;
-      action = <Button compact label={`Start ${hourLabel(st.free[0])}`} accessibilityHint="Opens a game here and fills it with players nearby" onPress={() => router.push({ pathname: '/host', params: { turfId: t.id, hour: String(st.free[0]) } })} />;
-    } else if (st.kind === 'mine') {
-      status = `You’re playing at ${hourLabel(st.hour)}`;
-      const hosted = lobbies.find((l) => l.turfId === t.id && l.hostId === ME_ID && l.hour === st.hour);
-      const booking = bookings[`b-${t.id}-${st.hour}`];
-      action = <Button compact kind="secondary" label="Open" onPress={() => (hosted ? router.push({ pathname: '/lobby/[id]', params: { id: hosted.id } }) : booking && router.push({ pathname: '/booking/[id]', params: { id: booking.id } }))} />;
-    } else {
-      status = 'Full tonight';
-      action = <Button compact kind="secondary" label="Details" onPress={() => open?.()} />;
-    }
-  } else if (kind === 'team' && teams[ref]) {
+  if (kind === 'team' && teams[ref]) {
     const team = teams[ref];
     title = team.name;
     line = `${team.area}, ${distanceLabel(metres(here.coords, teamSpot(team)))}`;
@@ -182,19 +218,17 @@ function PinCard({ id, here, now, onClose }: { id: string; here: Here; now: numb
 
   return (
     <View style={styles.pinCard}>
-      <Pressable accessibilityRole={open ? 'button' : undefined} accessibilityLabel={`${title}. ${line}. ${status}`} disabled={!open} onPress={open} style={{ flex: 1, minWidth: 0 }}>
-        <Txt v="headline" numberOfLines={1}>
-          {title}
-        </Txt>
-        <Txt v="label" numberOfLines={1}>
-          {line}
-        </Txt>
-        <Txt v="caption" tint={color.accent} numberOfLines={1}>
-          {status}
-        </Txt>
-      </Pressable>
-      {action}
-      <IconButton icon="close" label="Close" onPress={onClose} />
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+        <Pressable accessibilityRole={open ? 'button' : undefined} accessibilityLabel={`${title}. ${line}. ${status}`} accessibilityHint={open ? 'Opens details' : undefined} disabled={!open} onPress={open} style={({ pressed }) => [{ flex: 1, minWidth: 0 }, pressed && open && { opacity: 0.6 }]}>
+          <Txt v="headline" numberOfLines={1}>{title}</Txt>
+          <Txt v="label" numberOfLines={1}>{line}</Txt>
+          <Txt v="caption" tint={color.accent} numberOfLines={1}>{status}</Txt>
+        </Pressable>
+        <IconButton icon="close" label="Close" onPress={onClose} />
+      </View>
+      <View style={{ flexDirection: 'row', gap: space.sm }}>
+        {action}
+      </View>
     </View>
   );
 }
@@ -228,6 +262,9 @@ export default function Play() {
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const { height: windowH } = useWindowDimensions();
+  const mapHeight = expanded ? Math.min(Math.round(windowH * 0.65), 600) : 320;
   const radiusKm = ZOOMS[zoom];
   const away = (at: { lat: number; lng: number }) => metres(here.coords, at);
   const within = (m: number) => m / 1000 <= radiusKm;
@@ -366,7 +403,7 @@ export default function Play() {
               me={here.coords}
               meAccuracy={here.accuracy}
               radiusKm={radiusKm}
-              height={320}
+              height={mapHeight}
               pins={pins}
               selectedId={selected}
               onSelect={setSelected}
@@ -377,6 +414,7 @@ export default function Play() {
                 <View style={styles.mapBottom} pointerEvents="box-none">
                   <LocationChip here={here} />
                   <View style={{ flexDirection: 'row', gap: space.sm }}>
+                    <MapButton icon={expanded ? 'arrow-collapse' : 'arrow-expand'} label={expanded ? 'Shrink map' : 'Expand map'} onPress={() => setExpanded(!expanded)} />
                     <MapButton icon="minus" label="Zoom out" disabled={zoom === ZOOMS.length - 1} onPress={() => setZoom(zoom + 1)} />
                     <MapButton icon="plus" label="Zoom in" disabled={zoom === 0} onPress={() => setZoom(zoom - 1)} />
                   </View>
@@ -616,16 +654,19 @@ const styles = themed(() => StyleSheet.create({
     left: space.md,
     right: space.md,
     bottom: space.md,
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: space.sm,
-    paddingLeft: space.lg,
-    paddingRight: space.xs,
-    paddingVertical: space.md,
+    padding: space.md,
     borderRadius: radius.card,
     backgroundColor: color.surface,
     borderWidth: 1,
     borderColor: color.line,
+  },
+  miniTime: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    borderWidth: 1.5,
+    borderColor: color.accent,
   },
   keyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
   find: {

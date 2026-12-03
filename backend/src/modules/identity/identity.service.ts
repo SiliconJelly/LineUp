@@ -22,7 +22,7 @@ export async function updateProfile(db: SupabaseClient, uid: string, p: z.infer<
  * straight to storage, not through this server.
  */
 export async function uploadUrl(db: SupabaseClient, uid: string, { bucket, kind }: z.infer<typeof uploadBody>) {
-  if ((bucket === 'avatars') !== (kind === 'card')) throw new HttpError(400, 'Card photos go in avatars, ID photos in kyc.');
+  if ((bucket === 'avatars') !== (kind === 'card' || kind === 'turf')) throw new HttpError(400, 'Card and turf photos go in avatars, ID photos in kyc.');
   const path = `${uid}/${kind}-${Date.now()}.jpg`;
   const { data, error } = await db.storage.from(bucket).createSignedUploadUrl(path);
   if (error || !data) throw new HttpError(400, `Couldn't get somewhere to upload your photo. ${error?.message ?? ''}`.trim());

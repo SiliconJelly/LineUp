@@ -46,7 +46,7 @@ import type {
 export const ME_ID = seed.ME_ID;
 
 /** A turf an owner lists at sign-up. */
-export type NewTurf = Pick<Turf, 'name' | 'area' | 'address' | 'pricePerHour' | 'formats' | 'rooftop' | 'coords'>;
+export type NewTurf = Pick<Turf, 'name' | 'area' | 'address' | 'pricePerHour' | 'formats' | 'rooftop' | 'coords' | 'photo'>;
 /** What an owner hands in for verification. */
 export type KycInput = Omit<Kyc, 'status' | 'submittedAt' | 'turfId'>;
 

@@ -74,6 +74,7 @@ export interface Turf {
   slots: { hour: number; status: 'open' | 'booked' | 'mine' }[];
   /** Where the pitch is, for the map and check-in. */
   coords: { lat: number; lng: number };
+  photo?: string;
 }
 
 export type MatchEventType = 'goal' | 'yellow' | 'red' | 'save' | 'kickoff' | 'halftime' | 'fulltime';

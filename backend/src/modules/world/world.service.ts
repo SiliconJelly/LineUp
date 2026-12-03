@@ -99,7 +99,7 @@ export async function world(db: SupabaseClient, uid: string, { night, turf }: Wo
     machines,
   ] = await Promise.all([
     /* turfs */
-    db.from('turfs').select('id, name, area, address, rooftop, formats, price_per_hour, rating, amenities, slot_hours, lat, lng').then(rows<Row>),
+    db.from('turfs').select('id, name, area, address, rooftop, formats, price_per_hour, rating, amenities, slot_hours, lat, lng, photo_url').then(rows<Row>),
     rpc<Row[]>(db, 'turf_nights', { n: night }),
     db.from('plans').select('id, turf_id, name, kind, price, games, blurb').eq('active', true).then(rows<Row>),
     db.from('referees').select('id, profile_id, name, fee, rating, ratings').then(rows<Row>),

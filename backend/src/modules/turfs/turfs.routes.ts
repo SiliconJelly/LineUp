@@ -4,6 +4,7 @@
  *   POST   /                               { name, area, address, pricePerHour, lat, lng, formats, … } → { id }
  *   POST   /:turf/claim                    → { status: approved | pending }
  *   PATCH  /:turf                          { pricePerHour }                        staff
+ *   PATCH  /:turf/photo                   { photoUrl }                            staff
  *   PATCH  /plans/:plan                    { price }                               staff
  *   POST   /plans/:plan/join               { name }                → { id }        a player joins a plan
  *   GET    /slots?night=YYYY-MM-DD         → turf_nights rows
@@ -40,6 +41,7 @@ turfsRoutes.post('/members/:member/payments', c.recordPayment);
 
 turfsRoutes.post('/', c.register);
 turfsRoutes.patch('/:turf', c.setPrice);
+turfsRoutes.patch('/:turf/photo', c.setPhoto);
 turfsRoutes.post('/:turf/claim', c.claim);
 turfsRoutes.post('/:turf/bookings', c.book);
 turfsRoutes.post('/:turf/holds/:booking/decline', c.declineHold);

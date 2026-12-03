@@ -44,6 +44,7 @@ export type TurfRow = {
   slot_hours: number[];
   lat: number;
   lng: number;
+  photo_url?: string | null;
 };
 export type SlotRow = { turf_id: string; hour: number; taken: boolean; team_id: string | null; lobby_id: string | null };
 export type TeamRow = {
@@ -241,6 +242,7 @@ export function turf(r: TurfRow, slots: SlotRow[], mine: Set<number>): Turf {
       .sort((a, b) => nightOrder(a) - nightOrder(b))
       .map((hour) => ({ hour, status: mine.has(hour) ? 'mine' : byHour.get(hour)?.taken ? 'booked' : 'open' })),
     coords: { lat: r.lat, lng: r.lng },
+    photo: r.photo_url ?? undefined,
   };
 }
 

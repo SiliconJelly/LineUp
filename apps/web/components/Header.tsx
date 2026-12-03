@@ -20,10 +20,7 @@ export function Header() {
     <header className="sticky top-0 z-100 bg-glass backdrop-blur-[16px] border-b border-glass-line">
       <div className="mx-auto max-w-[1200px] px-xl flex items-center justify-between h-16 gap-lg">
         <Link href="/" className="flex items-center gap-2.5 no-underline text-ink hover:no-underline shrink-0">
-          <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-            <rect width="32" height="32" rx="8" fill="var(--accent)" />
-            <text x="6" y="24" fontFamily="var(--font-display)" fontWeight="700" fontSize="22" fill="var(--on-accent)">L</text>
-          </svg>
+          <img src="/icon.png" alt="" width={32} height={32} className="rounded-lg" aria-hidden="true" />
           <span className="font-body font-bold text-xl tracking-tight">LineUp</span>
         </Link>
         <NavSearch />

@@ -185,7 +185,7 @@ export function PlayerCard({
 
       {/* Rating, position, nation, team */}
       <View style={[at(5, 9), { width: 26 * k, alignItems: 'center', gap: 1.2 * k }]}>
-        <Text style={{ fontFamily: font.display, fontSize: 26 * k, lineHeight: 28 * k, color: accent }}>{card.ovr}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontFamily: font.display, fontSize: 26 * k, lineHeight: 28 * k, color: accent }}>{card.ovr}</Text>
         <Text style={{ fontFamily: font.displayMedium, fontSize: 8.5 * k, lineHeight: 10 * k, color: ink }}>{player.position}</Text>
         <View style={{ height: Math.max(1, 0.3 * k), width: 11 * k, backgroundColor: ink, opacity: 0.35, marginVertical: 1.2 * k }} />
         <Flag w={10 * k} />

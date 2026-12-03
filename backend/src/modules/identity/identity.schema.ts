@@ -24,7 +24,7 @@ export const profileBody = z
 /** Where a photo goes. Card photos are public; ID photos are private to the owner and LineUp. */
 export const uploadBody = z.object({
   bucket: z.enum(['avatars', 'kyc']),
-  kind: z.enum(['card', 'nid_front', 'nid_back', 'selfie', 'licence']),
+  kind: z.enum(['card', 'turf', 'nid_front', 'nid_back', 'selfie', 'licence']),
 });
 
 export const kycBody = z.object({

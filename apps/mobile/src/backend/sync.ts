@@ -389,6 +389,12 @@ export function installBackend() {
             let approved = false;
             if (!turfId && choice.newTurf) {
               const t = choice.newTurf;
+              let photoUrl: string | null = null;
+              if (t.photo && !t.photo.startsWith('https://')) {
+                photoUrl = (await uploadPhoto('turf', t.photo)).publicUrl;
+              } else if (t.photo) {
+                photoUrl = t.photo;
+              }
               const made = await api<{ id: string }>('/api/turfs', {
                 body: {
                   name: t.name,
@@ -400,6 +406,7 @@ export function installBackend() {
                   lng: t.coords.lng,
                   formats: t.formats,
                   rooftop: t.rooftop,
+                  photoUrl,
                 },
               });
               turfId = made.id;

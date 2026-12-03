@@ -20,16 +20,17 @@ async function get<T>(path: string, token: string): Promise<T> {
 
 // ── Auth API calls ──
 
-export const sendOtp = (phone: string) => post<{ sent: true }>('/api/auth/otp', { phone });
+export const sendOtp = (phone: string, turnstileToken?: string) =>
+  post<{ sent: true }>('/api/auth/otp', { phone, turnstileToken });
 
 export const verifyOtp = (phone: string, code: string) =>
   post<SignedIn>('/api/auth/otp/verify', { phone, code });
 
-export const emailSignIn = (email: string, password: string) =>
-  post<SignedIn>('/api/auth/email/signin', { email, password });
+export const emailSignIn = (email: string, password: string, turnstileToken?: string) =>
+  post<SignedIn>('/api/auth/email/signin', { email, password, turnstileToken });
 
-export const emailSignUp = (email: string, password: string) =>
-  post<SignedIn | { needsConfirmation: true }>('/api/auth/email/signup', { email, password });
+export const emailSignUp = (email: string, password: string, turnstileToken?: string) =>
+  post<SignedIn | { needsConfirmation: true }>('/api/auth/email/signup', { email, password, turnstileToken });
 
 export const refreshSession = (refreshToken: string) =>
   post<SignedIn>('/api/auth/refresh', { refreshToken });

@@ -25,8 +25,16 @@ export async function register(db: SupabaseClient, t: z.infer<typeof registerTur
     lng: t.lng,
     formats: t.formats,
     rooftop: t.rooftop,
+    photo_url: t.photoUrl ?? null,
   });
   return { id };
+}
+
+/** Staff set the turf's photo after uploading it. */
+export async function setPhoto(db: SupabaseClient, turf: string, photoUrl: string) {
+  const r = await db.from('turfs').update({ photo_url: photoUrl }).eq('id', turf).select('id');
+  done(r);
+  if (!r.data?.length) throw new HttpError(403, "You don't have access to that.");
 }
 
 /** Claims a listed turf: approved straight away if the caller's number is the turf's, otherwise checked by LineUp. */

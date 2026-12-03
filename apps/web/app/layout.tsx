@@ -7,6 +7,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'LineUp - Football at Dhaka turfs',
   description: 'Find a turf, check tonight\'s slots, and book your game. Football at Dhaka\'s best turfs.',
+  icons: { icon: '/favicon.png', apple: '/icon.png' },
   openGraph: {
     title: 'LineUp - Football at Dhaka turfs',
     description: 'Find a turf, check tonight\'s slots, and book your game.',

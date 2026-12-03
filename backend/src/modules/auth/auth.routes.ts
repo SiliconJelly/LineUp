@@ -20,16 +20,17 @@
 import { Router } from 'express';
 import { requireUser, requireUserStrict } from '../../middleware/auth.js';
 import { otpSendLimiter, refreshLimiter, signInLimiter } from '../../middleware/rateLimit.js';
+import { requireTurnstile } from '../../middleware/turnstile.js';
 import * as c from './auth.controller.js';
 
 export const authRoutes = Router();
 
-authRoutes.post('/otp', otpSendLimiter, c.sendOtp);
+authRoutes.post('/otp', otpSendLimiter, requireTurnstile, c.sendOtp);
 authRoutes.post('/otp/verify', signInLimiter, c.verifyOtp);
-authRoutes.post('/email/signup', signInLimiter, c.emailSignUp);
-authRoutes.post('/email/signin', signInLimiter, c.emailSignIn);
-authRoutes.post('/email/reset', signInLimiter, c.resetPassword);
-authRoutes.post('/email/magic', signInLimiter, c.magicLink);
+authRoutes.post('/email/signup', signInLimiter, requireTurnstile, c.emailSignUp);
+authRoutes.post('/email/signin', signInLimiter, requireTurnstile, c.emailSignIn);
+authRoutes.post('/email/reset', signInLimiter, requireTurnstile, c.resetPassword);
+authRoutes.post('/email/magic', signInLimiter, requireTurnstile, c.magicLink);
 authRoutes.post('/idtoken', signInLimiter, c.idToken);
 authRoutes.post('/refresh', refreshLimiter, c.refresh);
 
