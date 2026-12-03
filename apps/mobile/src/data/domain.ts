@@ -467,6 +467,8 @@ export interface Kyc {
  * released and everyone gets their money back the way they paid.
  * Its id is the booking's id.
  */
+export type Lane = 'planned' | 'short_notice' | 'kickoff';
+
 export interface SharedSlot {
   id: string;
   /** The public listing people ask to join through. */
@@ -482,7 +484,7 @@ export interface SharedSlot {
   note: string;
   /** The turf's price for the slot, fixed when it was held. */
   price: number;
-  /** What each player pays up front: ceil(price ÷ minPlayers). */
+  /** What each player pays up front: ceil(price ÷ confirmThreshold). */
   share: number;
   minPlayers: number;
   maxPlayers: number;
@@ -490,14 +492,18 @@ export interface SharedSlot {
   status: 'pending' | 'held' | 'confirmed' | 'released';
   createdAt: number;
   heldAt?: number;
-  /** Fill it by then, or it goes back on sale and everyone is refunded. */
+  /** Fill it by the checkpoint, or it goes back on sale and everyone is refunded. */
   payBy?: number;
   confirmedAt?: number;
   releasedAt?: number;
   releaseReason?: 'unpaid' | 'deadline' | 'cancelled' | 'declined';
   releaseNote?: string;
-  /** Points back paid out at kick-off. */
+  /** Settlement refund paid out at kick-off. */
   settledAt?: number;
+  /** Time lane: how far away kick-off was when the slot was held. */
+  lane?: Lane;
+  /** How many paid seats confirm the slot (default 10). */
+  confirmThreshold: number;
   /**
    * False for a listing you're not in: its shares are private, so seats come
    * from `paidSeats`, as the listing says.

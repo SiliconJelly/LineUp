@@ -86,6 +86,9 @@ export type BookingRow = {
   release_note?: string | null;
   settled_at?: string | null;
   created_at?: string | null;
+  /* Checkpoint v2 (migration 015). */
+  lane?: SharedSlot['lane'] | null;
+  confirm_threshold?: number | null;
 };
 export type BookingPlayerRow = { booking_id: string; profile_id: string; checked_in_at: string | null };
 export type LobbyRow = {
@@ -123,6 +126,9 @@ export type ListingRow = LobbyRow & {
   release_note: string | null;
   /** Paid seats, given-up ones included. */
   paid_seats: number | null;
+  /* Checkpoint v2. */
+  lane?: SharedSlot['lane'] | null;
+  confirm_threshold?: number | null;
 };
 export type LobbyPlayerRow = { lobby_id: string; profile_id: string; invited: boolean; joined_at: string | null };
 export type TournamentRow = {
@@ -683,10 +689,11 @@ export function sharedSlot(b: BookingRow | undefined, l: ListingRow | undefined,
   if (!b && !l?.booking_id) return null;
   const format = (b?.format ?? l?.format ?? '5-a-side') as Format;
   const min = b?.min_players ?? l?.min_players ?? Number(format[0]) * 2;
+  const threshold = b?.confirm_threshold ?? l?.confirm_threshold ?? 10;
   const price = b?.price ?? l?.price ?? turfPrice;
-  const share = b?.share ?? l?.share ?? l?.split_per_head ?? Math.ceil(price / min);
-  const paidSeats = l?.paid_seats ?? (l ? Math.max(0, l.size - l.needed) : 0);
-  const status: SharedSlot['status'] = b?.hold_status ?? l?.hold_status ?? (l?.status === 'cancelled' ? 'released' : paidSeats * share >= price ? 'confirmed' : 'held');
+  const share = b?.share ?? l?.share ?? l?.split_per_head ?? Math.ceil(price / threshold);
+  const seats = l?.paid_seats ?? (l ? Math.max(0, l.size - l.needed) : 0);
+  const status: SharedSlot['status'] = b?.hold_status ?? l?.hold_status ?? (l?.status === 'cancelled' ? 'released' : seats >= threshold ? 'confirmed' : 'held');
   return {
     id: b?.id ?? l!.booking_id!,
     lobbyId: l?.id ?? '',
@@ -711,9 +718,10 @@ export function sharedSlot(b: BookingRow | undefined, l: ListingRow | undefined,
     releaseReason: b?.release_reason ?? l?.release_reason ?? undefined,
     releaseNote: b?.release_note ?? l?.release_note ?? undefined,
     settledAt: ms(b?.settled_at),
-    // Shares are only visible to people in the slot (and the turf); others count seats from the listing.
     known: !!b,
-    paidSeats,
+    paidSeats: seats,
+    lane: (b?.lane ?? l?.lane ?? undefined) as SharedSlot['lane'],
+    confirmThreshold: threshold,
   };
 }
 

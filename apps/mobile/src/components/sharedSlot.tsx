@@ -17,7 +17,6 @@ import {
   moneyWorry,
   openSeats,
   paidSeats,
-  pointsWorth,
   releaseWords,
   slotKickoff,
   slotShares,
@@ -106,10 +105,10 @@ export function SharedSlotScreen({ slot }: { slot: SharedSlot }) {
   else if (slot.status === 'held') line = `${paid} of ${slot.minPlayers} paid, ${left} to go. Fill it by ${slot.payBy ? dayTime(slot.payBy, now) : 'the deadline'} or it goes back on sale and everyone gets their money back.`;
   else if (slot.status === 'confirmed')
     line = slot.settledAt
-      ? `${paid} played. Points back have been paid.`
-      : paid > slot.minPlayers
-        ? `Confirmed and paid in full. ${paid} playing: everyone gets about ${pointsWorth(expectedBack(slot, paid))} back after kick-off.`
-        : `Confirmed and paid in full. If more join, everyone gets points back after kick-off.`;
+      ? `${paid} played. Settlement refunds have been sent.`
+      : paid > slot.confirmThreshold
+        ? `Confirmed. ${paid} playing: everyone gets about ৳${expectedBack(slot, paid)} back after kick-off.`
+        : `Confirmed. If more join, the difference is refunded after kick-off.`;
   else line = `${releaseWords[slot.releaseReason ?? 'deadline']}. It’s back on sale at ${turf.name}.${slot.releaseNote ? ` “${slot.releaseNote}”` : ''}`;
 
   /* ---------- Your seat ---------- */
@@ -138,7 +137,7 @@ export function SharedSlotScreen({ slot }: { slot: SharedSlot }) {
           <Pill label={label} tone={tone} />
         </View>
         <Txt v="dim">{word}</Txt>
-        {mySeat.rebate ? <Txt v="label" tint={color.go}>{pointsWorth(mySeat.rebate)} came back to you after kick-off.</Txt> : null}
+        {mySeat.rebate ? <Txt v="label" tint={color.go}>৳{mySeat.rebate} refunded after kick-off.</Txt> : null}
         {myGuests.length ? <Txt v="label">You also paid for {myGuests.map((g) => g.guestName).join(', ')}.</Txt> : null}
       </Card>
     ) : null;
@@ -238,7 +237,7 @@ export function SharedSlotScreen({ slot }: { slot: SharedSlot }) {
           />
           <ListRow
             title="Max players"
-            subtitle={`${slot.minPlayers} to play, up to ${slot.minPlayers + MAX_EXTRA} with subs. Extra players mean points back for everyone`}
+            subtitle={`${slot.confirmThreshold} to confirm, up to ${slot.minPlayers + MAX_EXTRA} with subs. More players mean a smaller share for everyone`}
             right={
               <View style={styles.stepper}>
                 <IconButton icon="minus" label="Fewer players" filled onPress={() => setMax(slot.id, slot.maxPlayers - 1)} />

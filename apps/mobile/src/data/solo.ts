@@ -11,17 +11,13 @@
  */
 import { distanceM, shiftNight } from './game';
 import type { LatLng } from './dhaka';
-import type { Format, Player, Position, SeatRequest, Share, SharedSlot, Turf, WalletMethod } from './types';
+import type { Format, Lane, Player, Position, SeatRequest, Share, SharedSlot, Turf, WalletMethod } from './types';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 
 /** How long a booker has to pay their own share before the hold lets go. */
 export const HOLD_WINDOW_MS = 15 * MIN;
-/** The full price must be in within this long of the first share. */
-export const FILL_WINDOW_MS = 48 * HOUR;
-/** …and never later than this before kick-off. */
-export const BEFORE_KICKOFF_MS = 2 * HOUR;
 /** Approved isn't in: pay within this, or the seat goes back. */
 export const PAY_WINDOW_MS = 30 * MIN;
 /** How long an ask waits for the booker. */
@@ -32,9 +28,41 @@ export const SPLIT_LEAD_MS = 3 * HOUR;
 export const MAX_EXTRA = 8;
 /** Open asks a player can have at once. */
 export const MAX_OPEN_ASKS = 3;
+/** How many paid seats confirm a slot (the client's threshold). */
+export const CONFIRM_THRESHOLD = 10;
 
 export const minPlayers = (f: Format) => Number(f[0]) * 2;
-export const shareOf = (price: number, min: number) => Math.ceil(price / min);
+/** Everyone pays ceil(price / threshold) upfront. */
+export const shareOf = (price: number, _min: number, threshold = CONFIRM_THRESHOLD) => Math.ceil(price / threshold);
+
+/* ---------- Time lanes and checkpoints ---------- */
+
+export function slotLane(heldAt: number, kickoff: number): Lane {
+  const gap = kickoff - heldAt;
+  if (gap > 48 * HOUR) return 'planned';
+  if (gap > 6 * HOUR) return 'short_notice';
+  return 'kickoff';
+}
+
+/** Asia/Dhaka = UTC+6, no DST. */
+const DHAKA_OFFSET_MS = 6 * HOUR;
+
+export function checkpointAt(heldAt: number, kickoff: number): number {
+  const gap = kickoff - heldAt;
+  if (gap > 48 * HOUR) return kickoff - 24 * HOUR;
+  if (gap > 6 * HOUR) {
+    let halfway = heldAt + gap / 2;
+    const dhakaMs = halfway + DHAKA_OFFSET_MS;
+    const dhakaHour = new Date(dhakaMs).getUTCHours();
+    if (dhakaHour >= 23 || dhakaHour < 8) {
+      const dayStart = new Date(dhakaMs);
+      dayStart.setUTCHours(0, 0, 0, 0);
+      halfway = dhakaHour >= 23 ? dayStart.getTime() + 32 * HOUR - DHAKA_OFFSET_MS : dayStart.getTime() + 8 * HOUR - DHAKA_OFFSET_MS;
+    }
+    return halfway;
+  }
+  return heldAt + 30 * MIN;
+}
 
 /** When a slot on a turf night kicks off. A 1am slot is the next calendar day. */
 export function kickoffAt(night: string, hour: number) {
@@ -43,7 +71,8 @@ export function kickoffAt(night: string, hour: number) {
 }
 export const slotKickoff = (s: Pick<SharedSlot, 'night' | 'hour'>) => kickoffAt(s.night, s.hour);
 
-export const deadlineFrom = (heldAt: number, kickoff: number) => Math.min(heldAt + FILL_WINDOW_MS, kickoff - BEFORE_KICKOFF_MS);
+/** The checkpoint for a slot: determined by its lane. */
+export const deadlineFrom = (heldAt: number, kickoff: number) => checkpointAt(heldAt, kickoff);
 
 /* ---------- Seats and money ---------- */
 
@@ -70,33 +99,28 @@ export function collected(slot: SharedSlot, shares: Record<string, Share>) {
   return slot.known ? slotShares(slot, shares).filter(holdsSeat).reduce((n, s) => n + s.amount, 0) : slot.paidSeats * slot.share;
 }
 
-/** Seats still needed to reach the price (0 once it's covered). */
-export const toGo = (slot: SharedSlot, shares: Record<string, Share>) => Math.max(0, Math.ceil((slot.price - collected(slot, shares)) / slot.share));
+/** Seats still needed to confirm (0 once threshold is met). */
+export const toGo = (slot: SharedSlot, shares: Record<string, Share>) => Math.max(0, slot.confirmThreshold - paidSeats(slot, shares));
 
 /**
- * Points back at kick-off: the surplus over the price, split equally across
- * every paid seat; the taka that doesn't divide go one each to whoever paid
- * earliest, so nothing is kept back.
+ * Settlement refund at kick-off: everyone paid ceil(price/10) upfront;
+ * the fair share is ceil(price/paid_count), so each gets share - fair_share
+ * back as cash.
  */
 export function rebates(slot: Pick<SharedSlot, 'price'>, paid: Pick<Share, 'id' | 'amount' | 'paidAt'>[]) {
-  const total = paid.reduce((n, s) => n + s.amount, 0);
-  const surplus = Math.max(0, total - slot.price);
   const n = paid.length;
   const out: Record<string, number> = {};
   if (!n) return out;
-  const base = Math.floor(surplus / n);
-  let extra = surplus - base * n;
-  for (const s of [...paid].sort((a, b) => (a.paidAt ?? 0) - (b.paidAt ?? 0) || (a.id < b.id ? -1 : 1))) {
-    out[s.id] = base + (extra > 0 ? 1 : 0);
-    if (extra > 0) extra--;
-  }
+  const fairShare = Math.ceil(slot.price / n);
+  const refundEach = Math.max(0, (paid[0]?.amount ?? 0) - fairShare);
+  for (const s of paid) out[s.id] = refundEach;
   return out;
 }
 
-/** What each player can expect back if `players` play: "about 18 points". */
+/** What each player can expect back if `players` play: "about ৳83". */
 export function expectedBack(slot: Pick<SharedSlot, 'price' | 'share'>, players: number) {
   if (players <= 0) return 0;
-  return Math.max(0, Math.floor((players * slot.share - slot.price) / players));
+  return Math.max(0, slot.share - Math.ceil(slot.price / players));
 }
 
 /* ---------- Dates for the turf's books ---------- */
@@ -186,9 +210,9 @@ export const pointsWorth = (n: number) => `${n.toLocaleString('en-IN')} ${n === 
 /** The line that sits next to every Pay button. */
 export function moneyWorry(slot: SharedSlot, share: number, method?: WalletMethod, now = Date.now()) {
   const amount = `৳${share.toLocaleString('en-IN')}`;
-  if (slot.status === 'confirmed') return `It’s confirmed. If more people join, you get points back after kick-off.`;
-  const by = slot.payBy ? dayTime(slot.payBy, now) : `${dayTime(Math.min(now + FILL_WINDOW_MS, slotKickoff(slot) - BEFORE_KICKOFF_MS), now)}`;
-  return `If it doesn’t fill by ${by}, you get ${amount} back ${backTo(method)}.`;
+  if (slot.status === 'confirmed') return "It's confirmed. If more people join, the difference is refunded after kick-off.";
+  const by = slot.payBy ? dayTime(slot.payBy, now) : `${dayTime(checkpointAt(now, slotKickoff(slot)), now)}`;
+  return `If it doesn't fill by ${by}, you get ${amount} back ${backTo(method)}.`;
 }
 
 export const slotStatusWord: Record<SharedSlot['status'], string> = {
@@ -199,10 +223,10 @@ export const slotStatusWord: Record<SharedSlot['status'], string> = {
 };
 
 export const releaseWords: Record<NonNullable<SharedSlot['releaseReason']>, string> = {
-  unpaid: 'The first share wasn’t paid in time',
-  deadline: 'It didn’t fill in time',
+  unpaid: "The first share wasn't paid in time",
+  deadline: "It didn't fill in time",
   cancelled: 'The booker cancelled it',
-  declined: 'The turf couldn’t host it',
+  declined: "The turf couldn't host it",
 };
 
 /* ---------- The deck ---------- */

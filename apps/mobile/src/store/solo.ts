@@ -11,6 +11,7 @@ import { nightKey } from '@/data/game';
 import { ME_ID } from '@/data/seed';
 import {
   ASK_WINDOW_MS,
+  CONFIRM_THRESHOLD,
   deadlineFrom,
   HOLD_WINDOW_MS,
   holdsSeat,
@@ -20,10 +21,10 @@ import {
   nextWorkingDay,
   openSeats,
   PAY_WINDOW_MS,
-  pointsWorth,
   rebates,
   shareOf,
   slotKickoff,
+  slotLane,
   slotShares,
   slotWords,
   SPLIT_LEAD_MS,
@@ -160,19 +161,17 @@ function release(d: Draft, slotId: string, reason: NonNullable<SharedSlot['relea
   markTurf(d, slot, 'open');
 }
 
-/** Confirms the slot once the shares cover the price, and books LineUp's payout to the turf. */
+/** Confirms the slot once paid_count >= threshold, and books LineUp's payout to the turf. */
 function confirmIfCovered(d: Draft, slotId: string, kycVerified: (turfId: string) => boolean) {
   const slot = d.slots[slotId];
   if (!slot || slot.status !== 'held') return;
-  const total = slotShares(slot, d.shares)
-    .filter(holdsSeat)
-    .reduce((n, x) => n + x.amount, 0);
-  if (total < slot.price) return;
+  const paidCount = slotShares(slot, d.shares).filter(holdsSeat).length;
+  if (paidCount < slot.confirmThreshold) return;
   const now = Date.now();
   d.slots[slotId] = { ...slot, status: 'confirmed', confirmedAt: now };
   const id = newId('po');
   d.payouts[id] = { id, turfId: slot.turfId, slotId, amount: slot.price, dueOn: nextWorkingDay(now), status: kycVerified(slot.turfId) ? 'due' : 'held' };
-  if (slot.bookerId === ME_ID || slotShares(slot, d.shares).some((x) => x.playerId === ME_ID && holdsSeat(x))) d.toasts.push(`Confirmed: ${slotWords(slot, d.turfs[slot.turfId]?.name)} is paid in full`);
+  if (slot.bookerId === ME_ID || slotShares(slot, d.shares).some((x) => x.playerId === ME_ID && holdsSeat(x))) d.toasts.push(`Confirmed: ${slotWords(slot, d.turfs[slot.turfId]?.name)} has ${paidCount} players`);
 }
 
 /** When the seats run out, approvals still waiting to pay are told it filled up. */
@@ -221,20 +220,20 @@ function takePayment(d: Draft, shareId: string, method: WalletMethod | undefined
   return 'paid';
 }
 
-/** Points back at kick-off, once: whatever came in above the price, shared by every payer. */
+/** Settlement at kick-off: refund overpayment as cash (the way they paid). */
 function settle(d: Draft, slotId: string) {
   const slot = d.slots[slotId];
   if (!slot || slot.status !== 'confirmed' || slot.settledAt) return;
   const paid = slotShares(slot, d.shares).filter(holdsSeat);
   const back = rebates(slot, paid);
   for (const sh of paid) {
-    const rebate = back[sh.id] ?? 0;
-    d.shares[sh.id] = { ...sh, status: 'paid', rebate };
-    if (sh.playerId === ME_ID && rebate > 0)
-      d.walletTxns.unshift({ id: newId('w'), amount: rebate, title: `Points back: ${paid.length} played, ${slotWords(slot, d.turfs[slot.turfId]?.name)}`, kind: 'split', method: 'Wallet', at: Date.now() });
+    const refundAmount = back[sh.id] ?? 0;
+    d.shares[sh.id] = { ...sh, status: 'paid', rebate: refundAmount };
+    if (sh.playerId === ME_ID && refundAmount > 0)
+      d.walletTxns.unshift({ id: newId('w'), amount: refundAmount, title: `Settlement: ${paid.length} played at ${d.turfs[slot.turfId]?.name ?? 'the turf'}`, kind: 'refund', method: sh.method ?? 'Wallet', at: Date.now() });
   }
   const mine = paid.filter((x) => x.playerId === ME_ID).reduce((n, x) => n + (back[x.id] ?? 0), 0);
-  if (mine > 0) d.toasts.push(`${paid.length} played, so ${pointsWorth(mine)} came back to you`);
+  if (mine > 0) d.toasts.push(`${paid.length} played, ৳${mine} coming back to you`);
   for (const sh of slotShares(slot, d.shares)) if (sh.status === 'pending') d.shares[sh.id] = { ...sh, status: 'lapsed' };
   d.slots[slotId] = { ...slot, settledAt: Date.now() };
 }
@@ -287,6 +286,7 @@ export function soloSlice(set: SetState, get: GetState): SoloState {
       if (taken) return fail('Someone just booked that slot.');
       const min = minPlayers(format);
       const id = newId('slot');
+      const lane = slotLane(now, kick);
       const slot: SharedSlot = {
         id,
         lobbyId: `${id}-l`,
@@ -306,6 +306,8 @@ export function soloSlice(set: SetState, get: GetState): SoloState {
         createdAt: now,
         known: true,
         paidSeats: 0,
+        lane,
+        confirmThreshold: CONFIRM_THRESHOLD,
       };
       const shareId = newId('sh');
       const share: Share = { id: shareId, slotId: id, playerId: ME_ID, amount: slot.share, status: 'pending', payUntil: now + HOLD_WINDOW_MS, rebate: 0 };

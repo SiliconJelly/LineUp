@@ -6,7 +6,7 @@
  * Every id starts with "seed-", so the store saves only what you made on top.
  */
 import { shiftNight, nightKey } from './game';
-import { deadlineFrom, kickoffAt, minPlayers, nextWorkingDay, shareOf } from './solo';
+import { CONFIRM_THRESHOLD, deadlineFrom, kickoffAt, minPlayers, nextWorkingDay, shareOf, slotLane } from './solo';
 import type { Format, Payout, Position, Refund, SeatRequest, Share, SharedSlot } from './types';
 
 const MIN = 60_000;
@@ -49,8 +49,7 @@ export function soloSeed(me: string, now = Date.now()) {
     const share = shareOf(x.price, min);
     const heldAt = now - x.heldHoursAgo * HOUR;
     const kick = kickoffAt(x.night, x.hour);
-    const paidTotal = x.paid.length * share;
-    const status = x.status ?? (paidTotal >= x.price ? 'confirmed' : 'held');
+    const status = x.status ?? (x.paid.length >= CONFIRM_THRESHOLD ? 'confirmed' : 'held');
     slots[id] = {
       id,
       lobbyId: `${id}-l`,
@@ -73,6 +72,8 @@ export function soloSeed(me: string, now = Date.now()) {
       confirmedAt: status === 'confirmed' ? heldAt + 3 * HOUR : undefined,
       known: true,
       paidSeats: x.paid.length,
+      lane: slotLane(heldAt, kick),
+      confirmThreshold: CONFIRM_THRESHOLD,
     };
     x.paid.forEach((p, i) => {
       const sid = `${id}-s${i}`;

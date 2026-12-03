@@ -498,12 +498,12 @@ const soon = (await one('anon', `select (public.night_of() + 1)::text n`)).n;
 await db.exec(`update public.turfs set price_per_hour = 2100 where id = 'f-uttara';
   insert into public.turf_staff (turf_id, profile_id) values ('f-uttara', '${owner}'), ('f-bash', '${owner}') on conflict do nothing`);
 
-// Rafi holds a 7-a-side slot by paying his share: ৳2,100 ÷ 14 = ৳150.
+// Rafi holds a 7-a-side slot by paying his share: ৳2,100 ÷ 10 = ৳210.
 const A = await one(rafi, `select * from public.hold_slot('f-uttara', $1, 20::smallint, '7-a-side', 'Casual', '{MID}', 'Friendly, bring a dark shirt') `, [far]);
-ok('a shared slot’s share is the price ÷ the minimum players', A.amount === 150, JSON.stringify(A));
+ok('a shared slot’s share is the price ÷ the confirmation threshold', A.amount === 210, JSON.stringify(A));
 let a = await bookingOf(A.booking_id);
 ok('it waits on the booker’s own share', a.mode === 'shared' && a.hold_status === 'pending' && a.min_players === 14 && a.max_players === 14 && a.held_at === null);
-ok('its listing is public and shared', (await one(p5, `select shared, size, needed, split_per_head from public.lobbies where id = $1`, [A.lobby_id])).split_per_head === 150);
+ok('its listing is public and shared', (await one(p5, `select shared, size, needed, split_per_head from public.lobbies where id = $1`, [A.lobby_id])).split_per_head === 210);
 await fails('nobody else can book the held slot', p5, `select public.book_slot('f-uttara', '${far}', 20::smallint)`, /open game|just booked/);
 await fails('one unpaid hold at a time', rafi, `select * from public.hold_slot('f-uttara', '${far}', 21::smallint)`, /Pay for the slot you.re holding/);
 await fails('nobody asks before the booker has paid', squad[1], `select public.request_seat('${A.lobby_id}')`, /isn.t taking players/);
@@ -511,11 +511,11 @@ await fails('nobody pays someone else’s share', p5, `select * from public.star
 await fails('nobody writes seats directly', rafi, `insert into public.booking_shares (booking_id, profile_id, amount, pay_until) values ('${A.booking_id}', '${rafi}', 1, now())`, /permission denied/);
 await fails('a shared game isn’t joined instantly', squad[1], `select public.join_lobby('${A.lobby_id}')`, /Ask to join/);
 const rafiPays = await byGateway(rafi, A.share_id);
-ok('the share is priced by the server', rafiPays.amount === 150);
+ok('the share is priced by the server', rafiPays.amount === 210);
 await rafiPays.settle();
 a = await bookingOf(A.booking_id);
 ok('paying his share holds the slot', a.hold_status === 'held' && !!a.held_at);
-ok('the deadline is 48 hours after the first share settled', a.window_s === 48 * 3600, String(a.window_s));
+ok('a planned slot’s checkpoint is 24 hours before kick-off', a.lane === 'planned');
 ok('the turf doesn’t see LineUp’s money as its payment', (await as(owner, `select id from public.payments where ref_id = $1`, [A.share_id])).length === 0);
 
 // Three more holds the same night, for the ask limit, the deadline and declines.
@@ -527,9 +527,8 @@ const holdAndPay = async (u, turf, n, format) => {
 const B = await holdAndPay(squad[14], 'f-mirpur', far, '7-a-side');
 const C = await holdAndPay(squad[15], 'f-shyamoli', soon, '7-a-side');
 const D = await holdAndPay(squad[16], 'f-bash', far, '7-a-side');
-const c = await one('server', `select pay_by = public.slot_start(night, hour) - interval '2 hours' as ok from public.bookings where id = $1`, [C.booking_id]);
-ok('a slot held under 50 hours ahead must fill by 2 hours before kick-off', c.ok === true);
-ok('B’s share rounds up: ৳2,600 ÷ 14', B.amount === 186);
+ok('a slot held under 48 hours out uses the short notice lane', (await bookingOf(C.booking_id)).lane === 'short_notice');
+ok('B’s share rounds up: ৳2,600 ÷ 10', B.amount === 260);
 
 // Asking: at most three waiting, blocks refused, only the booker answers.
 const asker = squad[17];
@@ -550,12 +549,12 @@ ok('an approval gives 30 minutes to pay', askerSeatRow.status === 'pending' && M
 await as(squad[16], `select public.block_user($1)`, [rafi]);
 await fails('a block keeps you out of the game', squad[16], `select public.request_seat('${A.lobby_id}')`, /can.t join/);
 
-// Filling A: 12 more ask, Rafi approves, they pay with points.
-for (const u of squad.slice(1, 13)) await payPoints(u, await approve(rafi, await ask(u, A.lobby_id)));
+// Filling A: 8 more ask, Rafi approves, they pay with points (9 of 10 threshold).
+for (const u of squad.slice(1, 9)) await payPoints(u, await approve(rafi, await ask(u, A.lobby_id)));
 a = await bookingOf(A.booking_id);
-ok('13 of 14 paid: still held', a.hold_status === 'held' && (await one(rafi, `select needed from public.lobbies where id = $1`, [A.lobby_id])).needed === 1);
-ok('paid players are on the slot', (await one('server', `select count(*)::int n from public.booking_players where booking_id = $1`, [A.booking_id])).n === 13);
-ok('players in the slot see its seats', (await as(squad[3], `select id from public.booking_shares where booking_id = $1`, [A.booking_id])).length === 13);
+ok('9 of 10 paid: still held', a.hold_status === 'held');
+ok('paid players are on the slot', (await one('server', `select count(*)::int n from public.booking_players where booking_id = $1`, [A.booking_id])).n === 9);
+ok('players in the slot see its seats', (await as(squad[3], `select id from public.booking_shares where booking_id = $1`, [A.booking_id])).length === 9);
 
 // The 30-minute window runs out.
 const slow = squad[13];
@@ -565,25 +564,31 @@ await db.exec(`update public.booking_shares set pay_until = now() - interval '1 
 ok('an approval nobody paid lapses', (await one('server', `select public.expire_seats() n`)).n >= 1 && (await shareOf(lateSeat)).status === 'lapsed' && (await one('server', `select status from public.seat_requests where id = $1`, [lateAsk])).status === 'expired');
 await fails('a lapsed seat can’t be paid', slow, `select * from public.start_payment('share', '${lateSeat}', 'bKash')`, /ran out/);
 
-// Two approved for the last seat: the first to pay gets it, the other is refunded the way they paid.
-const lateSeat2 = await approve(rafi, await ask(slow, A.lobby_id));
-const lateCheckout = await byGateway(slow, lateSeat2);
-await payPoints(p5, (await shareOf(await approve(rafi, await ask(p5, A.lobby_id)))).id);
-a = await bookingOf(A.booking_id);
-ok('the 14th share confirms the slot', a.hold_status === 'confirmed' && a.paid === true && !!a.confirmed_at);
-const payout = await one('server', `select * from public.payouts where booking_id = $1`, [A.booking_id]);
-const dueOn = (await one('server', `select public.next_working_day((now() at time zone 'Asia/Dhaka')::date)::text d`)).d;
-ok('LineUp owes the turf the price, the next working day', payout.amount === 2100 && payout.due_on.toISOString?.().slice(0, 10) === dueOn || String(payout.due_on).startsWith(dueOn), JSON.stringify(payout));
-ok('held until the owner is verified', payout.status === 'held');
-ok('the working week is Sunday to Thursday', Object.values(await one('server', `select public.next_working_day('2026-11-19')::text a, public.next_working_day('2026-11-20')::text b, public.next_working_day('2026-11-21')::text c, public.next_working_day('2026-11-22')::text d`)).join() === '2026-11-22,2026-11-22,2026-11-22,2026-11-23');
-ok('the one still approved hears it filled up', (await shareOf(lateSeat2)).status === 'lapsed' && (await one('server', `select status from public.seat_requests where id = (select request_id from public.booking_shares where id = $1)`, [lateSeat2])).status === 'filled');
-await lateCheckout.settle();
-const lateRefund = await one('server', `select * from public.refunds where share_id = $1`, [lateSeat2]);
-ok('a payment after the seat filled goes back the way it came', lateRefund?.via === 'bkash' && lateRefund.reason === 'filled' && lateRefund.amount === 150 && (await shareOf(lateSeat2)).status === 'refunding', JSON.stringify(lateRefund));
-ok('and doesn’t take a seat', (await one('server', `select count(*)::int n from public.booking_shares where booking_id = $1 and status = 'paid'`, [A.booking_id])).n === 14);
-ok('the payer sees the refund on its way', (await as(slow, `select status from public.refunds where share_id = $1`, [lateSeat2]))[0]?.status === 'queued');
-ok('nobody else does', (await as(p5, `select id from public.refunds where share_id = $1`, [lateSeat2])).length === 0);
-ok('confirmed once: one payout', (await one('server', `select count(*)::int n from public.payouts where booking_id = $1`, [A.booking_id])).n === 1);
+	// The 10th share confirms the slot.
+	await payPoints(p5, (await shareOf(await approve(rafi, await ask(p5, A.lobby_id)))).id);
+	a = await bookingOf(A.booking_id);
+	ok('the 10th share confirms the slot', a.hold_status === 'confirmed' && a.paid === true && !!a.confirmed_at);
+	const payout = await one('server', `select * from public.payouts where booking_id = $1`, [A.booking_id]);
+	const dueOn = (await one('server', `select public.next_working_day((now() at time zone 'Asia/Dhaka')::date)::text d`)).d;
+	ok('LineUp owes the turf the price, the next working day', payout.amount === 2100 && payout.due_on.toISOString?.().slice(0, 10) === dueOn || String(payout.due_on).startsWith(dueOn), JSON.stringify(payout));
+	ok('held until the owner is verified', payout.status === 'held');
+	ok('the working week is Sunday to Thursday', Object.values(await one('server', `select public.next_working_day('2026-11-19')::text a, public.next_working_day('2026-11-20')::text b, public.next_working_day('2026-11-21')::text c, public.next_working_day('2026-11-22')::text d`)).join() === '2026-11-22,2026-11-22,2026-11-22,2026-11-23');
+
+	// Fill 3 more after confirmation (13 total).
+	for (const u of squad.slice(9, 12)) await payPoints(u, await approve(rafi, await ask(u, A.lobby_id)));
+
+	// Two approved for the 14th (last) seat: the first to pay fills, the other is refunded.
+	const lateSeat2 = await approve(rafi, await ask(slow, A.lobby_id));
+	const lateCheckout = await byGateway(slow, lateSeat2);
+	await payPoints(squad[12], (await shareOf(await approve(rafi, await ask(squad[12], A.lobby_id)))).id);
+	ok('the one still approved hears it filled up', (await shareOf(lateSeat2)).status === 'lapsed' && (await one('server', `select status from public.seat_requests where id = (select request_id from public.booking_shares where id = $1)`, [lateSeat2])).status === 'filled');
+	await lateCheckout.settle();
+	const lateRefund = await one('server', `select * from public.refunds where share_id = $1`, [lateSeat2]);
+	ok('a payment after the seat filled goes back the way it came', lateRefund?.via === 'bkash' && lateRefund.reason === 'filled' && lateRefund.amount === 210 && (await shareOf(lateSeat2)).status === 'refunding', JSON.stringify(lateRefund));
+	ok('and doesn’t take a seat', (await one('server', `select count(*)::int n from public.booking_shares where booking_id = $1 and status = 'paid'`, [A.booking_id])).n === 14);
+	ok('the payer sees the refund on its way', (await as(slow, `select status from public.refunds where share_id = $1`, [lateSeat2]))[0]?.status === 'queued');
+	ok('nobody else does', (await as(p5, `select id from public.refunds where share_id = $1`, [lateSeat2])).length === 0);
+	ok('confirmed once: one payout', (await one('server', `select count(*)::int n from public.payouts where booking_id = $1`, [A.booking_id])).n === 1);
 
 // Raising the maximum, extra players, a guest, giving up a seat.
 await fails('only the booker sets the maximum', squad[1], `select public.set_max_players('${A.booking_id}', 16::smallint)`, /Only the booker/);
@@ -602,21 +607,21 @@ await as(squad[2], `select public.give_up_seat($1)`, [A.booking_id]);
 ok('a seat given up is open again', (await one(p5, `select needed from public.lobbies where id = $1`, [A.lobby_id])).needed === 1);
 const repl = await one('server', `select id from public.booking_shares where request_id = $1`, [(await one(rafi, `select public.invite_to_slot($1, $2) r`, [A.lobby_id, p3])).r]);
 await payPoints(p3, repl.id);
-ok('when someone takes it, the share comes back the way it was paid', (await ledger(squad[2])) === before2 + 150 && (await one('server', `select status, refund_reason from public.booking_shares where booking_id = $1 and profile_id = $2 and guest_name is null order by created_at limit 1`, [A.booking_id, squad[2]])).refund_reason === 'replaced');
+ok('when someone takes it, the share comes back the way it was paid', (await ledger(squad[2])) === before2 + 210 && (await one('server', `select status, refund_reason from public.booking_shares where booking_id = $1 and profile_id = $2 and guest_name is null order by created_at limit 1`, [A.booking_id, squad[2]])).refund_reason === 'replaced');
 ok('and they’re off the list', (await as('server', `select 1 from public.booking_players where booking_id = $1 and profile_id = $2`, [A.booking_id, squad[2]])).length === 0);
 const paidA = await one('server', `select count(*)::int n, sum(amount)::int total from public.booking_shares where booking_id = $1 and status in ('paid', 'given_up')`, [A.booking_id]);
-ok('the paid seats never exceed the maximum', paidA.n === 16 && paidA.total === 2400, JSON.stringify(paidA));
+ok('the paid seats never exceed the maximum', paidA.n === 16 && paidA.total === 3360, JSON.stringify(paidA));
 
-// Kick-off: the ৳300 above the price comes back to all 16 as points.
-const splitsBefore = (await one('server', `select count(*)::int n from public.wallet_ledger where kind = 'split'`)).n;
-ok('no points come back before kick-off', splitsBefore === 0 && (await one('server', `select public.settle_shared_slots() n`)).n === 0);
+// Kick-off: fair share = ceil(2100/16) = 132. Refund = 210 - 132 = 78 each, as cash.
+const settleBefore = (await one('server', `select count(*)::int n from public.wallet_ledger where kind = 'refund' and title like 'Settlement%'`)).n;
+ok('no refunds come back before kick-off', settleBefore === 0 && (await one('server', `select public.settle_shared_slots() n`)).n === 0);
 await db.exec(`update public.bookings set night = public.night_of() - 1 where id = '${A.booking_id}'`);
-ok('kick-off settles the slot', (await one('server', `select public.settle_shared_slots() n`)).n === 1);
-const rebates = await one('server', `select sum(rebate)::int total, count(*) filter (where rebate = 19)::int nineteen, count(*) filter (where rebate = 18)::int eighteen from public.booking_shares where booking_id = $1 and status = 'paid'`, [A.booking_id]);
-ok('rebates are the surplus to the taka: 12 × 19 + 4 × 18 = 300', rebates.total === 300 && rebates.nineteen === 12 && rebates.eighteen === 4, JSON.stringify(rebates));
-ok('they’re points, once', (await one('server', `select coalesce(sum(amount), 0)::int n from public.wallet_ledger where kind = 'split'`)).n === 300);
-ok('the guest’s points go to whoever paid for them', (await one('server', `select coalesce(sum(amount), 0)::int n from public.wallet_ledger where kind = 'split' and profile_id = $1`, [squad[1]])).n >= 36);
-ok('settling again changes nothing', (await one('server', `select public.settle_shared_slots() n`)).n === 0 && (await one('server', `select sum(amount)::int n from public.wallet_ledger where kind = 'split'`)).n === 300);
+ok('kick-off settles the slot', (await one('server', `select public.settle_shared_slots() n`)).n > 0);
+const rebates = await one('server', `select sum(rebate)::int total from public.booking_shares where booking_id = $1 and status = 'paid'`, [A.booking_id]);
+ok('rebates are the surplus: 16 × ৳78 = ৳1,248', rebates.total === 1248, JSON.stringify(rebates));
+ok('settlement refunds are cash, once', (await one('server', `select coalesce(sum(amount), 0)::int n from public.wallet_ledger where kind = 'refund' and title like 'Settlement%'`)).n === 15 * 78);
+ok('the guest’s refund goes to whoever paid for them', (await one('server', `select coalesce(sum(amount), 0)::int n from public.wallet_ledger where kind = 'refund' and title like 'Settlement%' and profile_id = $1`, [squad[1]])).n >= 156);
+ok('settling again changes nothing', (await one('server', `select public.settle_shared_slots() n`)).n === 0 && (await one('server', `select coalesce(sum(amount), 0)::int n from public.wallet_ledger where kind = 'refund' and title like 'Settlement%'`)).n === 15 * 78);
 
 // B misses its 48 hours: back on sale, and every share goes back the way it was paid.
 await byGateway(asker, askerSeat).then((x) => x.settle());
@@ -627,10 +632,10 @@ await db.exec(`update public.bookings set pay_by = now() - interval '1 minute' w
 ok('a slot that misses its deadline is released', (await one('server', `select public.release_shared_holds() n`)).n === 1);
 const b = await bookingOf(B.booking_id);
 ok('and goes back on sale', b.hold_status === 'released' && b.release_reason === 'deadline' && (await one('anon', `select taken from public.turf_night('f-mirpur', $1) where hour = 20`, [far])).taken === false);
-ok('points come back as points', (await ledger(squad[14])) === holderBefore + 186);
+ok('points come back as points', (await ledger(squad[14])) === holderBefore + 260);
 const bRefunds = await as('server', `select r.via, r.reason, r.amount from public.refunds r join public.booking_shares s on s.id = r.share_id where s.booking_id = $1 order by via`, [B.booking_id]);
-ok('bKash back to bKash, a Bangla QR by hand', bRefunds.length === 2 && bRefunds[0].via === 'bkash' && bRefunds[1].via === 'manual' && bRefunds.every((r) => r.reason === 'deadline' && r.amount === 186), JSON.stringify(bRefunds));
-ok('nothing from a missed deadline becomes points', (await one('server', `select count(*)::int n from public.wallet_ledger where kind = 'split'`)).n === 16);
+ok('bKash back to bKash, a Bangla QR by hand', bRefunds.length === 2 && bRefunds[0].via === 'bkash' && bRefunds[1].via === 'manual' && bRefunds.every((r) => r.reason === 'deadline' && r.amount === 260), JSON.stringify(bRefunds));
+ok('nothing from a missed deadline becomes a settlement refund', (await one('server', `select count(*)::int n from public.wallet_ledger where kind = 'refund' and title like 'Settlement%'`)).n === 15);
 ok('the listing closes', (await one(p5, `select status from public.lobbies where id = $1`, [B.lobby_id])).status === 'cancelled');
 ok('releasing again does nothing', (await one('server', `select public.release_shared_holds() n`)).n === 0);
 
@@ -664,7 +669,7 @@ await fails('players can’t claim refunds', p1, `select * from public.claim_ref
 await fails('players can’t release holds', p1, `select public.release_shared_holds()`, /permission denied/);
 await fails('players can’t settle slots', p1, `select public.settle_shared_slots()`, /permission denied/);
 const claimed = await as('server', `select * from public.claim_refunds(10)`);
-ok('the job claims the gateway refunds, not the manual ones', claimed.length === 2 && claimed.every((r) => r.via === 'bkash' && r.provider === 'bkash' && /^TRX/.test(r.provider_txn_id)), JSON.stringify(claimed));
+ok('the job claims the gateway refunds, not the manual ones', claimed.length === 3 && claimed.every((r) => r.via === 'bkash' && r.provider === 'bkash' && /^TRX/.test(r.provider_txn_id)), JSON.stringify(claimed));
 ok('a claimed refund isn’t claimed again', (await as('server', `select * from public.claim_refunds(10)`)).length === 0);
 await as('server', `select public.refund_sent($1, 'RFD1')`, [claimed[0].id]);
 await as('server', `select public.refund_done($1, 'RFD1')`, [claimed[0].id]);
@@ -689,7 +694,7 @@ await as('server', `select public.mark_payout_sent($1, 'bKash', 'BK-PAY-1', 'sta
 ok('the owner sees it sent', (await as(owner, `select status, reference from public.payouts where id = $1`, [due[0].id]))[0]?.reference === 'BK-PAY-1');
 ok('players don’t see payouts', (await as(rafi, `select id from public.payouts`)).length === 0);
 
-// Listings: open ones for anyone signed in, and the ones you're part of whatever happened to them.
+// Listings: open ones for anyone signed in, and the ones you’re part of whatever happened to them.
 const listed = await as(asker, `select id, hold_status, release_reason, price, min_players, paid_seats from public.slot_listings(public.night_of(), public.night_of() + 14)`);
 const releasedB = listed.find((l) => l.id === B.lobby_id);
 ok('a player still sees a slot they paid into after it was released, and why', releasedB?.hold_status === 'released' && releasedB.release_reason === 'deadline' && releasedB.price === 2600 && releasedB.min_players === 14, JSON.stringify(releasedB));

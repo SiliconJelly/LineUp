@@ -9,8 +9,9 @@ import test from 'node:test';
 import {
   shareOf, minPlayers, kickoffAt, deadlineFrom, rebates, expectedBack,
   nextWorkingDay, timeLeft, hourWord, backTo, pointsWorth,
-  HOLD_WINDOW_MS, FILL_WINDOW_MS, BEFORE_KICKOFF_MS, PAY_WINDOW_MS,
+  HOLD_WINDOW_MS, PAY_WINDOW_MS, CONFIRM_THRESHOLD,
   holdsSeat, paidSeats, openSeats, collected, toGo,
+  slotLane, checkpointAt,
 } from './solo';
 import type { Share, SharedSlot } from './types';
 
@@ -21,6 +22,7 @@ const slot = (over: Partial<SharedSlot> = {}): SharedSlot => ({
   format: '5-a-side', bookerId: 'u1', level: 'Casual', wants: [], note: '',
   price: 2500, share: 250, minPlayers: 10, maxPlayers: 14,
   status: 'held', createdAt: 0, known: true, paidSeats: 0,
+  confirmThreshold: 10,
   ...over,
 });
 
@@ -37,10 +39,11 @@ test('minPlayers: twice the per-side count', () => {
   assert.equal(minPlayers('7-a-side'), 14);
 });
 
-test('shareOf: ceiling division, never fractional', () => {
-  assert.equal(shareOf(2500, 10), 250);
-  assert.equal(shareOf(2500, 12), 209); // ceil(2500/12)
-  assert.equal(shareOf(100, 3), 34);    // ceil(100/3)
+test('shareOf: ceiling division by threshold (default 10), never fractional', () => {
+  assert.equal(shareOf(2500, 10), 250);  // ceil(2500/10) — min_players ignored
+  assert.equal(shareOf(2500, 12), 250);  // still divided by threshold (10), not min
+  assert.equal(shareOf(5000, 12), 500);  // ceil(5000/10)
+  assert.equal(shareOf(100, 3, 3), 34);  // explicit threshold = 3: ceil(100/3)
 });
 
 /* ---------- kickoff and deadlines ---------- */
@@ -57,13 +60,17 @@ test('kickoffAt: evening hours are today, morning hours are tomorrow', () => {
   assert.equal(e.getHours(), 1);
 });
 
-test('deadlineFrom: 48 hours or 2h before kick-off, whichever is first', () => {
+test('deadlineFrom: checkpoint per lane', () => {
   const heldAt = 1000;
-  const kickoff = heldAt + 100 * 3600_000; // 100 hours out
-  assert.equal(deadlineFrom(heldAt, kickoff), heldAt + FILL_WINDOW_MS);
+  const HOUR = 3600_000;
 
-  const soonKickoff = heldAt + 3 * 3600_000; // only 3 hours out
-  assert.equal(deadlineFrom(heldAt, soonKickoff), soonKickoff - BEFORE_KICKOFF_MS);
+  // PLANNED (>48h): checkpoint 24h before kick-off.
+  const farKickoff = heldAt + 100 * HOUR;
+  assert.equal(deadlineFrom(heldAt, farKickoff), farKickoff - 24 * HOUR);
+
+  // KICK-OFF (<6h): checkpoint 30 min after held.
+  const soonKickoff = heldAt + 3 * HOUR;
+  assert.equal(deadlineFrom(heldAt, soonKickoff), heldAt + 30 * 60_000);
 });
 
 /* ---------- seat helpers ---------- */
@@ -93,26 +100,25 @@ test('collected: sum of amounts of holding shares', () => {
   assert.equal(collected(slot(), shares), 500); // only s1 and s2 hold
 });
 
-test('toGo: seats needed to cover the price', () => {
-  const s = slot({ price: 2500, share: 250 });
+test('toGo: seats needed to reach the threshold', () => {
+  const s = slot({ price: 2500, share: 250, confirmThreshold: 10 });
   const shares = { s1: share({ amount: 250 }), s2: share({ id: 's2', amount: 250 }) };
-  assert.equal(toGo(s, shares), 8); // ceil((2500-500)/250)
+  assert.equal(toGo(s, shares), 8); // 10 - 2 paid
 });
 
 /* ---------- rebates ---------- */
 
-test('rebates splits surplus equally, with remainder to earliest payers', () => {
+test('rebates: settlement refund = share - fair_share per player', () => {
   const paid = [
-    { id: 's1', amount: 250, paidAt: 100 },
-    { id: 's2', amount: 250, paidAt: 200 },
-    { id: 's3', amount: 250, paidAt: 300 },
+    { id: 's1', amount: 500, paidAt: 100 },
+    { id: 's2', amount: 500, paidAt: 200 },
+    { id: 's3', amount: 500, paidAt: 300 },
   ];
-  // 3 × 250 = 750. Price 700 → surplus 50. 50 ÷ 3 = 16 each, 2 remainder to earliest.
-  const r = rebates({ price: 700 }, paid);
-  assert.equal(r['s1'], 18); // 16 + 1
-  assert.equal(r['s2'], 17); // 16 + 1
-  assert.equal(r['s3'], 16); // 16
-  assert.equal(r['s1'] + r['s2'] + r['s3'], 50 + 1); // wait, let me recalculate
+  // 3 players, price 1200 → fair_share = ceil(1200/3) = 400. Each gets 500 - 400 = 100 back.
+  const r = rebates({ price: 1200 }, paid);
+  assert.equal(r['s1'], 100);
+  assert.equal(r['s2'], 100);
+  assert.equal(r['s3'], 100);
 });
 
 test('rebates: no surplus when shares exactly cover the price', () => {
@@ -125,11 +131,12 @@ test('rebates: empty input', () => {
   assert.deepEqual(rebates({ price: 100 }, []), {});
 });
 
-test('expectedBack: estimated points back per player', () => {
-  // 12 players × 250 = 3000 for a 2500 price → 500 surplus / 12 = 41 each.
-  assert.equal(expectedBack({ price: 2500, share: 250 }, 12), 41);
-  assert.equal(expectedBack({ price: 2500, share: 250 }, 10), 0);
-  assert.equal(expectedBack({ price: 2500, share: 250 }, 0), 0);
+test('expectedBack: estimated cash refund per player', () => {
+  // 12 players, price 5000, share 500 → fair_share = ceil(5000/12) = 417. Each gets 500-417 = 83 back.
+  assert.equal(expectedBack({ price: 5000, share: 500 }, 12), 83);
+  // 10 players → fair_share = ceil(5000/10) = 500. Each gets 0 back.
+  assert.equal(expectedBack({ price: 5000, share: 500 }, 10), 0);
+  assert.equal(expectedBack({ price: 5000, share: 500 }, 0), 0);
 });
 
 /* ---------- nextWorkingDay (Bangladesh: Fri–Sat off) ---------- */
@@ -186,6 +193,41 @@ test('pointsWorth labels points with the taka equivalent', () => {
 test('timing constants are sane', () => {
   assert.ok(HOLD_WINDOW_MS > 0);
   assert.ok(PAY_WINDOW_MS > 0);
-  assert.ok(FILL_WINDOW_MS > PAY_WINDOW_MS);
-  assert.ok(BEFORE_KICKOFF_MS > 0);
+  assert.ok(CONFIRM_THRESHOLD >= 2);
+});
+
+/* ---------- time lanes ---------- */
+
+test('slotLane: >48h is planned, 6-48h is short_notice, <6h is kickoff', () => {
+  const HOUR = 3600_000;
+  assert.equal(slotLane(0, 100 * HOUR), 'planned');
+  assert.equal(slotLane(0, 49 * HOUR), 'planned');
+  assert.equal(slotLane(0, 48 * HOUR), 'short_notice');
+  assert.equal(slotLane(0, 24 * HOUR), 'short_notice');
+  assert.equal(slotLane(0, 6 * HOUR), 'kickoff');
+  assert.equal(slotLane(0, 3 * HOUR), 'kickoff');
+});
+
+test('checkpointAt: PLANNED fires 24h before kick-off', () => {
+  const HOUR = 3600_000;
+  const held = 0;
+  const kick = 100 * HOUR;
+  assert.equal(checkpointAt(held, kick), kick - 24 * HOUR);
+});
+
+test('checkpointAt: KICKOFF fires 30 min after held', () => {
+  const HOUR = 3600_000;
+  const held = 0;
+  const kick = 3 * HOUR;
+  assert.equal(checkpointAt(held, kick), held + 30 * 60_000);
+});
+
+test('checkpointAt: SHORT_NOTICE fires halfway', () => {
+  const HOUR = 3600_000;
+  // 24h gap: halfway is 12h after held.
+  // Pick a held time where 12h later is in the safe zone (not 23:00-08:00 Dhaka).
+  // Dhaka = UTC+6; held at 2026-11-22 00:00 UTC → Dhaka 06:00. 12h later = 12:00 UTC = 18:00 Dhaka. Safe.
+  const held = new Date('2026-11-22T00:00:00Z').getTime();
+  const kick = held + 24 * HOUR;
+  assert.equal(checkpointAt(held, kick), held + 12 * HOUR);
 });
