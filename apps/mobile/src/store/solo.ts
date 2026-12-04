@@ -519,6 +519,9 @@ export function soloSlice(set: SetState, get: GetState): SoloState {
       apply((d, s) => {
         const slot = d.slots[slotId];
         if (!slot || s.session?.role !== 'owner' || s.session.turfId !== slot.turfId || slot.status === 'released' || slotKickoff(slot) <= Date.now()) return;
+        // A late cancel drops the turf in search (players' bonus points are server-side only).
+        const t = d.turfs[slot.turfId];
+        if (slot.status === 'confirmed' && t) d.turfs[slot.turfId] = { ...t, demoted: true };
         release(d, slotId, 'declined', reason.slice(0, 200));
       }),
 

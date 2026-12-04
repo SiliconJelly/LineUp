@@ -1,6 +1,6 @@
 # Checkpoint rewrite: client architecture changes
 
-Status: **plan only** (2026-12-03). Nothing built yet. Each phase is one session; read this file at the start, then the phase you're on.
+Status: phases 1–3 built (2026-12-04); phases 4–5 are plan only. Each phase is one session; read this file at the start, then the phase you're on.
 
 Source: the client's "LineUp System Architecture: One Page" document (two pages: "How LineUp works" and "Architecture and rules"). The gap analysis that produced this plan compared that document against the codebase as of `development` on 2026-12-03.
 
@@ -181,6 +181,14 @@ Test cases:
 **Branch:** `feat/penalties`
 
 **Depends on:** Phase 2 merged to `development`.
+
+### As built (2026-12-04, migration 018)
+
+- **Refunds wait for check-in.** A gateway refund can't be clawed back, so `settle_shared` now parks each non-substitute's refund in `booking_shares.pending_refund`. Check-in (`release_sub_points`, called by `check_in`/`mark_arrived`/settlement) pays it. A guest's refund is still paid at kick-off to whoever paid for them, since guests can't check in.
+- **`detect_no_shows()`** (in the `tick` job) runs once per settled game when check-in closes (kick-off + 75 min, the `check_in` window). It sets `booking_shares.no_show`, sends a no-show's waiting refund 75% as points to the players who turned up and 25% to `lineup_revenue` (`kind = 'no_show'`), and sends unreleased substitute points to LineUp. It then recounts `profiles.reliability` (turned up ÷ paid, shared games only), which the app now shows on player cards.
+- **Late cancel = declining a *confirmed* game** (past the checkpoint, or filled before it). Every paid seat gets `ceil(share / 10)` bonus points (wallet kind `'bonus'`). The turf gets `turfs.demoted_until = now + 14 days` (stacks), which the Play tab uses to list it after the others. The demotion expires on its own, so there's no decay job.
+- Demo mode: `declineHold` demotes the turf; no-shows are server-only (demo already skips check-in gating since phase 2).
+- Defaults awaiting the client: bonus amount (Q5), the 14-day demotion, and that reliability counts shared games only.
 
 ### What to change
 
