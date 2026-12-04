@@ -40,6 +40,8 @@ process.env.LINEUP_DEV_SETTLE = '1';
 if (process.env.NODE_ENV === 'production') process.env.NODE_ENV = 'development';
 delete process.env.SSLCOMMERZ_STORE_ID;
 delete process.env.BKASH_APP_KEY;
+// A script can't solve the sign-in captcha; this server skips it.
+delete process.env.TURNSTILE_SECRET_KEY;
 const QR_SECRET = randomBytes(24).toString('hex');
 process.env.BANGLA_QR_WEBHOOK_SECRET = QR_SECRET;
 // The scheduler's secret, made up for this run, so the jobs can be run through /api/jobs.

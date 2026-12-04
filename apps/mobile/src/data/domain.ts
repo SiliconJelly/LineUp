@@ -357,7 +357,7 @@ export interface WalletTxn {
   /** Positive is money in, negative is money out, in taka. */
   amount: number;
   title: string;
-  kind: 'topup' | 'booking' | 'membership' | 'entry' | 'qr' | 'prize' | 'split' | 'shop' | 'refund' | 'share';
+  kind: 'topup' | 'booking' | 'membership' | 'entry' | 'qr' | 'prize' | 'split' | 'shop' | 'refund' | 'share' | 'sub_split';
   method: WalletMethod;
   at: number;
   /** The gateway's transaction id, when the money moved through SSLCommerz. */
@@ -532,8 +532,12 @@ export interface Share {
   paidAt?: number;
   /** How it was paid, so a refund goes back the same way. */
   method?: WalletMethod;
-  /** Points back at kick-off. */
+  /** Cash back at kick-off (non-substitutes only). */
   rebate: number;
+  /** Joined after kick-off + 15 min at half price. */
+  lateJoin?: boolean;
+  /** Squad points pending this substitute's QR check-in. 0 once released or if not a sub. */
+  pendingSubPoints: number;
   refundReason?: Refund['reason'];
 }
 
@@ -556,7 +560,7 @@ export interface Refund {
   id: string;
   shareId?: string;
   amount: number;
-  reason: 'deadline' | 'declined' | 'cancelled' | 'left' | 'replaced' | 'filled' | 'late';
+  reason: 'deadline' | 'declined' | 'cancelled' | 'left' | 'replaced' | 'filled' | 'late' | 'settlement';
   /** manual: a Bangla QR payment, refunded by LineUp staff by hand. */
   via: 'sslcommerz' | 'bkash' | 'manual';
   status: 'queued' | 'sending' | 'sent' | 'done' | 'failed';

@@ -77,7 +77,7 @@ export function soloSeed(me: string, now = Date.now()) {
     };
     x.paid.forEach((p, i) => {
       const sid = `${id}-s${i}`;
-      shares[sid] = { id: sid, slotId: id, playerId: p, amount: share, status: 'paid', payUntil: heldAt, paidAt: heldAt + i * 20 * MIN, method: i % 3 === 0 ? 'bKash' : i % 3 === 1 ? 'Nagad' : 'Wallet', rebate: 0 };
+      shares[sid] = { id: sid, slotId: id, playerId: p, amount: share, status: 'paid', payUntil: heldAt, paidAt: heldAt + i * 20 * MIN, method: i % 3 === 0 ? 'bKash' : i % 3 === 1 ? 'Nagad' : 'Wallet', rebate: 0, pendingSubPoints: 0 };
     });
     return slots[id];
   };
@@ -173,7 +173,7 @@ export function soloSeed(me: string, now = Date.now()) {
   ask('zarif', mine, 'p-zarif', 50, '');
   const invite: SeatRequest = { id: `${SEED_PREFIX}rq-imran`, lobbyId: mine.lobbyId, slotId: mine.id, playerId: 'p-imran', kind: 'invite', status: 'approved', note: '', createdAt: now - 6 * MIN, expiresAt: now + 24 * MIN, decidedAt: now - 6 * MIN };
   seatRequests[invite.id] = invite;
-  shares[`${SEED_PREFIX}sh-imran`] = { id: `${SEED_PREFIX}sh-imran`, slotId: mine.id, playerId: 'p-imran', requestId: invite.id, amount: mine.share, status: 'pending', payUntil: now + 24 * MIN, rebate: 0 };
+  shares[`${SEED_PREFIX}sh-imran`] = { id: `${SEED_PREFIX}sh-imran`, slotId: mine.id, playerId: 'p-imran', requestId: invite.id, amount: mine.share, status: 'pending', payUntil: now + 24 * MIN, rebate: 0, pendingSubPoints: 0 };
 
   // You asked to join the Bashundhara game: waiting on Mahin.
   const bash = slots[`${SEED_PREFIX}bash`];

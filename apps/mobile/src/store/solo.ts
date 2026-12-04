@@ -15,6 +15,8 @@ import {
   deadlineFrom,
   HOLD_WINDOW_MS,
   holdsSeat,
+  LATE_JOIN_AFTER_MS,
+  lateJoinShare,
   MAX_EXTRA,
   MAX_OPEN_ASKS,
   minPlayers,
@@ -61,6 +63,8 @@ export interface SoloState {
   payShare: (shareId: string, method: WalletMethod) => void;
   /** An extra seat in your name for a friend who isn't on LineUp. Returns the share to pay. */
   payForFriend: (slotId: string, guestName: string) => Outcome<{ shareId: string }>;
+  /** The booker, 15+ minutes after kick-off: a half-price seat for the player to pay. */
+  openLateSeat: (slotId: string, playerId: string) => Outcome<{ shareId: string }>;
   setMaxPlayers: (slotId: string, n: number) => void;
   /** Before it's confirmed: out, with your money back the way you paid. */
   leaveSlot: (slotId: string) => void;
@@ -197,7 +201,17 @@ function takePayment(d: Draft, shareId: string, method: WalletMethod | undefined
   if (!sh || !slot) return 'refunded';
   const now = Date.now();
   const paid = { ...sh, status: 'paid' as const, paidAt: now, method };
-  const late = slot.status === 'released' || now >= slotKickoff(slot) || (slot.status === 'held' && !!slot.payBy && now > slot.payBy);
+  if (sh.lateJoin) {
+    if (sh.status !== 'pending') return sh.status === 'paid' ? 'paid' : 'refunded';
+    d.shares[shareId] = paid;
+    if (slot.status !== 'confirmed' || !slot.settledAt) {
+      refundShare(d, shareId, 'late');
+      return 'refunded';
+    }
+    syncBooking(d, slot);
+    return 'paid';
+  }
+  const late =slot.status === 'released' || now >= slotKickoff(slot) || (slot.status === 'held' && !!slot.payBy && now > slot.payBy);
   const replace = slotShares(slot, d.shares).filter((x) => x.status === 'given_up' && x.id !== shareId).sort((a, b) => (a.paidAt ?? 0) - (b.paidAt ?? 0))[0];
   const full = openSeats(slot, d.shares) <= 0 && !replace;
   if (sh.status !== 'pending' && sh.status !== 'lapsed') return sh.status === 'paid' ? 'paid' : 'refunded';
@@ -220,19 +234,31 @@ function takePayment(d: Draft, shareId: string, method: WalletMethod | undefined
   return 'paid';
 }
 
-/** Settlement at kick-off: refund overpayment as cash (the way they paid). */
+/** Settlement at kick-off: non-subs get cash back, subs' surplus goes 75/25. */
 function settle(d: Draft, slotId: string) {
   const slot = d.slots[slotId];
   if (!slot || slot.status !== 'confirmed' || slot.settledAt) return;
   const paid = slotShares(slot, d.shares).filter(holdsSeat);
   const back = rebates(slot, paid);
+  const turfName = d.turfs[slot.turfId]?.name ?? 'the turf';
   for (const sh of paid) {
-    const refundAmount = back[sh.id] ?? 0;
-    d.shares[sh.id] = { ...sh, status: 'paid', rebate: refundAmount };
-    if (sh.playerId === ME_ID && refundAmount > 0)
-      d.walletTxns.unshift({ id: newId('w'), amount: refundAmount, title: `Settlement: ${paid.length} played at ${d.turfs[slot.turfId]?.name ?? 'the turf'}`, kind: 'refund', method: sh.method ?? 'Wallet', at: Date.now() });
+    const r = back[sh.id];
+    if (!r) { d.shares[sh.id] = { ...sh, status: 'paid' }; continue; }
+    d.shares[sh.id] = { ...sh, status: 'paid', rebate: r.cash, pendingSubPoints: r.subPoints };
+    if (sh.playerId === ME_ID && r.cash > 0)
+      d.walletTxns.unshift({ id: newId('w'), amount: r.cash, title: `Settlement: ${paid.length} played at ${turfName}`, kind: 'refund', method: sh.method ?? 'Wallet', at: Date.now() });
+    // In demo mode, release sub points immediately (no QR check-in gating).
+    if (r.subPoints > 0) {
+      const others = paid.filter((x) => x.id !== sh.id && x.playerId);
+      const each = others.length ? Math.floor(r.subPoints / others.length) : 0;
+      for (const o of others) {
+        if (each > 0 && o.playerId === ME_ID)
+          d.walletTxns.unshift({ id: newId('w'), amount: each, title: `Substitute joined at ${turfName}`, kind: 'sub_split', method: 'Wallet', at: Date.now() });
+      }
+      d.shares[sh.id] = { ...d.shares[sh.id], pendingSubPoints: 0 };
+    }
   }
-  const mine = paid.filter((x) => x.playerId === ME_ID).reduce((n, x) => n + (back[x.id] ?? 0), 0);
+  const mine = paid.filter((x) => x.playerId === ME_ID).reduce((n, x) => n + (back[x.id]?.cash ?? 0), 0);
   if (mine > 0) d.toasts.push(`${paid.length} played, ৳${mine} coming back to you`);
   for (const sh of slotShares(slot, d.shares)) if (sh.status === 'pending') d.shares[sh.id] = { ...sh, status: 'lapsed' };
   d.slots[slotId] = { ...slot, settledAt: Date.now() };
@@ -310,7 +336,7 @@ export function soloSlice(set: SetState, get: GetState): SoloState {
         confirmThreshold: CONFIRM_THRESHOLD,
       };
       const shareId = newId('sh');
-      const share: Share = { id: shareId, slotId: id, playerId: ME_ID, amount: slot.share, status: 'pending', payUntil: now + HOLD_WINDOW_MS, rebate: 0 };
+      const share: Share = { id: shareId, slotId: id, playerId: ME_ID, amount: slot.share, status: 'pending', payUntil: now + HOLD_WINDOW_MS, rebate: 0, pendingSubPoints: 0 };
       const booking: Booking = { id, turfId, date: n, price: turf.pricePerHour, hour, bookedById: ME_ID, label: `${s.players[ME_ID]?.name ?? 'Your'}’s game`, paid: false, shared: true, rosterIds: [], checkedInIds: [], gameIds: [] };
       apply((d) => {
         d.slots[id] = slot;
@@ -380,7 +406,7 @@ export function soloSlice(set: SetState, get: GetState): SoloState {
         if (s.blocked.includes(r.playerId)) return;
         d.seatRequests[requestId] = { ...r, status: 'approved', decidedAt: now };
         const id = newId('sh');
-        d.shares[id] = { id, slotId: slot.id, playerId: r.playerId, requestId, amount: slot.share, status: 'pending', payUntil: payWindow(slot, now), rebate: 0 };
+        d.shares[id] = { id, slotId: slot.id, playerId: r.playerId, requestId, amount: slot.share, status: 'pending', payUntil: payWindow(slot, now), rebate: 0, pendingSubPoints: 0 };
         // The first yes wins: their other asks for that night are withdrawn.
         for (const o of Object.values(d.seatRequests))
           if (o.id !== requestId && o.playerId === r.playerId && o.status === 'pending' && d.slots[o.slotId]?.night === slot.night) d.seatRequests[o.id] = { ...o, status: 'withdrawn', decidedAt: now };
@@ -402,7 +428,7 @@ export function soloSlice(set: SetState, get: GetState): SoloState {
       apply((d) => {
         d.seatRequests[id] = { id, lobbyId: slot.lobbyId, slotId, playerId, kind: 'invite', status: 'approved', note: '', createdAt: now, expiresAt: until, decidedAt: now };
         const sid = newId('sh');
-        d.shares[sid] = { id: sid, slotId, playerId, requestId: id, amount: slot.share, status: 'pending', payUntil: until, rebate: 0 };
+        d.shares[sid] = { id: sid, slotId, playerId, requestId: id, amount: slot.share, status: 'pending', payUntil: until, rebate: 0, pendingSubPoints: 0 };
       });
       return { ok: true, requestId: id };
     },
@@ -429,7 +455,24 @@ export function soloSlice(set: SetState, get: GetState): SoloState {
       if (openSeats(slot, s.shares) <= 0) return fail('The game is full.');
       const id = newId('sh');
       const now = Date.now();
-      set((st) => ({ shares: { ...st.shares, [id]: { id, slotId, playerId: ME_ID, guestName: name.slice(0, 40), amount: slot.share, status: 'pending', payUntil: payWindow(slot, now), rebate: 0 } } }));
+      set((st) => ({ shares: { ...st.shares, [id]: { id, slotId, playerId: ME_ID, guestName: name.slice(0, 40), amount: slot.share, status: 'pending', payUntil: payWindow(slot, now), rebate: 0, pendingSubPoints: 0 } } }));
+      return { ok: true, shareId: id };
+    },
+
+    openLateSeat: (slotId, playerId) => {
+      const s = get();
+      const slot = s.slots[slotId];
+      const now = Date.now();
+      if (!slot || slot.bookerId !== ME_ID) return fail('Only the booker opens late seats.');
+      if (slot.status !== 'confirmed' || !slot.settledAt) return fail('The game hasn’t started yet. Invite them normally.');
+      if (now < slotKickoff(slot) + LATE_JOIN_AFTER_MS) return fail('Late joins open 15 minutes after kick-off.');
+      if (playerId === ME_ID) return fail('You’re already in.');
+      const paid = slotShares(slot, s.shares).filter(holdsSeat);
+      if (paid.some((x) => x.playerId === playerId && !x.guestName)) return fail('They’re already in this game.');
+      if (paid.length >= slot.maxPlayers) return fail('The game is full.');
+      const id = newId('sh');
+      const share: Share = { id, slotId, playerId, amount: lateJoinShare(slot.price, paid.length), status: 'pending', payUntil: now + PAY_WINDOW_MS, rebate: 0, pendingSubPoints: 0, lateJoin: true };
+      set((st) => ({ shares: { ...st.shares, [id]: share } }));
       return { ok: true, shareId: id };
     },
 
@@ -547,7 +590,7 @@ export function soloSlice(set: SetState, get: GetState): SoloState {
         apply((d) => {
           d.seatRequests[r.id] = { ...r, status: 'approved', decidedAt: now };
           const id = newId('sh');
-          d.shares[id] = { id, slotId: slot.id, playerId: ME_ID, requestId: r.id, amount: slot.share, status: 'pending', payUntil: payWindow(slot, now), rebate: 0 };
+          d.shares[id] = { id, slotId: slot.id, playerId: ME_ID, requestId: r.id, amount: slot.share, status: 'pending', payUntil: payWindow(slot, now), rebate: 0, pendingSubPoints: 0 };
           for (const o of Object.values(d.seatRequests))
             if (o.id !== r.id && o.playerId === ME_ID && o.status === 'pending' && d.slots[o.slotId]?.night === slot.night) d.seatRequests[o.id] = { ...o, status: 'withdrawn', decidedAt: now };
         });
@@ -578,7 +621,7 @@ export function soloSlice(set: SetState, get: GetState): SoloState {
         if (openSeats(slot, s.shares) <= 0 || slotShares(slot, s.shares).some((x) => x.playerId === e.playerId)) return;
         shareId = newId('sh');
         const id = shareId;
-        set((st) => ({ shares: { ...st.shares, [id]: { id, slotId: slot.id, playerId: e.playerId, amount: slot.share, status: 'pending', payUntil: Date.now() + PAY_WINDOW_MS, rebate: 0 } } }));
+        set((st) => ({ shares: { ...st.shares, [id]: { id, slotId: slot.id, playerId: e.playerId, amount: slot.share, status: 'pending', payUntil: Date.now() + PAY_WINDOW_MS, rebate: 0, pendingSubPoints: 0 } } }));
       }
       const r = apply((d) => takePayment(d, shareId!, Math.random() < 0.5 ? 'bKash' : 'Nagad', kycVerified));
       if (r === 'paid' && slot.bookerId === ME_ID && get().slots[slot.id]?.status !== 'confirmed') s.showToast(`${s.players[e.playerId]?.name.split(' ')[0] ?? 'Someone'} paid their share`);

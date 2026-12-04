@@ -14,6 +14,7 @@
  *   POST /slots/:booking/give-up    after: back when someone takes your seat
  *   POST /slots/:booking/friend     { guestName }  → { share }   a seat for a friend, to pay for
  *   POST /slots/:booking/cancel     the booker, before it's confirmed: everyone refunded
+ *   POST /slots/:booking/late-seat  { player }     → { share }   the booker, 15+ min after kick-off: half price for them to pay
  *   POST /lobbies/:lobby/requests   { note? }      → { id }      ask to join
  *   POST /lobbies/:lobby/seat-invites { player }   → { id }      the booker; pre-approved
  *   POST /requests/:id/answer       { approve }    → { share }   the booker (null for a no)
@@ -48,6 +49,7 @@ matchmakingRoutes.post('/slots/:booking/leave', c.leaveSlot);
 matchmakingRoutes.post('/slots/:booking/give-up', c.giveUpSeat);
 matchmakingRoutes.post('/slots/:booking/friend', c.payForFriend);
 matchmakingRoutes.post('/slots/:booking/cancel', c.cancelSlot);
+matchmakingRoutes.post('/slots/:booking/late-seat', c.openLateSeat);
 matchmakingRoutes.post('/lobbies/:lobby/requests', c.requestSeat);
 matchmakingRoutes.post('/lobbies/:lobby/seat-invites', c.inviteToSlot);
 matchmakingRoutes.post('/requests/:id/answer', c.answerSeatRequest);

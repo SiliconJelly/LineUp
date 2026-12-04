@@ -57,6 +57,7 @@ const routes: [string, string][] = [
   ['POST', '/api/matchmaking/slots/b-1/give-up'],
   ['POST', '/api/matchmaking/slots/b-1/friend'],
   ['POST', '/api/matchmaking/slots/b-1/cancel'],
+  ['POST', '/api/matchmaking/slots/b-1/late-seat'],
   ['POST', '/api/matchmaking/lobbies/l-1/requests'],
   ['POST', '/api/matchmaking/lobbies/l-1/seat-invites'],
   ['POST', '/api/matchmaking/requests/r-1/answer'],

@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  shareOf, minPlayers, kickoffAt, deadlineFrom, rebates, expectedBack,
+  shareOf, minPlayers, kickoffAt, deadlineFrom, rebates, lateJoinShare, expectedBack,
   nextWorkingDay, timeLeft, hourWord, backTo, pointsWorth,
   HOLD_WINDOW_MS, PAY_WINDOW_MS, CONFIRM_THRESHOLD,
   holdsSeat, paidSeats, openSeats, collected, toGo,
@@ -28,7 +28,7 @@ const slot = (over: Partial<SharedSlot> = {}): SharedSlot => ({
 
 const share = (over: Partial<Share> = {}): Share => ({
   id: 's1', slotId: 'b-1', playerId: 'u1', amount: 250,
-  status: 'paid', payUntil: 0, rebate: 0, ...over,
+  status: 'paid', payUntil: 0, rebate: 0, pendingSubPoints: 0, ...over,
 });
 
 /* ---------- share and min players ---------- */
@@ -108,27 +108,53 @@ test('toGo: seats needed to reach the threshold', () => {
 
 /* ---------- rebates ---------- */
 
-test('rebates: settlement refund = share - fair_share per player', () => {
+test('rebates: settlement refund = share - fair_share per player (non-subs get cash)', () => {
   const paid = [
     { id: 's1', amount: 500, paidAt: 100 },
     { id: 's2', amount: 500, paidAt: 200 },
     { id: 's3', amount: 500, paidAt: 300 },
   ];
-  // 3 players, price 1200 → fair_share = ceil(1200/3) = 400. Each gets 500 - 400 = 100 back.
-  const r = rebates({ price: 1200 }, paid);
-  assert.equal(r['s1'], 100);
-  assert.equal(r['s2'], 100);
-  assert.equal(r['s3'], 100);
+  // 3 players, price 1200 → fair_share = ceil(1200/3) = 400. All under threshold → cash refund.
+  const r = rebates({ price: 1200, confirmThreshold: 10 }, paid);
+  assert.equal(r['s1'].cash, 100);
+  assert.equal(r['s2'].cash, 100);
+  assert.equal(r['s3'].cash, 100);
+});
+
+test('rebates: substitutes get 75/25 split, not cash', () => {
+  // threshold 2: first 2 are non-subs, 3rd is a sub
+  const paid = [
+    { id: 's1', amount: 500, paidAt: 100 },
+    { id: 's2', amount: 500, paidAt: 200 },
+    { id: 's3', amount: 500, paidAt: 300 },
+  ];
+  // 3 players, price 1200 → fair_share = ceil(1200/3) = 400. surplus = 100.
+  const r = rebates({ price: 1200, confirmThreshold: 2 }, paid);
+  assert.equal(r['s1'].cash, 100);
+  assert.equal(r['s2'].cash, 100);
+  // sub: 75% of 100 = 75 points, 25 to LineUp
+  assert.equal(r['s3'].cash, 0);
+  assert.equal(r['s3'].subPoints, 75);
+  assert.equal(r['s3'].lineupCut, 25);
 });
 
 test('rebates: no surplus when shares exactly cover the price', () => {
-  const r = rebates({ price: 500 }, [{ id: 's1', amount: 250, paidAt: 1 }, { id: 's2', amount: 250, paidAt: 2 }]);
-  assert.equal(r['s1'], 0);
-  assert.equal(r['s2'], 0);
+  const r = rebates({ price: 500, confirmThreshold: 10 }, [{ id: 's1', amount: 250, paidAt: 1 }, { id: 's2', amount: 250, paidAt: 2 }]);
+  assert.equal(r['s1'].cash, 0);
+  assert.equal(r['s2'].cash, 0);
 });
 
 test('rebates: empty input', () => {
-  assert.deepEqual(rebates({ price: 100 }, []), {});
+  assert.deepEqual(rebates({ price: 100, confirmThreshold: 10 }, []), {});
+});
+
+test('lateJoinShare: half the fair share, rounded up', () => {
+  // price 5000, 12 paid → fair_share = ceil(5000/12) = 417, half = ceil(417/2) = 209
+  assert.equal(lateJoinShare(5000, 12), 209);
+  // price 1000, 10 paid → fair_share = 100, half = 50
+  assert.equal(lateJoinShare(1000, 10), 50);
+  // edge: 0 paid → paidCount clamped to 1
+  assert.equal(lateJoinShare(1000, 0), 500);
 });
 
 test('expectedBack: estimated cash refund per player', () => {

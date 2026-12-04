@@ -123,6 +123,11 @@ export async function payForFriend(db: SupabaseClient, booking: string, guestNam
   return { share: await rpc<string>(db, 'pay_for_friend', { b: booking, guest: guestName }) };
 }
 
+/** The booker, 15+ minutes after kick-off: a half-price seat for the player to pay. Null when it can't reach them. */
+export async function openLateSeat(db: SupabaseClient, booking: string, player: string) {
+  return { share: await rpc<string | null>(db, 'open_late_seat', { b: booking, p: player }) };
+}
+
 /** The booker cancels before it's confirmed: every share goes back the way it was paid. */
 export async function cancelSlot(db: SupabaseClient, booking: string) {
   await rpc(db, 'cancel_booking', { b: booking });

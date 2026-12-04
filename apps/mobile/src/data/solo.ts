@@ -103,18 +103,34 @@ export function collected(slot: SharedSlot, shares: Record<string, Share>) {
 export const toGo = (slot: SharedSlot, shares: Record<string, Share>) => Math.max(0, slot.confirmThreshold - paidSeats(slot, shares));
 
 /**
- * Settlement refund at kick-off: everyone paid ceil(price/10) upfront;
- * the fair share is ceil(price/paid_count), so each gets share - fair_share
- * back as cash.
+ * Settlement at kick-off. Non-substitutes (first threshold) get cash back;
+ * substitutes' surplus goes 75% squad points (pending check-in) / 25% LineUp.
  */
-export function rebates(slot: Pick<SharedSlot, 'price'>, paid: Pick<Share, 'id' | 'amount' | 'paidAt'>[]) {
+export function rebates(slot: Pick<SharedSlot, 'price' | 'confirmThreshold'>, paid: Pick<Share, 'id' | 'amount' | 'paidAt'>[]) {
   const n = paid.length;
-  const out: Record<string, number> = {};
+  const out: Record<string, { cash: number; subPoints: number; lineupCut: number }> = {};
   if (!n) return out;
   const fairShare = Math.ceil(slot.price / n);
-  const refundEach = Math.max(0, (paid[0]?.amount ?? 0) - fairShare);
-  for (const s of paid) out[s.id] = refundEach;
+  const surplus = Math.max(0, (paid[0]?.amount ?? 0) - fairShare);
+  const threshold = slot.confirmThreshold ?? CONFIRM_THRESHOLD;
+  for (let i = 0; i < paid.length; i++) {
+    const s = paid[i];
+    if (i < threshold) {
+      out[s.id] = { cash: surplus, subPoints: 0, lineupCut: 0 };
+    } else {
+      const squadPts = Math.floor(surplus * 3 / 4);
+      out[s.id] = { cash: 0, subPoints: squadPts, lineupCut: surplus - squadPts };
+    }
+  }
   return out;
+}
+
+/** Late seats open this long after kick-off (open_late_seat, migration 016). */
+export const LATE_JOIN_AFTER_MS = 15 * 60_000;
+
+/** What a late joiner pays: half the fair share at the time of joining. */
+export function lateJoinShare(price: number, paidCount: number) {
+  return Math.ceil(Math.ceil(price / Math.max(paidCount, 1)) / 2);
 }
 
 /** What each player can expect back if `players` play: "about ৳83". */

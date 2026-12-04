@@ -612,16 +612,64 @@ ok('and they’re off the list', (await as('server', `select 1 from public.booki
 const paidA = await one('server', `select count(*)::int n, sum(amount)::int total from public.booking_shares where booking_id = $1 and status in ('paid', 'given_up')`, [A.booking_id]);
 ok('the paid seats never exceed the maximum', paidA.n === 16 && paidA.total === 3360, JSON.stringify(paidA));
 
-// Kick-off: fair share = ceil(2100/16) = 132. Refund = 210 - 132 = 78 each, as cash.
+// Kick-off (migration 016): fair share = ceil(2100/16) = ৳132, surplus ৳78 a seat.
+// The first 10 to pay get it back as cash. The 6 substitutes (squad 10–12, slow,
+// Karim the guest, p3) don't: ৳58 each waits as squad points until they check in,
+// ৳20 each goes to LineUp.
 const settleBefore = (await one('server', `select count(*)::int n from public.wallet_ledger where kind = 'refund' and title like 'Settlement%'`)).n;
 ok('no refunds come back before kick-off', settleBefore === 0 && (await one('server', `select public.settle_shared_slots() n`)).n === 0);
+// p3 checked in before kick-off, which check-in allows.
+await db.exec(`update public.booking_players set checked_in_at = now() where booking_id = '${A.booking_id}' and profile_id = '${p3}'`);
 await db.exec(`update public.bookings set night = public.night_of() - 1 where id = '${A.booking_id}'`);
 ok('kick-off settles the slot', (await one('server', `select public.settle_shared_slots() n`)).n > 0);
+const subPts = (who) => one('server', `select pending_sub_points n from public.booking_shares where booking_id = $1 and profile_id = $2 and status = 'paid' order by guest_name nulls first limit 1`, [A.booking_id, who]).then((r) => r.n);
+const squadPts = async () => (await one('server', `select coalesce(sum(amount), 0)::int n from public.wallet_ledger where kind = 'sub_split'`)).n;
 const rebates = await one('server', `select sum(rebate)::int total from public.booking_shares where booking_id = $1 and status = 'paid'`, [A.booking_id]);
-ok('rebates are the surplus: 16 × ৳78 = ৳1,248', rebates.total === 1248, JSON.stringify(rebates));
-ok('settlement refunds are cash, once', (await one('server', `select coalesce(sum(amount), 0)::int n from public.wallet_ledger where kind = 'refund' and title like 'Settlement%'`)).n === 15 * 78);
-ok('the guest’s refund goes to whoever paid for them', (await one('server', `select coalesce(sum(amount), 0)::int n from public.wallet_ledger where kind = 'refund' and title like 'Settlement%' and profile_id = $1`, [squad[1]])).n >= 156);
-ok('settling again changes nothing', (await one('server', `select public.settle_shared_slots() n`)).n === 0 && (await one('server', `select coalesce(sum(amount), 0)::int n from public.wallet_ledger where kind = 'refund' and title like 'Settlement%'`)).n === 15 * 78);
+ok('only the first 10 to pay get rebates: 10 × ৳78', rebates.total === 780, JSON.stringify(rebates));
+ok('settlement refunds are cash, once (9 in points, Rafi’s to bKash)', (await one('server', `select coalesce(sum(amount), 0)::int n from public.wallet_ledger where kind = 'refund' and title like 'Settlement%'`)).n === 9 * 78);
+ok('Rafi’s comes back to bKash', (await one('server', `select r.amount from public.refunds r join public.booking_shares s on s.id = r.share_id where s.booking_id = $1 and r.reason = 'settlement'`, [A.booking_id]))?.amount === 78);
+ok('a substitute gets no cash back', (await one('server', `select coalesce(sum(amount), 0)::int n from public.wallet_ledger where kind = 'refund' and title like 'Settlement%' and profile_id = $1`, [squad[10]])).n === 0);
+ok('a guest substitute’s surplus doesn’t go to whoever paid for them', (await one('server', `select coalesce(sum(amount), 0)::int n from public.wallet_ledger where kind = 'refund' and title like 'Settlement%' and profile_id = $1`, [squad[1]])).n === 78);
+ok('a substitute’s ৳58 squad points wait for check-in', (await subPts(squad[10])) === 58 && (await subPts(squad[11])) === 58 && (await subPts(slow)) === 58);
+const cut = await one('server', `select count(*)::int n, sum(amount)::int total from public.lineup_revenue where booking_id = $1 and kind = 'substitute'`, [A.booking_id]);
+ok('LineUp keeps 25%: 6 × ৳20', cut.n === 6 && cut.total === 120, JSON.stringify(cut));
+ok('a substitute already checked in releases their points at kick-off', (await subPts(p3)) === 0 && (await squadPts()) === 58);
+ok('settling again changes nothing', (await one('server', `select public.settle_shared_slots() n`)).n === 0 && (await one('server', `select coalesce(sum(amount), 0)::int n from public.wallet_ledger where kind = 'refund' and title like 'Settlement%'`)).n === 9 * 78 && (await squadPts()) === 58);
+
+// Check-in releases a substitute's points to the other 14 players (not the guest, not the sub).
+const sq3Before = await ledger(squad[3]);
+await as(rafi, `select public.mark_arrived($1, $2)`, [A.booking_id, squad[10]]);
+const split = await one('server', `select count(*)::int n, sum(amount)::int total, count(*) filter (where profile_id = $1)::int self from public.wallet_ledger where kind = 'sub_split' and created_at >= (select checked_in_at from public.booking_players where booking_id = $2 and profile_id = $1)`, [squad[10], A.booking_id]);
+ok('checking in shares ৳58 across the 14 other players', split.n === 14 && split.total === 58 && split.self === 0, JSON.stringify(split));
+ok('as points, labelled', (await ledger(squad[3])) - sq3Before >= 4 && (await subPts(squad[10])) === 0);
+await as(rafi, `select public.mark_arrived($1, $2)`, [A.booking_id, squad[10]]);
+ok('checking in twice releases nothing more', (await squadPts()) === 116);
+ok('no check-in, no points', (await subPts(squad[11])) === 58);
+await as(rafi, `select public.mark_arrived($1, $2)`, [A.booking_id, squad[1]]);
+ok('a guest’s points aren’t released by whoever paid for them', (await one('server', `select pending_sub_points n from public.booking_shares where booking_id = $1 and guest_name = 'Karim'`, [A.booking_id])).n === 58 && (await squadPts()) === 116);
+await fails('players can’t release points themselves', squad[11], `select public.release_sub_points('${A.booking_id}', '${squad[11]}')`, /permission denied/);
+ok('players don’t see LineUp’s revenue', (await as(rafi, `select id from public.lineup_revenue`).catch(() => [])).length === 0);
+
+// Late joiner: half price after kick-off + 15 minutes, all of it 75/25.
+await db.exec(`update public.bookings set max_players = 18 where id = '${A.booking_id}'`);
+await fails('only the booker opens a late seat', squad[3], `select public.open_late_seat('${A.booking_id}', '${p2}')`, /Only the booker/);
+await fails('not for a game that isn’t on', squad[15], `select public.open_late_seat('${C.booking_id}', '${p2}')`, /hasn.t started/);
+await db.exec(`update public.bookings set night = public.night_of() + 1 where id = '${A.booking_id}'`);
+await fails('not in the first 15 minutes', rafi, `select public.open_late_seat('${A.booking_id}', '${p2}')`, /15 minutes after kick-off/);
+await db.exec(`update public.bookings set night = public.night_of() - 1 where id = '${A.booking_id}'`);
+await fails('not for someone already playing', rafi, `select public.open_late_seat('${A.booking_id}', '${squad[3]}')`, /already in/);
+const lateJoin = (await one(rafi, `select public.open_late_seat($1, $2) s`, [A.booking_id, p2])).s;
+const lj = await shareOf(lateJoin);
+ok('a late joiner pays half the fair share: ceil(ceil(2100/16) / 2) = ৳66', lj.amount === 66 && lj.late_join === true, JSON.stringify(lj));
+const p2Before = await ledger(p2);
+await payPoints(p2, lateJoin);
+ok('the payment says half price', (await one('server', `select description from public.payments where ref_id = $1`, [lateJoin])).description.startsWith('Half price:'));
+const ljPaid = await shareOf(lateJoin);
+ok('paying takes the seat after kick-off', ljPaid.status === 'paid' && (await ledger(p2)) === p2Before - 66 && (await as('server', `select 1 from public.booking_players where booking_id = $1 and profile_id = $2`, [A.booking_id, p2])).length === 1);
+ok('all of it splits: ৳49 squad points waiting, ৳17 to LineUp', ljPaid.pending_sub_points === 49 && (await one('server', `select sum(amount)::int n from public.lineup_revenue where share_id = $1 and kind = 'late_join'`, [lateJoin])).n === 17);
+ok('the turf is paid once, not again', (await one('server', `select count(*)::int n from public.payouts where booking_id = $1`, [A.booking_id])).n === 1);
+await as(rafi, `select public.mark_arrived($1, $2)`, [A.booking_id, p2]);
+ok('the late joiner checking in releases their ৳49', (await shareOf(lateJoin)).pending_sub_points === 0 && (await squadPts()) === 116 + 49);
 
 // B misses its 48 hours: back on sale, and every share goes back the way it was paid.
 await byGateway(asker, askerSeat).then((x) => x.settle());
@@ -635,7 +683,7 @@ ok('and goes back on sale', b.hold_status === 'released' && b.release_reason ===
 ok('points come back as points', (await ledger(squad[14])) === holderBefore + 260);
 const bRefunds = await as('server', `select r.via, r.reason, r.amount from public.refunds r join public.booking_shares s on s.id = r.share_id where s.booking_id = $1 order by via`, [B.booking_id]);
 ok('bKash back to bKash, a Bangla QR by hand', bRefunds.length === 2 && bRefunds[0].via === 'bkash' && bRefunds[1].via === 'manual' && bRefunds.every((r) => r.reason === 'deadline' && r.amount === 260), JSON.stringify(bRefunds));
-ok('nothing from a missed deadline becomes a settlement refund', (await one('server', `select count(*)::int n from public.wallet_ledger where kind = 'refund' and title like 'Settlement%'`)).n === 15);
+ok('nothing from a missed deadline becomes a settlement refund', (await one('server', `select count(*)::int n from public.wallet_ledger where kind = 'refund' and title like 'Settlement%'`)).n === 9);
 ok('the listing closes', (await one(p5, `select status from public.lobbies where id = $1`, [B.lobby_id])).status === 'cancelled');
 ok('releasing again does nothing', (await one('server', `select public.release_shared_holds() n`)).n === 0);
 
@@ -698,9 +746,13 @@ ok('players don’t see payouts', (await as(rafi, `select id from public.payouts
 const listed = await as(asker, `select id, hold_status, release_reason, price, min_players, paid_seats from public.slot_listings(public.night_of(), public.night_of() + 14)`);
 const releasedB = listed.find((l) => l.id === B.lobby_id);
 ok('a player still sees a slot they paid into after it was released, and why', releasedB?.hold_status === 'released' && releasedB.release_reason === 'deadline' && releasedB.price === 2600 && releasedB.min_players === 14, JSON.stringify(releasedB));
-ok('and the one they asked to join, though it’s over', !!listed.find((l) => l.id === A.lobby_id && l.hold_status === 'confirmed' && l.paid_seats === 16));
+ok('and the one they asked to join, though it’s over', !!listed.find((l) => l.id === A.lobby_id && l.hold_status === 'confirmed' && l.paid_seats === 17));
 ok('a stranger sees no closed listings', !(await as(p5, `select id from public.slot_listings(public.night_of(), public.night_of() + 14)`)).some((l) => l.id === B.lobby_id || l.id === D.lobby_id));
 await fails('signed out, no listings', 'anon', `select * from public.slot_listings('2026-01-01', '2026-12-31')`, /permission denied/);
+
+// The read model's turf columns (GET /api/world) are all readable.
+ok('anyone can read a turf’s photo', (await as('anon', `select photo_url from public.turfs limit 1`)).length === 1);
+ok('a player can read every turf column the read model asks for', (await as(p1, `select id, name, area, address, rooftop, formats, price_per_hour, rating, amenities, slot_hours, lat, lng, photo_url from public.turfs limit 1`)).length === 1);
 
 /* Hot paths (migration 010; timings in npm run bench:db) */
 const unindexed = await as(

@@ -27,7 +27,8 @@ export const setMaxPlayers = handle(s.maxPlayersBody, 'Pick a number of players.
 export const leaveSlot = handle(s.bookingParam, 'Pick a game.', ({ db, input }) => mm.leaveSlot(db, input.booking));
 export const giveUpSeat = handle(s.bookingParam, 'Pick a game.', ({ db, input }) => mm.giveUpSeat(db, input.booking));
 export const payForFriend = handle(s.friendBody, "Add your friend's name.", ({ db, input }) => mm.payForFriend(db, input.booking, input.guestName));
-export const cancelSlot = handle(s.bookingParam, 'Pick a game.', async ({ db, input }) => {
+export const openLateSeat = handle(s.lateSeatBody, 'Pick who to let in.', ({ db, input }) => mm.openLateSeat(db, input.booking, input.player));
+export const cancelSlot =handle(s.bookingParam, 'Pick a game.', async ({ db, input }) => {
   await mm.cancelSlot(db, input.booking);
   onSlotReleased(input.booking, 'The booker cancelled it');
 });
