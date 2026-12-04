@@ -490,7 +490,7 @@ export function payment(r: PaymentRow): Payment {
   };
 }
 
-const WALLET_KINDS: WalletTxn['kind'][] = ['topup', 'booking', 'membership', 'entry', 'qr', 'prize', 'split', 'shop', 'refund', 'share'];
+const WALLET_KINDS: WalletTxn['kind'][] = ['topup', 'booking', 'membership', 'entry', 'qr', 'prize', 'split', 'shop', 'refund', 'share', 'sub_split'];
 const WALLET_METHODS: WalletMethod[] = ['bKash', 'Nagad', 'Rocket', 'Card', 'Bank', 'Bangla QR', 'Wallet'];
 
 export function walletTxn(r: LedgerRow): WalletTxn {
@@ -638,6 +638,9 @@ export type ShareRow = {
   rebate: number;
   refund_reason: Share['refundReason'] | null;
   created_at: string;
+  /* Settlement v2 (migration 016). */
+  late_join?: boolean;
+  pending_sub_points?: number;
 };
 export type SeatRequestRow = {
   id: string;
@@ -738,6 +741,8 @@ export function share(r: ShareRow, methodOf: (paymentId: string | null) => Walle
     paidAt: ms(r.paid_at),
     method: methodOf(r.payment_id),
     rebate: r.rebate,
+    lateJoin: r.late_join || undefined,
+    pendingSubPoints: r.pending_sub_points ?? 0,
     refundReason: r.refund_reason ?? undefined,
   };
 }

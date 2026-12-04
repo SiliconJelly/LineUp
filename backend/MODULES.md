@@ -32,8 +32,8 @@ Lobbies, "meet"/connections, invites, chat/messages, the live map signals.
 - DB: lobbies, lobby players, connections, messages.
 - Server: `backend/src/modules/matchmaking` at `/api/matchmaking` — lobbies (host, join, leave, cancel, invites), connections (ask, accept), `team-requests`, chats (`dm`, messages, read).
 - Shared slots ([docs/SOLO-PLAY.md](../docs/SOLO-PLAY.md), migration 012): a player holds a slot by paying a share (price ÷ minimum players), the booker approves every ask, the full price must be in within 48 hours, extra players' money comes back to everyone as points at kick-off, every other refund is cash back.
-  - DB: `bookings.mode = 'shared'` + `hold_status`, `booking_shares`, `seat_requests`, `lobbies.shared`; `hold_slot`, `request_seat`, `withdraw_seat_request`, `answer_seat_request`, `invite_to_slot`, `set_max_players`, `pay_for_friend`, `leave_slot`, `give_up_seat`; internal `take_share` (the `share` branch of `apply_payment`), `refund_share`, `release_hold`; jobs `release_shared_holds`, `expire_seats`, `settle_shared_slots`.
-  - Server: `POST slots`, `slots/:booking/{max,leave,give-up,friend,cancel}`, `lobbies/:lobby/{requests,seat-invites}`, `requests/:id/{answer,withdraw}`. Shares are paid through the usual payment routes with purpose `share`.
+  - DB: `bookings.mode = 'shared'` + `hold_status`, `booking_shares`, `seat_requests`, `lobbies.shared`; `hold_slot`, `request_seat`, `withdraw_seat_request`, `answer_seat_request`, `invite_to_slot`, `set_max_players`, `pay_for_friend`, `leave_slot`, `give_up_seat`, `open_late_seat`; internal `take_share` (the `share` branch of `apply_payment`), `refund_share`, `release_hold`; jobs `release_shared_holds`, `expire_seats`, `settle_shared_slots`.
+  - Server: `POST slots`, `slots/:booking/{max,leave,give-up,friend,cancel,late-seat}`, `lobbies/:lobby/{requests,seat-invites}`, `requests/:id/{answer,withdraw}`. Shares are paid through the usual payment routes with purpose `share`.
   - Realtime: `booking_shares`, `seat_requests`, `refunds`, `payouts`.
 - Realtime: `messages`, `lobbies`, `lobby_players`, `connections` changes on the app's one channel (`realtime/supabase.ts`).
 

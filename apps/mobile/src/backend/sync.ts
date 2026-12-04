@@ -686,6 +686,18 @@ export function installBackend() {
       server(() => job);
       return r;
     },
+    openLateSeat: (slotId, playerId) => {
+      const r = orig.openLateSeat(slotId, playerId);
+      if (!r.ok) return r;
+      const job = (async () => {
+        const made = await api<{ share: string | null }>(`/api/matchmaking/slots/${seg(await serverIdSoon(slotId))}/late-seat`, { body: { player: toRemote(playerId) } });
+        if (made.share) alias(r.shareId, made.share);
+        refreshSoon();
+      })();
+      creating.set(r.shareId, job);
+      server(() => job);
+      return r;
+    },
     setMaxPlayers: (slotId, n) => {
       orig.setMaxPlayers(slotId, n);
       const players = st().slots[slotId]?.maxPlayers ?? n;

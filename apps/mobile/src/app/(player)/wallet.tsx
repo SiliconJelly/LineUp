@@ -38,6 +38,7 @@ const kindIcon: Record<WalletTxn["kind"], IconName> = {
   shop: "shopping-outline",
   refund: "cash-refund",
   share: "account-group-outline",
+  sub_split: "account-plus-outline",
 };
 
 function dayGroup(at: number, now: number) {

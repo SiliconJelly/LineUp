@@ -46,5 +46,6 @@ export const friendBody = bookingParam.extend({
 
 export const seatRequestBody = lobbyParam.extend({ note: z.string().max(140, 'Keep the note under 140 letters.').default('') });
 export const seatInviteBody = lobbyParam.extend({ player: personId });
+export const lateSeatBody = bookingParam.extend({ player: personId });
 export const requestParam = z.object({ id });
 export const answerBody = requestParam.extend({ approve: z.boolean({ message: 'Say yes or no.' }) });
