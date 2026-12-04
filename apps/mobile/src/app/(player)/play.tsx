@@ -277,7 +277,7 @@ export default function Play() {
   const pitches = Object.values(turfs)
     .map((t) => ({ t, m: away(t.coords), free: freeSlots(t, lobbies, now) }))
     .filter((x) => x.free.length)
-    .sort(byDistance);
+    .sort((a, b) => Number(!!a.t.demoted) - Number(!!b.t.demoted) || byDistance(a, b));
   const teamList = Object.values(teams)
     .filter((t) => t.openSpots > 0 && !me.teamIds.includes(t.id))
     .map((t) => ({ t, m: away(teamSpot(t)) }))

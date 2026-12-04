@@ -19,6 +19,7 @@ export type ProfileRow = {
   kit: string | null;
   number: number | null;
   photo_url?: string | null;
+  reliability?: number;
 };
 export type StatsRow = {
   profile_id: string;
@@ -45,6 +46,7 @@ export type TurfRow = {
   lat: number;
   lng: number;
   photo_url?: string | null;
+  demoted_until?: string | null;
 };
 export type SlotRow = { turf_id: string; hour: number; taken: boolean; team_id: string | null; lobby_id: string | null };
 export type TeamRow = {
@@ -249,6 +251,7 @@ export function turf(r: TurfRow, slots: SlotRow[], mine: Set<number>): Turf {
       .map((hour) => ({ hour, status: mine.has(hour) ? 'mine' : byHour.get(hour)?.taken ? 'booked' : 'open' })),
     coords: { lat: r.lat, lng: r.lng },
     photo: r.photo_url ?? undefined,
+    demoted: !!r.demoted_until && Date.parse(r.demoted_until) > Date.now(),
   };
 }
 
@@ -267,7 +270,7 @@ export function player(p: ProfileRow, teamIds: string[], stats?: PlayerStats): P
     bio: p.bio,
     availability: p.availability,
     lookingFor: p.looking_for,
-    stats: stats ?? zero,
+    stats: { ...(stats ?? zero), reliability: p.reliability ?? 100 },
     form: [],
     heat: [],
     teamIds,
@@ -490,7 +493,7 @@ export function payment(r: PaymentRow): Payment {
   };
 }
 
-const WALLET_KINDS: WalletTxn['kind'][] = ['topup', 'booking', 'membership', 'entry', 'qr', 'prize', 'split', 'shop', 'refund', 'share', 'sub_split'];
+const WALLET_KINDS: WalletTxn['kind'][] = ['topup', 'booking', 'membership', 'entry', 'qr', 'prize', 'split', 'shop', 'refund', 'share', 'sub_split', 'bonus'];
 const WALLET_METHODS: WalletMethod[] = ['bKash', 'Nagad', 'Rocket', 'Card', 'Bank', 'Bangla QR', 'Wallet'];
 
 export function walletTxn(r: LedgerRow): WalletTxn {

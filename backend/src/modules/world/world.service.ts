@@ -37,7 +37,7 @@ export const GAME_COLS =
   'id, booking_id, fixture_id, turf_id, run_by, referee_id, format, mode, side_a, side_b, teams, status, period, banked_ms, running_since, best_id, result, started_at, ended_at, submitted_at, confirmed_at';
 export const EVENT_COLS = 'id, game_id, type, side, player_id, assist_id, victim_id, in_id, detail, period, clock_ms';
 const SHARE_COLS = 'id, booking_id, profile_id, guest_name, request_id, amount, payment_id, status, pay_until, paid_at, rebate, refund_reason, created_at, late_join, pending_sub_points';
-const PROFILE_COLS ='id, role, name, handle, area, position, foot, bio, availability, looking_for, kit, number, photo_url';
+const PROFILE_COLS ='id, role, name, handle, area, position, foot, bio, availability, looking_for, kit, number, photo_url, reliability';
 
 /** Who the caller is: their profile, the turf they run, or the referee record linked to them. */
 export async function session(db: SupabaseClient, uid: string) {
@@ -99,7 +99,7 @@ export async function world(db: SupabaseClient, uid: string, { night, turf }: Wo
     machines,
   ] = await Promise.all([
     /* turfs */
-    db.from('turfs').select('id, name, area, address, rooftop, formats, price_per_hour, rating, amenities, slot_hours, lat, lng, photo_url').then(rows<Row>),
+    db.from('turfs').select('id, name, area, address, rooftop, formats, price_per_hour, rating, amenities, slot_hours, lat, lng, photo_url, demoted_until').then(rows<Row>),
     rpc<Row[]>(db, 'turf_nights', { n: night }),
     db.from('plans').select('id, turf_id, name, kind, price, games, blurb').eq('active', true).then(rows<Row>),
     db.from('referees').select('id, profile_id, name, fee, rating, ratings').then(rows<Row>),

@@ -36,10 +36,11 @@ const work: Record<JobName, (db: SupabaseClient) => Promise<Result>> = {
     const releasedHolds = await count(db, 'release_shared_holds');
     const expiredSeats = await count(db, 'expire_seats');
     const settledSlots = await count(db, 'settle_shared_slots');
+    const judgedNoShows = await count(db, 'detect_no_shows');
     const payoutsDue = await count(db, 'refresh_payouts');
     // Push: games kicking off in the next hour that haven't been notified.
     await notifyGamesSoon(db);
-    return { expiredVends, confirmedResults, releasedHolds, expiredSeats, settledSlots, payoutsDue };
+    return { expiredVends, confirmedResults, releasedHolds, expiredSeats, settledSlots, judgedNoShows, payoutsDue };
   },
   refunds: async (db) => {
     const refundedVends = await count(db, 'refund_stuck_vends');

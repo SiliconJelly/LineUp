@@ -75,6 +75,8 @@ export interface Turf {
   /** Where the pitch is, for the map and check-in. */
   coords: { lat: number; lng: number };
   photo?: string;
+  /** Cancelled a confirmed game lately: listed after the others. */
+  demoted?: boolean;
 }
 
 export type MatchEventType = 'goal' | 'yellow' | 'red' | 'save' | 'kickoff' | 'halftime' | 'fulltime';
@@ -357,7 +359,7 @@ export interface WalletTxn {
   /** Positive is money in, negative is money out, in taka. */
   amount: number;
   title: string;
-  kind: 'topup' | 'booking' | 'membership' | 'entry' | 'qr' | 'prize' | 'split' | 'shop' | 'refund' | 'share' | 'sub_split';
+  kind: 'topup' | 'booking' | 'membership' | 'entry' | 'qr' | 'prize' | 'split' | 'shop' | 'refund' | 'share' | 'sub_split' | 'bonus';
   method: WalletMethod;
   at: number;
   /** The gateway's transaction id, when the money moved through SSLCommerz. */
