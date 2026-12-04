@@ -60,6 +60,7 @@ function relabel(l: Loaded): Loaded {
     seatRequests: Object.fromEntries(Object.values(l.seatRequests).map((x) => [phoneId(x.id), { ...x, id: phoneId(x.id), slotId: phoneId(x.slotId), lobbyId: phoneId(x.lobbyId) }])),
     refunds: Object.fromEntries(Object.values(l.refunds).map((x) => [x.id, { ...x, shareId: x.shareId && phoneId(x.shareId) }])),
     payouts: Object.fromEntries(Object.values(l.payouts).map((x) => [x.id, { ...x, slotId: phoneId(x.slotId) }])),
+    autoJoins: rekey(l.autoJoins),
   };
 }
 
@@ -198,6 +199,7 @@ const blank = (name = ''): Partial<State> => ({
   slots: {},
   shares: {},
   seatRequests: {},
+  autoJoins: {},
   refunds: {},
   payouts: {},
 });
@@ -734,6 +736,27 @@ export function installBackend() {
           refreshSoon(0);
         });
       }
+    },
+    // The server matches the search (now, then on every tick); the reload shows the ask it made.
+    saveAutoJoin: (a) => {
+      if (a.party.some((p) => st().connections[p] !== 'connected')) return { ok: false, error: 'You can only bring players you’re connected with.' };
+      const id = `aj-${Date.now().toString(36)}`;
+      useLineUp.setState((x) => ({ autoJoins: { ...x.autoJoins, [id]: { id, night: a.night, format: a.format, radiusKm: a.radiusKm, party: a.party, status: 'waiting', createdAt: Date.now() } } }));
+      const body = { night: a.night, lat: a.at.lat, lng: a.at.lng, radiusKm: a.radiusKm, format: a.format ?? null, party: a.party.map((p) => toRemote(p) ?? p) };
+      const job = api<{ id: string }>('/api/matchmaking/auto-joins', { body }).then((made) => alias(id, made.id));
+      creating.set(id, job);
+      server(async () => {
+        await job;
+        refreshSoon(0);
+      });
+      return { ok: true, id };
+    },
+    cancelAutoJoin: (id) => {
+      orig.cancelAutoJoin(id);
+      server(async () => {
+        await api(`/api/matchmaking/auto-joins/${seg(await serverIdSoon(id))}/cancel`);
+        refreshSoon(0);
+      });
     },
     // Deadlines, pay windows and points back run on the server (the jobs); Realtime tells us when they change.
     soloTick: () => {},

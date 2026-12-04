@@ -11,6 +11,7 @@ import { nightKey } from '@/data/game';
 import { ME_ID } from '@/data/seed';
 import {
   ASK_WINDOW_MS,
+  autoJoinMatch,
   CONFIRM_THRESHOLD,
   deadlineFrom,
   HOLD_WINDOW_MS,
@@ -19,6 +20,7 @@ import {
   lateJoinShare,
   MAX_EXTRA,
   MAX_OPEN_ASKS,
+  MAX_PARTY,
   minPlayers,
   nextWorkingDay,
   openSeats,
@@ -32,7 +34,7 @@ import {
   SPLIT_LEAD_MS,
 } from '@/data/solo';
 import { soloSeed } from '@/data/soloSeed';
-import type { Booking, Format, Payout, Position, Refund, SeatRequest, Share, SharedSlot, WalletMethod, WalletTxn } from '@/data/types';
+import type { AutoJoin, Booking, Format, Payout, Position, Refund, SeatRequest, Share, SharedSlot, WalletMethod, WalletTxn } from '@/data/types';
 
 import type { State } from './useLineUp';
 
@@ -49,6 +51,8 @@ export interface SoloState {
   payouts: Record<string, Payout>;
   /** Cards you swiped away in the deck, for that night only. */
   skipped: { night: string; ids: string[] };
+  /** Your saved searches (auto-join). */
+  autoJoins: Record<string, AutoJoin>;
 
   /** Holds a slot by paying your share. Returns the slot and the share to pay now (it's held once that's paid). */
   holdSlot: (g: { turfId: string; night?: string; hour: number; format: Format; level: SharedSlot['level']; wants: Position[]; note: string }) => Outcome<{ slotId: string; shareId: string }>;
@@ -74,6 +78,9 @@ export interface SoloState {
   cancelSlot: (slotId: string) => void;
   /** Turf staff, as an exception (closed, maintenance). Everyone gets their money back. */
   declineHold: (slotId: string, reason: string) => void;
+  /** Saves a search: a game that fits now is asked straight away, later ones as they appear. Friends (up to 5, a half-squad) get seats when the booker says yes. */
+  saveAutoJoin: (a: { night: string; format?: Format; radiusKm: number; party: string[]; at: { lat: number; lng: number } }) => Outcome<{ id: string; requestId?: string }>;
+  cancelAutoJoin: (id: string) => void;
   /** Swiped away in the deck (tonight only), or brought back with Undo. */
   skipSlot: (slotId: string, undo?: boolean) => void;
   /** Deadlines, pay windows, expiries and points back at kick-off. The server runs these itself. */
@@ -270,6 +277,19 @@ const openAsks = (s: Pick<State, 'seatRequests'>, playerId: string) => Object.va
 /** When an approval's 30 minutes end. */
 const payWindow = (slot: SharedSlot, now: number) => Math.min(now + PAY_WINDOW_MS, slot.status === 'held' && slot.payBy ? slot.payBy : Infinity, slotKickoff(slot));
 
+/** The booker's yes to an ask with friends: each gets a pre-approved seat to pay (the server's seat_party). */
+function seatParty(d: Draft, slot: SharedSlot, r: SeatRequest, now: number) {
+  for (const p of r.party ?? []) {
+    if (Object.values(d.seatRequests).some((q) => q.slotId === slot.id && q.playerId === p && (q.status === 'pending' || q.status === 'approved'))) continue;
+    if (slotShares(slot, d.shares).some((x) => x.playerId === p && !x.guestName && (x.status === 'pending' || holdsSeat(x)))) continue;
+    const id = newId('rq');
+    const until = payWindow(slot, now);
+    d.seatRequests[id] = { id, lobbyId: slot.lobbyId, slotId: slot.id, playerId: p, kind: 'invite', status: 'approved', note: 'With your squad', createdAt: now, expiresAt: until, decidedAt: now };
+    const sid = newId('sh');
+    d.shares[sid] = { id: sid, slotId: slot.id, playerId: p, requestId: id, amount: slot.share, status: 'pending', payUntil: until, rebate: 0, pendingSubPoints: 0 };
+  }
+}
+
 const SEED_NOW = Date.now();
 export const SOLO_SEED = soloSeed(ME_ID, SEED_NOW);
 
@@ -288,6 +308,27 @@ export function soloSlice(set: SetState, get: GetState): SoloState {
     if (toasts.length) get().showToast(toasts[toasts.length - 1]);
     return out;
   };
+  /** Asks for a saved search once a game fits (the server's fire_auto_join). Returns the ask. */
+  const fireAutoJoin = (id: string) => {
+    const s = get();
+    const a = s.autoJoins[id];
+    if (!a || a.status !== 'waiting') return undefined;
+    const now = Date.now();
+    if (slotKickoff({ night: a.night, hour: 5 }) <= now) {
+      set((st) => ({ autoJoins: { ...st.autoJoins, [id]: { ...a, status: 'expired' } } }));
+      return undefined;
+    }
+    const slot = autoJoinMatch(a, { slots: s.slots, shares: s.shares, requests: s.seatRequests, turfs: s.turfs, blocked: s.blocked, me: ME_ID, now });
+    if (!slot) return undefined;
+    const r = s.requestSeat(slot.id, a.party.length ? `Auto-join: me and ${a.party.length} friends` : 'Auto-join');
+    if (!r.ok) return undefined;
+    set((st) => ({
+      seatRequests: { ...st.seatRequests, [r.requestId]: { ...st.seatRequests[r.requestId], party: a.party } },
+      autoJoins: { ...st.autoJoins, [id]: { ...a, status: 'fired', requestId: r.requestId } },
+    }));
+    s.showToast(`Found a game: asked to join ${slotWords(slot, s.turfs[slot.turfId]?.name)}`);
+    return r.requestId;
+  };
 
   return {
     slots: SOLO_SEED.slots,
@@ -296,6 +337,7 @@ export function soloSlice(set: SetState, get: GetState): SoloState {
     refunds: SOLO_SEED.refunds,
     payouts: SOLO_SEED.payouts,
     skipped: { night: nightKey(SEED_NOW), ids: [] },
+    autoJoins: {},
 
     holdSlot: ({ turfId, night, hour, format, level, wants, note }) => {
       const s = get();
@@ -407,6 +449,7 @@ export function soloSlice(set: SetState, get: GetState): SoloState {
         d.seatRequests[requestId] = { ...r, status: 'approved', decidedAt: now };
         const id = newId('sh');
         d.shares[id] = { id, slotId: slot.id, playerId: r.playerId, requestId, amount: slot.share, status: 'pending', payUntil: payWindow(slot, now), rebate: 0, pendingSubPoints: 0 };
+        seatParty(d, slot, r, now);
         // The first yes wins: their other asks for that night are withdrawn.
         for (const o of Object.values(d.seatRequests))
           if (o.id !== requestId && o.playerId === r.playerId && o.status === 'pending' && d.slots[o.slotId]?.night === slot.night) d.seatRequests[o.id] = { ...o, status: 'withdrawn', decidedAt: now };
@@ -532,7 +575,26 @@ export function soloSlice(set: SetState, get: GetState): SoloState {
         return { skipped: { night, ids: undo ? ids.filter((x) => x !== slotId) : [...new Set([...ids, slotId])] } };
       }),
 
+    saveAutoJoin: ({ night, format, radiusKm, party, at }) => {
+      const s = get();
+      const friends = [...new Set(party)].filter((p) => p !== ME_ID);
+      if (friends.length > MAX_PARTY) return fail(`Up to ${MAX_PARTY} friends: that’s a half-squad with you.`);
+      if (friends.some((p) => s.connections[p] !== 'connected')) return fail('You can only bring players you’re connected with.');
+      if (night < nightKey()) return fail('Pick a night in the next two weeks.');
+      if (Object.values(s.autoJoins).filter((a) => a.status === 'waiting').length >= 3) return fail('You’re already looking for 3 games. Cancel one first.');
+      const id = newId('aj');
+      set((st) => ({ autoJoins: { ...st.autoJoins, [id]: { id, night, format, radiusKm, party: friends, at, status: 'waiting', createdAt: Date.now() } } }));
+      return { ok: true, id, requestId: fireAutoJoin(id) };
+    },
+
+    cancelAutoJoin: (id) =>
+      set((st) => {
+        const a = st.autoJoins[id];
+        return a?.status === 'waiting' ? { autoJoins: { ...st.autoJoins, [id]: { ...a, status: 'cancelled' } } } : {};
+      }),
+
     soloTick: () => {
+      for (const id of Object.keys(get().autoJoins)) fireAutoJoin(id);
       const s = get();
       const now = Date.now();
       const dirty =
@@ -594,6 +656,7 @@ export function soloSlice(set: SetState, get: GetState): SoloState {
           d.seatRequests[r.id] = { ...r, status: 'approved', decidedAt: now };
           const id = newId('sh');
           d.shares[id] = { id, slotId: slot.id, playerId: ME_ID, requestId: r.id, amount: slot.share, status: 'pending', payUntil: payWindow(slot, now), rebate: 0, pendingSubPoints: 0 };
+          seatParty(d, slot, r, now);
           for (const o of Object.values(d.seatRequests))
             if (o.id !== r.id && o.playerId === ME_ID && o.status === 'pending' && d.slots[o.slotId]?.night === slot.night) d.seatRequests[o.id] = { ...o, status: 'withdrawn', decidedAt: now };
         });
@@ -642,6 +705,7 @@ export function soloSaved(s: State) {
     refunds: changed(s.refunds, SOLO_SEED.refunds),
     payouts: changed(s.payouts, SOLO_SEED.payouts),
     skipped: s.skipped,
+    autoJoins: s.autoJoins,
   };
 }
 
@@ -656,6 +720,7 @@ export function soloMerge(saved: Partial<SoloSaved> | undefined, current: State)
     refunds: { ...current.refunds, ...(saved?.refunds ?? {}) },
     payouts: { ...current.payouts, ...(saved?.payouts ?? {}) },
     skipped: saved?.skipped ?? current.skipped,
+    autoJoins: saved?.autoJoins ?? current.autoJoins,
   };
 }
 

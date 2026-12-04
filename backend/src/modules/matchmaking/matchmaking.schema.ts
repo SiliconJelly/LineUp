@@ -1,6 +1,6 @@
 /** Request shapes for open games (lobbies), connections, chat and team requests. */
 import { z } from 'zod';
-import { hour, id, night, personId } from '../../lib/http.js';
+import { hour, id, lat, lng, night, personId } from '../../lib/http.js';
 
 const position = z.enum(['GK', 'DEF', 'MID', 'FWD']);
 
@@ -49,3 +49,15 @@ export const seatInviteBody = lobbyParam.extend({ player: personId });
 export const lateSeatBody = bookingParam.extend({ player: personId });
 export const requestParam = z.object({ id });
 export const answerBody = requestParam.extend({ approve: z.boolean({ message: 'Say yes or no.' }) });
+
+/* ---------- Auto-join and half-squad pairing (CHECKPOINT-REWRITE.md phase 5) ---------- */
+
+/** A saved search: a game that night within the radius, for you and up to 5 connected friends. */
+export const autoJoinBody = z.object({
+  night,
+  lat,
+  lng,
+  radiusKm: z.union([z.literal(2), z.literal(5), z.literal(10), z.literal(20)], { message: 'Pick 2, 5, 10 or 20 km.' }),
+  format: z.enum(['5-a-side', '6-a-side', '7-a-side']).nullable().default(null),
+  party: z.array(personId).max(5, "Up to 5 friends: that's a half-squad with you.").default([]),
+});

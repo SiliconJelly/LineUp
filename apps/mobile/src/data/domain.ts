@@ -552,8 +552,26 @@ export interface SeatRequest {
   kind: 'ask' | 'invite';
   status: 'pending' | 'approved' | 'declined' | 'expired' | 'withdrawn' | 'filled';
   note: string;
+  /** Friends coming with the asker: the booker's yes gives each a seat to pay. */
+  party?: string[];
   expiresAt: number;
   decidedAt?: number;
+  createdAt: number;
+}
+
+/** A saved search (auto-join): ask for me when a game that night fits me and my friends. */
+export interface AutoJoin {
+  id: string;
+  night: string;
+  /** Unset: any format. */
+  format?: Format;
+  radiusKm: number;
+  /** Friends coming with you (connections). With 4 or 5 it's a half-squad. */
+  party: string[];
+  /** The search's centre. The server keeps its own, rounded; only the demo needs it here. */
+  at?: { lat: number; lng: number };
+  status: 'waiting' | 'fired' | 'cancelled' | 'expired';
+  requestId?: string;
   createdAt: number;
 }
 

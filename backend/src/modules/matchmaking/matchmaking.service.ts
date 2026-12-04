@@ -150,3 +150,12 @@ export async function answerSeatRequest(db: SupabaseClient, request: string, app
 export async function withdrawSeatRequest(db: SupabaseClient, request: string) {
   await rpc(db, 'withdraw_seat_request', { r: request });
 }
+
+/** Saves the search; a game that fits now is asked straight away, the rest on each tick. */
+export async function saveAutoJoin(db: SupabaseClient, a: { night: string; lat: number; lng: number; radiusKm: number; format: string | null; party: string[] }) {
+  return { id: await rpc<string>(db, 'save_auto_join', { n: a.night, lat: a.lat, lng: a.lng, km: a.radiusKm, f: a.format, party: a.party }) };
+}
+
+export async function cancelAutoJoin(db: SupabaseClient, id: string) {
+  await rpc(db, 'cancel_auto_join', { id });
+}

@@ -11,9 +11,9 @@ import {
   nextWorkingDay, timeLeft, hourWord, backTo, pointsWorth,
   HOLD_WINDOW_MS, PAY_WINDOW_MS, CONFIRM_THRESHOLD,
   holdsSeat, paidSeats, openSeats, collected, toGo,
-  slotLane, checkpointAt,
+  slotLane, checkpointAt, autoJoinMatch,
 } from './solo';
-import type { Share, SharedSlot } from './types';
+import type { AutoJoin, Share, SharedSlot, Turf } from './types';
 
 /* ---------- fixtures ---------- */
 
@@ -256,4 +256,25 @@ test('checkpointAt: SHORT_NOTICE fires halfway', () => {
   const held = new Date('2026-11-22T00:00:00Z').getTime();
   const kick = held + 24 * HOUR;
   assert.equal(checkpointAt(held, kick), held + 12 * HOUR);
+});
+
+/* ---------- auto-join (the server's fire_auto_join) ---------- */
+
+test('autoJoinMatch: room for the whole party, then the game it fills most, inside the radius', () => {
+  const now = kickoffAt('2026-11-22', 12);
+  const turfs = { 't-1': { coords: { lat: 23.79, lng: 90.41 } }, 't-far': { coords: { lat: 23.9, lng: 90.41 } } } as unknown as Record<string, Turf>;
+  const paid = (slotId: string, n: number) => Array.from({ length: n }, (_, i) => share({ id: `${slotId}-${i}`, slotId, playerId: `${slotId}-p${i}` }));
+  const slots = {
+    roomy: slot({ id: 'roomy', bookerId: 'b1' }), // 1 paid of 10: 9 seats
+    tight: slot({ id: 'tight', bookerId: 'b2', hour: 22 }), // 7 paid: 3 seats
+    far: slot({ id: 'far', bookerId: 'b3', turfId: 't-far' }), // 12 km away
+  };
+  for (const x of Object.values(slots)) x.maxPlayers = 10;
+  const shares = Object.fromEntries([...paid('roomy', 1), ...paid('tight', 7), ...paid('far', 1)].map((x) => [x.id, x]));
+  const search = (party: string[]): AutoJoin => ({ id: 'a', night: '2026-11-22', radiusKm: 5, party, at: { lat: 23.79, lng: 90.41 }, status: 'waiting', createdAt: 0 });
+  const o = { slots, shares, requests: {}, turfs, blocked: [], me: 'me', now };
+  assert.equal(autoJoinMatch(search([]), o)?.id, 'tight', 'a solo fills the fuller game');
+  assert.equal(autoJoinMatch(search(['f1', 'f2', 'f3', 'f4']), o)?.id, 'roomy', 'a half-squad needs room for all five');
+  assert.equal(autoJoinMatch(search(['b1', 'b2']), o), undefined, 'never a game your own party booked');
+  assert.equal(autoJoinMatch({ ...search([]), format: '7-a-side' }, o), undefined, 'format must match');
 });

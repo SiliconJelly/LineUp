@@ -70,6 +70,8 @@ type WorldRows = {
   openSlots?: map.ListingRow[];
   shares?: map.ShareRow[];
   seatRequests?: map.SeatRequestRow[];
+  /** The caller's searches still waiting for a game (migration 020). */
+  autoJoins?: map.AutoJoinRow[];
   refunds?: map.RefundRow[];
   payouts?: map.PayoutRow[];
 };
@@ -100,6 +102,7 @@ export type Loaded = Pick<
   | 'slots'
   | 'shares'
   | 'seatRequests'
+  | 'autoJoins'
   | 'refunds'
   | 'payouts'
 >;
@@ -150,6 +153,7 @@ export async function loadAll(session: Session): Promise<Loaded> {
     openSlots = [],
     shares: shareRows = [],
     seatRequests: requestRows = [],
+    autoJoins: autoJoinRows = [],
     refunds: refundRows = [],
     payouts: payoutRows = [],
   } = await api<WorldRows>('/api/world', { method: 'GET', query: { night: tonight, turf: session.role === 'owner' ? session.turfId : undefined } });
@@ -276,6 +280,7 @@ export async function loadAll(session: Session): Promise<Loaded> {
     slots: slotMap,
     shares: shareMap,
     seatRequests: Object.fromEntries(requestRows.map((r) => [r.id, map.seatRequest(r)])),
+    autoJoins: Object.fromEntries(autoJoinRows.map((r) => [r.id, map.autoJoin(r)])),
     refunds: Object.fromEntries(refundRows.map((r) => [r.id, map.refund(r, methodOfShare(r.share_id))])),
     payouts: Object.fromEntries(payoutRows.map((r) => [r.id, map.payout(r)])),
   };

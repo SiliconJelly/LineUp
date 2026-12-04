@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { positionName } from '@/components/profile';
 import { Button, Chip, Screen, Section, Segmented, Txt } from '@/components/ui';
 import { nightKey, shiftNight } from '@/data/game';
-import { dayKeyLabel, rankDeck, type DeckFilter, type DeckWindow } from '@/data/solo';
+import { dayKeyLabel, MAX_PARTY, rankDeck, type DeckFilter, type DeckWindow } from '@/data/solo';
 import type { Format, Position } from '@/data/types';
 import { useHere } from '@/hooks/useHere';
 import { useNow } from '@/hooks/useNow';
@@ -28,11 +28,25 @@ export default function PlayNow() {
   const connections = useLineUp((s) => s.connections);
   const blocked = useLineUp((s) => s.blocked);
   const skipped = useLineUp((s) => s.skipped);
+  const saveAutoJoin = useLineUp((s) => s.saveAutoJoin);
+  const toast = useLineUp((s) => s.showToast);
   const here = useHere();
   const now = useNow(60_000);
   const tonight = nightKey(now);
   const [f, setF] = useState<DeckFilter>({ window: 'tonight', radiusKm: 10, position: me?.position ?? 'any', format: 'any', night: shiftNight(tonight, 2) });
   const set = (p: Partial<DeckFilter>) => setF((x) => ({ ...x, ...p }));
+  const [party, setParty] = useState<string[]>([]);
+  const friends = Object.keys(connections).filter((id) => connections[id] === 'connected' && players[id]);
+  const toggle = (id: string) => setParty((x) => (x.includes(id) ? x.filter((y) => y !== id) : x.length < MAX_PARTY ? [...x, id] : x));
+  const night = f.window === 'pick' ? (f.night ?? tonight) : f.window === 'tomorrow' ? shiftNight(tonight, 1) : tonight;
+
+  // With friends, the server (or the demo) finds a game with room for all of you and asks for you.
+  const findForUs = () => {
+    const r = saveAutoJoin({ night, format: f.format === 'any' ? undefined : f.format, radiusKm: f.radiusKm, party, at: here.coords });
+    if (!r.ok) return toast(r.error);
+    if (!r.requestId) toast('Looking. We’ll ask to join as soon as a game has room for all of you');
+    router.push('/requests');
+  };
 
   const count = rankDeck({
     slots,
@@ -60,12 +74,20 @@ export default function PlayNow() {
       footer={
         <>
           <Txt v="label" style={{ flex: 1 }} accessibilityLiveRegion="polite">
-            {count ? `${count} ${count === 1 ? 'game needs' : 'games need'} players` : 'Nothing yet. See what’s close anyway'}
+            {party.length
+              ? `You + ${party.length}: we ask for a game with ${party.length + 1} seats`
+              : count
+                ? `${count} ${count === 1 ? 'game needs' : 'games need'} players`
+                : 'Nothing yet. See what’s close anyway'}
           </Txt>
-          <Button
-            label="Show me games"
-            onPress={() => router.push({ pathname: '/solo/deck', params: { window: f.window, night: f.night ?? '', radius: String(f.radiusKm), position: f.position, format: f.format } })}
-          />
+          {party.length ? (
+            <Button label="Find a game for us" onPress={findForUs} />
+          ) : (
+            <Button
+              label="Show me games"
+              onPress={() => router.push({ pathname: '/solo/deck', params: { window: f.window, night: f.night ?? '', radius: String(f.radiusKm), position: f.position, format: f.format } })}
+            />
+          )}
         </>
       }>
       <Section title="When">
@@ -111,6 +133,19 @@ export default function PlayNow() {
           ))}
         </View>
       </Section>
+
+      {friends.length ? (
+        <Section title="Coming with friends">
+          <View style={styles.wrap}>
+            {friends.map((id) => (
+              <Chip key={id} label={players[id].name.split(' ')[0]} active={party.includes(id)} onPress={() => toggle(id)} />
+            ))}
+          </View>
+          <Txt v="caption">
+            Up to {MAX_PARTY}: with you that’s half a squad. We find a game with room for all of you and ask the booker. When they say yes, each of you pays your own share.
+          </Txt>
+        </Section>
+      ) : null}
 
       <Txt v="caption">Every game costs the same share for everyone. If more people join, you get the difference back as points after kick-off.</Txt>
     </Screen>
