@@ -5,6 +5,7 @@
  *   POST   /uploads          { bucket, kind }  → { path, uploadUrl, publicUrl }; PUT the image to uploadUrl
  *   POST   /kyc              { turf, legalName, nid, docs, payout… }       owner verification
  *   GET    /referee-invite   → { invite | null }
+ *   POST   /referrer         { handle }        who invited you (once, before your first game)
  *   POST   /blocks           { player }
  *   POST   /reports          { kind, ref, reason }
  *   DELETE /account
@@ -20,6 +21,7 @@ identityRoutes.patch('/profile', c.updateProfile);
 identityRoutes.post('/uploads', c.uploadUrl);
 identityRoutes.post('/kyc', c.submitKyc);
 identityRoutes.get('/referee-invite', c.refereeInvite);
+identityRoutes.post('/referrer', c.setReferrer);
 identityRoutes.post('/blocks', c.block);
 identityRoutes.post('/reports', c.report);
 identityRoutes.post('/push-token', c.registerPushToken);

@@ -9,7 +9,9 @@ import { methodIcons } from "@/components/pay";
 import { Tile } from "@/components/tile";
 import { TopUpSheet } from "@/components/topup";
 import {
+  Button,
   Empty,
+  Field,
   Icon,
   IconButton,
   List,
@@ -17,13 +19,14 @@ import {
   Screen,
   pts,
   Section,
+  Sheet,
   taka,
   Txt,
   type IconName,
 } from "@/components/ui";
 import type { WalletTxn } from "@/data/types";
 import { useNow } from "@/hooks/useNow";
-import { ME_ID, useLineUp, walletBalance } from "@/store/useLineUp";
+import { ME_ID, pointsExpiringSoon, useLineUp, walletBalance } from "@/store/useLineUp";
 import { color, font, space } from "@/theme/tokens";
 import { themed } from '@/theme/scheme';
 
@@ -40,6 +43,8 @@ const kindIcon: Record<WalletTxn["kind"], IconName> = {
   share: "account-group-outline",
   sub_split: "account-plus-outline",
   bonus: "gift-outline",
+  reward: "star-outline",
+  expired: "timer-sand-complete",
 };
 
 function dayGroup(at: number, now: number) {
@@ -71,6 +76,12 @@ export default function Wallet() {
   const turfs = useLineUp((s) => s.turfs);
   const plans = useLineUp((s) => s.plans);
   const [topUp, setTopUp] = useState(false);
+  const expiring = useLineUp((s) => pointsExpiringSoon(s, now));
+  const referredBy = useLineUp((s) => s.referredBy);
+  const setReferrer = useLineUp((s) => s.setReferrer);
+  const toast = useLineUp((s) => s.showToast);
+  const [inviting, setInviting] = useState(false);
+  const [friend, setFriend] = useState("");
 
   const mine = Object.values(members)
     .filter((m) => m.playerId === ME_ID && turfs[m.turfId] && plans[m.planId])
@@ -99,7 +110,7 @@ export default function Wallet() {
         />
       </View>
 
-      <View style={styles.hero} accessible accessibilityLabel={`${pts(balance)}, worth ${taka(balance)}`}>
+      <View style={styles.hero} accessible accessibilityLabel={`${pts(balance)}, worth ${taka(balance)}${expiring ? `. ${pts(expiring)} expire this month` : ""}`}>
         <Float depth={1.1} rotate={-10} style={styles.coin}>
           <Art kind="coin" size={92} />
         </Float>
@@ -108,6 +119,11 @@ export default function Wallet() {
         </Txt>
         <Txt style={styles.balance}>{balance.toLocaleString("en-IN")}</Txt>
         <Txt v="label">points, worth {taka(balance)}</Txt>
+        {expiring > 0 ? (
+          <Txt v="label" tint={color.inkDim}>
+            {pts(expiring)} expire this month
+          </Txt>
+        ) : null}
       </View>
 
       <View style={{ gap: space.md }}>
@@ -206,7 +222,28 @@ export default function Wallet() {
         )}
       </Section>
 
+      {referredBy ? null : <Button kind="ghost" label="Invited by a friend?" onPress={() => setInviting(true)} />}
+
       <TopUpSheet open={topUp} onClose={() => setTopUp(false)} />
+
+      <Sheet open={inviting} title="Who invited you?" onClose={() => setInviting(false)}>
+        <View style={{ padding: space.lg, gap: space.md }}>
+          <Txt v="dim">
+            Enter their handle before your first game. When you turn up for it, they get points.
+          </Txt>
+          <Field label="Their handle" value={friend} onChangeText={setFriend} placeholder="@handle" autoCapitalize="none" autoCorrect={false} maxLength={25} />
+          <Button
+            label="Save"
+            disabled={friend.trim().replace(/^@/, "").length < 3}
+            onPress={() => {
+              const r = setReferrer(friend);
+              if (!r.ok) return toast(r.error);
+              setInviting(false);
+              toast("Saved. They get points when you play your first game");
+            }}
+          />
+        </View>
+      </Sheet>
     </Screen>
   );
 }

@@ -50,6 +50,11 @@ export async function refereeInvite(db: SupabaseClient) {
   return { invite: row ? { id: row.id, name: row.name, turfs: row.turfs ?? [] } : null };
 }
 
+/** Once, before your first game: whoever invited you gets points when you play it. */
+export async function setReferrer(db: SupabaseClient, handle: string) {
+  await rpc(db, 'set_referrer', { h: handle });
+}
+
 export async function block(db: SupabaseClient, player: string) {
   await rpc(db, 'block_user', { p: player });
 }

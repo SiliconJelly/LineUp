@@ -359,7 +359,7 @@ export interface WalletTxn {
   /** Positive is money in, negative is money out, in taka. */
   amount: number;
   title: string;
-  kind: 'topup' | 'booking' | 'membership' | 'entry' | 'qr' | 'prize' | 'split' | 'shop' | 'refund' | 'share' | 'sub_split' | 'bonus';
+  kind: 'topup' | 'booking' | 'membership' | 'entry' | 'qr' | 'prize' | 'split' | 'shop' | 'refund' | 'share' | 'sub_split' | 'bonus' | 'reward' | 'expired';
   method: WalletMethod;
   at: number;
   /** The gateway's transaction id, when the money moved through SSLCommerz. */

@@ -36,6 +36,7 @@ Last updated 2026-11-23 (Day 7).
 | Cups: register a team, fixtures | `cups`, `tournament/[id]`, `fixture/[id]` | ✅ | |
 | Memberships: join or renew a turf's plan | `memberships` | ✅ | |
 | Wallet: points balance (৳1 each), pay with points | `wallet` | ✅ checked on hosted | |
+| Earn points: playing, kick-off seats, weekly streaks, referrals, MVP; earned points expire after 12 months | `wallet` | ✅ in `test:db`; not on hosted yet | Needs migration 019 on hosted. Amounts are defaults until the client sets them ([CHECKPOINT-REWRITE.md](CHECKPOINT-REWRITE.md) phase 4) |
 | Top up by Bangla QR, SSLCommerz or bKash | `wallet`, `scan`, `payments/return` | ✅ checked on hosted in test mode | SSLCommerz's real sandbox opens a checkout and refuses forged confirmations; a real payment, bKash's sandbox and a Bangla QR acquirer are still to come |
 | Pay a turf's desk QR | `scan` | ✅ | From points or through SSLCommerz |
 | Drinks: the turf shop, buy at the turf | `shop/[turfId]` | ✅ checked on hosted | |
@@ -78,10 +79,10 @@ A scheduler calls these with `CRON_SECRET`. Each run is recorded (`GET /api/jobs
 
 | Job | Every | What it does |
 | --- | --- | --- |
-| `tick` | 5 min | A QR nobody paid within 3 minutes goes back on sale at every machine, including machines that stopped polling. Results nobody disputed within a day count. Shared slots: a hold whose booker didn't pay in 15 minutes, or that didn't fill by its deadline, goes back on sale with every share refunded; unpaid seats and unanswered asks expire; at kick-off the money above the price comes back as points; payouts waiting on the owner's verification fall due once it's approved. |
+| `tick` | 5 min | A QR nobody paid within 3 minutes goes back on sale at every machine, including machines that stopped polling. Results nobody disputed within a day count. Shared slots: a hold whose booker didn't pay in 15 minutes, or that didn't fill by its deadline, goes back on sale with every share refunded; unpaid seats and unanswered asks expire; at kick-off the money above the price comes back as points; payouts waiting on the owner's verification fall due once it's approved. When check-in closes, no-shows are judged and the players who turned up get their points. |
 | `refunds` | 10 min | A paid drink that hasn't dropped 30 minutes after it was paid comes back as points. If the machine later reports the drop after all, the refund is taken back, once. Cash-back refunds for shares are sent to SSLCommerz or bKash once each, and followed up until the gateway says they're done. |
 | `reconcile` | 10 min | SSLCommerz and bKash payments still pending 5 minutes after they started (up to 3 days) are asked about again, in case the IPN or the return never arrived. Only the gateway's "paid" settles one. |
-| `payouts` | daily | Lists what LineUp owes turfs today and where to send it. Staff send each one and mark it sent. |
+| `payouts` | daily | Lists what LineUp owes turfs today and where to send it. Staff send each one and mark it sent. Earned points older than 12 months expire. |
 
 ## Not built yet
 

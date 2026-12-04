@@ -9,7 +9,7 @@ import { formatSize, spotsLeft } from '@/data/nearby';
 import * as seed from '@/data/seed';
 import type { ThemePref } from '@/theme/scheme';
 
-import { soloMerge, soloSaved, soloSlice, type SoloSaved, type SoloState } from './solo';
+import { soloMerge, soloSaved, soloSlice, type Outcome, type SoloSaved, type SoloState } from './solo';
 import type {
   Booking,
   Chat,
@@ -88,6 +88,10 @@ export interface State extends SoloState {
   motionPref: 'on' | 'off';
   /** When this phone agreed to the terms and privacy policy. */
   agreedAt: number | null;
+  /** The handle of whoever invited you, once you've said this session. shortcut: not saved or loaded, so the row comes back after a restart; the server refuses a second answer. Load it with the profile if that confuses people. */
+  referredBy: string | null;
+  /** Who invited you to LineUp: they get points when you turn up for your first game. */
+  setReferrer: (handle: string) => Outcome;
   /** Owner verification, by turf. */
   kyc: Record<string, Kyc>;
   /** Rentals and drinks at each turf, with stock. */
@@ -250,6 +254,29 @@ let paySeq = 0;
 export const currentUserId = (s: Pick<State, 'session'>) => s.session?.userId ?? ME_ID;
 export const walletBalance = (s: Pick<State, 'walletTxns'>) => s.walletTxns.reduce((n, t) => n + t.amount, 0);
 
+/** A handle as typed or stored, without the @ and in lower case. */
+export const bareHandle = (h: string) => h.trim().replace(/^@/, '').toLowerCase();
+
+const EARNED: WalletTxn['kind'][] = ['reward', 'bonus', 'sub_split'];
+
+/**
+ * Earned points that expire within a month (they last 12 months). Spending
+ * uses earned points first; as points_expiring in migration 019.
+ * shortcut: counts the loaded ledger only (the last 300 entries), like walletBalance.
+ */
+export function pointsExpiringSoon(s: Pick<State, 'walletTxns'>, now: number) {
+  const d = new Date(now);
+  d.setMonth(d.getMonth() - 11);
+  let balance = 0;
+  let left = 0;
+  for (const t of s.walletTxns) {
+    balance += t.amount;
+    if (t.amount < 0) left += t.amount;
+    else if (EARNED.includes(t.kind) && t.at < d.getTime()) left += t.amount;
+  }
+  return Math.max(0, Math.min(balance, left));
+}
+
 /** Apply what a player told us at sign-up to their profile. */
 const withProfile = (players: Record<string, Player>, session: Session | null) => {
   if (!session || session.role !== 'player') return players;
@@ -337,6 +364,7 @@ export const useLineUp = create<State>()(
   themePref: 'system',
   motionPref: 'on',
   agreedAt: null,
+  referredBy: null,
   kyc: {},
   shopItems: byId(seed.shopItems),
   orders: {},
@@ -619,6 +647,16 @@ export const useLineUp = create<State>()(
   agreeTerms: (on = true) => set({ agreedAt: on ? Date.now() : null }),
 
   setFreeNow: (free) => set({ freeNow: free }),
+
+  setReferrer: (handle) => {
+    const h = bareHandle(handle);
+    const them = Object.values(get().players).find((p) => bareHandle(p.handle) === h);
+    if (!them) return { ok: false, error: 'Nobody on LineUp has that handle' };
+    if (them.id === ME_ID) return { ok: false, error: 'You can’t invite yourself' };
+    if (get().referredBy) return { ok: false, error: 'You’ve already said who invited you' };
+    set({ referredBy: h });
+    return { ok: true };
+  },
 
   blockPlayer: (playerId) =>
     set((s) => {

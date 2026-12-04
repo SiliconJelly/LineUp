@@ -3,7 +3,7 @@ import { signOutHere } from '@/auth';
 import { nightKey } from '@/data/game';
 import { ME_ID } from '@/data/seed';
 import type { Game, Player, Session } from '@/data/types';
-import { useLineUp, type State } from '@/store/useLineUp';
+import { bareHandle, useLineUp, type State } from '@/store/useLineUp';
 
 import { api, seg, uploadPhoto } from './api';
 import { problem, supabase } from './client';
@@ -188,6 +188,7 @@ const blank = (name = ''): Partial<State> => ({
   payments: {},
   games: {},
   walletTxns: [],
+  referredBy: null,
   referees: {},
   blocked: [],
   shopItems: {},
@@ -773,6 +774,17 @@ export function installBackend() {
     blockPlayer: (playerId) => {
       orig.blockPlayer(playerId);
       server(() => api('/api/identity/blocks', { body: { player: toRemote(playerId) } }));
+    },
+    setReferrer: (handle) => {
+      // The server knows every handle and whether you've played yet; it decides.
+      if (st().referredBy) return { ok: false, error: 'You’ve already said who invited you' };
+      const h = bareHandle(handle);
+      useLineUp.setState({ referredBy: h });
+      api('/api/identity/referrer', { body: { handle: h } }).catch((e) => {
+        useLineUp.setState({ referredBy: null });
+        fail(e);
+      });
+      return { ok: true };
     },
     reportContent: ({ kind, refId, reason }) => {
       server(() => api('/api/identity/reports', { body: { kind, ref: kind === 'profile' ? (toRemote(refId) ?? refId) : serverId(refId), reason } }));

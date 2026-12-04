@@ -19,7 +19,7 @@ Sign-in (phone/email/Google/Apple), sessions, identity linking, onboarding → r
 ### `identity`
 Profiles, roles, availability/kit, KYC, player cards & card photos.
 - DB: `profiles`, `owner_kyc`, `blocks`, `reports`, card photo storage + RLS. Storage buckets: `kyc` (private), `avatars` (card photos).
-- Server: `backend/src/modules/identity` at `/api/identity` — `PATCH profile`, `POST uploads` (a one-time upload URL in the caller's own folder), `POST kyc`, `GET referee-invite`, `POST blocks`, `POST reports`, `DELETE account`.
+- Server: `backend/src/modules/identity` at `/api/identity` — `PATCH profile`, `POST uploads` (a one-time upload URL in the caller's own folder), `POST kyc`, `GET referee-invite`, `POST referrer`, `POST blocks`, `POST reports`, `DELETE account`.
 
 ### `turfs`
 Turfs, slots, owners, memberships/plans, owner statements.
@@ -32,7 +32,7 @@ Lobbies, "meet"/connections, invites, chat/messages, the live map signals.
 - DB: lobbies, lobby players, connections, messages.
 - Server: `backend/src/modules/matchmaking` at `/api/matchmaking` — lobbies (host, join, leave, cancel, invites), connections (ask, accept), `team-requests`, chats (`dm`, messages, read).
 - Shared slots ([docs/SOLO-PLAY.md](../docs/SOLO-PLAY.md), migration 012): a player holds a slot by paying a share (price ÷ minimum players), the booker approves every ask, the full price must be in within 48 hours, extra players' money comes back to everyone as points at kick-off, every other refund is cash back.
-  - DB: `bookings.mode = 'shared'` + `hold_status`, `booking_shares`, `seat_requests`, `lobbies.shared`; `hold_slot`, `request_seat`, `withdraw_seat_request`, `answer_seat_request`, `invite_to_slot`, `set_max_players`, `pay_for_friend`, `leave_slot`, `give_up_seat`, `open_late_seat`; internal `take_share` (the `share` branch of `apply_payment`), `refund_share`, `release_hold`; jobs `release_shared_holds`, `expire_seats`, `settle_shared_slots`, `detect_no_shows` (no-shows forfeit their refund, reliability recounted).
+  - DB: `bookings.mode = 'shared'` + `hold_status`, `booking_shares`, `seat_requests`, `lobbies.shared`; `hold_slot`, `request_seat`, `withdraw_seat_request`, `answer_seat_request`, `invite_to_slot`, `set_max_players`, `pay_for_friend`, `leave_slot`, `give_up_seat`, `open_late_seat`; internal `take_share` (the `share` branch of `apply_payment`), `refund_share`, `release_hold`; jobs `release_shared_holds`, `expire_seats`, `settle_shared_slots`, `detect_no_shows` (no-shows forfeit their refund, reliability recounted), `award_turnout_points` (play/kick-off/streak/referral points, migration 019).
   - Server: `POST slots`, `slots/:booking/{max,leave,give-up,friend,cancel,late-seat}`, `lobbies/:lobby/{requests,seat-invites}`, `requests/:id/{answer,withdraw}`. Shares are paid through the usual payment routes with purpose `share`.
   - Realtime: `booking_shares`, `seat_requests`, `refunds`, `payouts`.
 - Realtime: `messages`, `lobbies`, `lobby_players`, `connections` changes on the app's one channel (`realtime/supabase.ts`).
@@ -45,7 +45,7 @@ Games, matches, referee flow, events, stats, tournaments/cups, confirmations.
 
 ### `wallet`
 Balance, points (৳1 each), ledger, top-ups.
-- DB: `wallet_ledger`, points, atomic credit/debit functions (idempotent): `pay_with_wallet`, `start_payment`.
+- DB: `wallet_ledger`, points, atomic credit/debit functions (idempotent): `pay_with_wallet`, `start_payment`. Points v2 (migration 019): `reward` points for playing, kick-off seats, streaks, referrals (`set_referrer`) and MVP (`finalize_game`), amounts in `points_for()`; earned points expire after 12 months (`expire_points`, payouts job; `points_expiring`).
 - Server: `backend/src/modules/wallet` at `/api/wallet` — `POST pay` (points), `POST topups/qr` (Bangla QR top-up), `GET payments/:payment` (status).
 
 ### `payments`
