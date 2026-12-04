@@ -1,7 +1,8 @@
 /**
  * Push notifications via Expo's Push API. Looks up the person's tokens in
  * push_tokens, fires the message, and silently drops failures (a stale token
- * is removed). Disabled when EXPO_PUSH_ACCESS_TOKEN isn't set.
+ * is removed). EXPO_PUSH_ACCESS_TOKEN is only needed if the Expo project
+ * turns on enhanced push security.
  */
 import { env } from '../config/env.js';
 import { asServer } from './supabase.js';
@@ -17,14 +18,11 @@ export interface PushMessage {
   channelId?: string;
 }
 
-export const hasPushConfig = () => !!env.expoPushToken;
-
 /**
  * Sends a push notification to every device a user has registered.
- * Silently no-ops when push isn't configured or the user has no tokens.
+ * Silently no-ops when the server has no database or the user has no tokens.
  */
 export async function pushToUser(userId: string, msg: PushMessage): Promise<void> {
-  if (!hasPushConfig()) return;
   const admin = asServer();
   if (!admin) return;
   const { data: rows } = await admin.from('push_tokens').select('token').eq('user_id', userId);
@@ -37,7 +35,7 @@ export async function pushToUser(userId: string, msg: PushMessage): Promise<void
  * Collects all their tokens and sends in one batch.
  */
 export async function pushToUsers(userIds: string[], msg: PushMessage): Promise<void> {
-  if (!hasPushConfig() || !userIds.length) return;
+  if (!userIds.length) return;
   const admin = asServer();
   if (!admin) return;
   const { data: rows } = await admin.from('push_tokens').select('token, user_id').in('user_id', userIds);
@@ -59,7 +57,7 @@ async function sendPush(tokens: string[], msg: PushMessage): Promise<void> {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${env.expoPushToken}`,
+        ...(env.expoPushToken ? { Authorization: `Bearer ${env.expoPushToken}` } : {}),
       },
       body: JSON.stringify(messages),
     });

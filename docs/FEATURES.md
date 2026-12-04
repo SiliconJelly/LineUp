@@ -28,7 +28,7 @@ Last updated 2026-11-23 (Day 7).
 | Check in at the turf | `pass`, realtime | ✅ checked on hosted | The pass identifies you to the desk; it can't take money |
 | Open games: host, join, leave, cancel, invite, confirm | `host`, `lobby/[id]`, `join/[turfId]` | ✅ checked on hosted | |
 | Split a slot: hold it by paying a share, fill it within 48 hours ([SOLO-PLAY.md](SOLO-PLAY.md)) | `turf/[id]`, `lobby/[id]` | ✅ in `test:db`; not on hosted yet | Needs migration 012 on hosted. The booker approves everyone; extra players' money comes back as points at kick-off; every other refund is cash back |
-| Play now: a deck of slots to ask to join, my requests, the booker's request deck | `solo/index`, `solo/deck`, `requests`, `lobby/[id]/requests` | ✅ demo; live untested | No map, pools, teams or push yet (phases 4–6) |
+| Play now: a deck of slots to ask to join, my requests, the booker's request deck | `solo/index`, `solo/deck`, `requests`, `lobby/[id]/requests` | ✅ demo; live untested | Bookers get a push for every ask (needs a development build). No pools or teams yet |
 | Auto-join: save a search and LineUp asks to join for you when a game opens; bring up to 5 friends (a half-squad) and it finds a game with room for all of you | `solo/index`, `solo/deck`, `requests` | ✅ in `test:db`; not on hosted yet | Needs migration 020 on hosted. The booker still approves; their yes seats every friend ([CHECKPOINT-REWRITE.md](CHECKPOINT-REWRITE.md) phase 5) |
 | Cash-back refunds through SSLCommerz and bKash | (job) | ✅ unit tests; sandbox untested | Bangla QR refunds are sent by staff. `npm run sandbox:gateways -- --yes --pay --refund` tries a real one |
 | Meet players: ask to connect, accept, team requests | `meet`, `player/[id]` | ✅ checked on hosted | |

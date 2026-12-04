@@ -7,6 +7,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { z } from 'zod';
 import { done, rpc } from '../../lib/http.js';
+import { onSeatsAsked } from '../../lib/push-events.js';
+import { asServer } from '../../lib/supabase.js';
 import { HttpError } from '../../middleware/error.js';
 import type { holdBody, hostBody } from './matchmaking.schema.js';
 
@@ -154,6 +156,16 @@ export async function withdrawSeatRequest(db: SupabaseClient, request: string) {
 /** Saves the search; a game that fits now is asked straight away, the rest on each tick. */
 export async function saveAutoJoin(db: SupabaseClient, a: { night: string; lat: number; lng: number; radiusKm: number; format: string | null; party: string[] }) {
   return { id: await rpc<string>(db, 'save_auto_join', { n: a.night, lat: a.lat, lng: a.lng, km: a.radiusKm, f: a.format, party: a.party }) };
+}
+
+/** Runs the saved-search matcher now (as the server; players can't) and pushes each ask it makes. */
+export function matchSearches(): void {
+  const admin = asServer();
+  if (!admin) return;
+  void admin.rpc('fire_auto_joins').then(({ data, error }) => {
+    // A failure here only delays the asks to the next tick.
+    if (!error) onSeatsAsked(data as string[]);
+  });
 }
 
 export async function cancelAutoJoin(db: SupabaseClient, id: string) {

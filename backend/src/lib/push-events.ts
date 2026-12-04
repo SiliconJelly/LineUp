@@ -18,16 +18,16 @@ async function profileName(uid: string): Promise<string> {
 async function slotBooker(bookingId: string): Promise<string | null> {
   const admin = asServer();
   if (!admin) return null;
-  const { data } = await admin.from('bookings').select('booked_by_id').eq('id', bookingId).single();
-  return data?.booked_by_id ?? null;
+  const { data } = await admin.from('bookings').select('booked_by').eq('id', bookingId).single();
+  return data?.booked_by ?? null;
 }
 
 /** Looks up all paid seat holders for a slot. */
 async function slotParticipants(bookingId: string): Promise<string[]> {
   const admin = asServer();
   if (!admin) return [];
-  const { data } = await admin.from('booking_shares').select('player_id').eq('booking_id', bookingId).in('status', ['paid', 'given_up']);
-  return [...new Set((data ?? []).map((r) => r.player_id).filter(Boolean) as string[])];
+  const { data } = await admin.from('booking_shares').select('profile_id').eq('booking_id', bookingId).in('status', ['paid', 'given_up']);
+  return [...new Set((data ?? []).map((r) => r.profile_id).filter(Boolean) as string[])];
 }
 
 /** Slot info for notification copy. */
@@ -50,23 +50,40 @@ function hourWord(h: number) {
 
 // ── Seat requests ──
 
-/** Someone asked to join your slot → push to the booker. */
-export function onSeatRequested(callerId: string, lobbyId: string): void {
+/** Someone asked to join your slot (by hand or through a saved search) → push to the booker. */
+export function onSeatAsked(requestId: string): void {
   void (async () => {
     const admin = asServer();
     if (!admin) return;
-    const { data } = await admin.from('seat_requests').select('booking_id:slot_id').eq('lobby_id', lobbyId).eq('player_id', callerId).order('created_at', { ascending: false }).limit(1).single();
+    const { data } = await admin.from('seat_requests').select('profile_id, booking_id, party').eq('id', requestId).single();
     if (!data) return;
     const bookerId = await slotBooker(data.booking_id);
-    if (!bookerId || bookerId === callerId) return;
-    const name = await profileName(callerId);
+    if (!bookerId || bookerId === data.profile_id) return;
+    const name = await profileName(data.profile_id);
     const info = await slotInfo(data.booking_id);
     const where = info ? `${hourWord(info.hour)} at ${info.turfName}` : 'your game';
+    const friends = (data.party as string[] | null)?.length ?? 0;
+    const who = friends ? `${name} and ${friends} friend${friends === 1 ? '' : 's'}` : name;
     await pushToUser(bookerId, {
-      title: `${name} wants to join`,
-      body: `${name} asked to join ${where}. Open to approve or decline.`,
+      title: `${who} ${friends ? 'want' : 'wants'} to join`,
+      body: `${who} asked to join ${where}. Open to approve or decline.`,
       url: `/requests`,
     });
+  })();
+}
+
+/** Asks a saved search just made (tick, or right after a game is held) → push each to its booker. */
+export function onSeatsAsked(requestIds: string[] | null): void {
+  for (const id of requestIds ?? []) onSeatAsked(id);
+}
+
+/** A search saved just now may have asked straight away → push that ask. */
+export function onAutoJoinSaved(autoJoinId: string): void {
+  void (async () => {
+    const admin = asServer();
+    if (!admin) return;
+    const { data } = await admin.from('auto_joins').select('request_id').eq('id', autoJoinId).single();
+    if (data?.request_id) onSeatAsked(data.request_id);
   })();
 }
 
@@ -75,18 +92,18 @@ export function onSeatAnswered(requestId: string, approve: boolean): void {
   void (async () => {
     const admin = asServer();
     if (!admin) return;
-    const { data } = await admin.from('seat_requests').select('player_id, slot_id').eq('id', requestId).single();
+    const { data } = await admin.from('seat_requests').select('profile_id, booking_id').eq('id', requestId).single();
     if (!data) return;
-    const info = await slotInfo(data.slot_id);
+    const info = await slotInfo(data.booking_id);
     const where = info ? `${hourWord(info.hour)} at ${info.turfName}` : 'the game';
     if (approve) {
-      await pushToUser(data.player_id, {
+      await pushToUser(data.profile_id, {
         title: `You're in! Pay to keep your seat`,
         body: `You've been approved for ${where}. Pay your share in 30 minutes.`,
         url: `/requests`,
       });
     } else {
-      await pushToUser(data.player_id, {
+      await pushToUser(data.profile_id, {
         title: `Seat request declined`,
         body: `The booker declined your request for ${where}. Swipe for more games nearby.`,
         url: `/solo/deck`,

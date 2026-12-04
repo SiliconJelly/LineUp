@@ -860,12 +860,14 @@ for (const u of squad.slice(1, 6)) await payPoints(u, await approve(hb2, await a
 ok('the games are open with 9 and 4 seats', (await one(p5, `select needed from public.lobbies where id = $1`, [H1.lobby_id])).needed === 9 && (await one(p5, `select needed from public.lobbies where id = $1`, [H2.lobby_id])).needed === 4);
 await fails('players can’t run the matcher', lead, `select public.fire_auto_joins()`, /permission denied/);
 await fails('players can’t ask for someone else', solo, `select public.ask_seat('${H1.lobby_id}', '${lead}', '{}', '')`, /permission denied/);
-ok('tick fires the search', (await one('server', `select public.fire_auto_joins() n`)).n === 1);
+const tickAsked = (await one('server', `select public.fire_auto_joins() ids`)).ids;
+ok('tick fires the search', tickAsked.length === 1);
 const fired = await joinOf(squadJoin);
+ok('tick names the ask it made, for the booker’s push', tickAsked[0] === fired.request_id);
 const squadAsk = await one('server', `select * from public.seat_requests where id = $1`, [fired.request_id]);
 ok('a half-squad is matched only to a game with room for all five', fired.status === 'fired' && squadAsk.lobby_id === H1.lobby_id && squadAsk.kind === 'ask' && squadAsk.status === 'pending', JSON.stringify(squadAsk));
 ok('the ask brings the four friends', squadAsk.party.length === 4 && /me and 4 friends/.test(squadAsk.note));
-ok('a fired search fires once', (await one('server', `select public.fire_auto_joins() n`)).n === 0);
+ok('a fired search fires once', (await one('server', `select public.fire_auto_joins() ids`)).ids.length === 0);
 await approve(hb1, squadAsk.id);
 const crewSeats = await as('server', `select s.status, q.kind, q.status as rq from public.booking_shares s join public.seat_requests q on q.id = s.request_id where s.booking_id = $1 and s.profile_id = any ($2::uuid[])`, [H1.booking_id, crew]);
 ok('the booker’s yes gives each friend a seat to pay', crewSeats.length === 4 && crewSeats.every((s) => s.status === 'pending' && s.kind === 'invite' && s.rq === 'approved'), JSON.stringify(crewSeats));
