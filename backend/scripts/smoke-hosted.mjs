@@ -644,8 +644,12 @@ try {
   ok('shared: nobody asks before the booker has paid (readable)', early2.status === 400 && /isn.t taking players/.test(early2.body.error ?? ''), early2.body);
   const holdPaid = await call(p1, 'POST', '/api/wallet/pay', { purpose: 'share', ref: held.body.share });
   ok('shared: the booker pays their share with points', holdPaid.status === 200 && (await balance(uids.p1)) === p1Points - SHARE, holdPaid.body);
-  const asked = await call(p2, 'POST', `/api/matchmaking/lobbies/${held.body.lobby}/requests`, { note: 'Can play MID' });
-  ok('shared: another player asks to join', asked.status === 200 && typeof asked.body.id === 'string', asked.body);
+  // p2 asks through a saved search (auto-join, migration 020): a game that fits is asked for them straight away.
+  const search = await call(p2, 'POST', '/api/matchmaking/auto-joins', { night: SHARED_NIGHT, lat: 23.8069, lng: 90.3687, radiusKm: 2, format: '5-a-side' });
+  ok('auto-join: another player saves a search near the turf', search.status === 200 && typeof search.body.id === 'string', search.body);
+  const wSearch = await call(p2, 'GET', '/api/world', undefined, { night: SHARED_NIGHT });
+  const asked = { body: { id: wSearch.body.seatRequests?.find((r) => r.lobby_id === held.body.lobby && r.profile_id === uids.p2 && r.note === 'Auto-join')?.id } };
+  ok('auto-join: the game that fits is asked for them, and the search is done', typeof asked.body.id === 'string' && !(wSearch.body.autoJoins ?? []).some((a) => a.id === search.body.id), { requests: wSearch.body.seatRequests, autoJoins: wSearch.body.autoJoins });
   const wrongAnswer = await call(p2, 'POST', `/api/matchmaking/requests/${asked.body.id}/answer`, { approve: true });
   ok('shared: only the booker answers (readable)', wrongAnswer.status === 403 && /Only the booker/.test(wrongAnswer.body.error ?? ''), wrongAnswer.body);
   const yes = await call(p1, 'POST', `/api/matchmaking/requests/${asked.body.id}/answer`, { approve: true });
