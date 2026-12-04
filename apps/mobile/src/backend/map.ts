@@ -493,7 +493,7 @@ export function payment(r: PaymentRow): Payment {
   };
 }
 
-const WALLET_KINDS: WalletTxn['kind'][] = ['topup', 'booking', 'membership', 'entry', 'qr', 'prize', 'split', 'shop', 'refund', 'share', 'sub_split', 'bonus'];
+const WALLET_KINDS: WalletTxn['kind'][] = ['topup', 'booking', 'membership', 'entry', 'qr', 'prize', 'split', 'shop', 'refund', 'share', 'sub_split', 'bonus', 'reward', 'expired'];
 const WALLET_METHODS: WalletMethod[] = ['bKash', 'Nagad', 'Rocket', 'Card', 'Bank', 'Bangla QR', 'Wallet'];
 
 export function walletTxn(r: LedgerRow): WalletTxn {

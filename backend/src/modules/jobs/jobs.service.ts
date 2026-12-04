@@ -37,10 +37,11 @@ const work: Record<JobName, (db: SupabaseClient) => Promise<Result>> = {
     const expiredSeats = await count(db, 'expire_seats');
     const settledSlots = await count(db, 'settle_shared_slots');
     const judgedNoShows = await count(db, 'detect_no_shows');
+    const rewardedGames = await count(db, 'award_turnout_points');
     const payoutsDue = await count(db, 'refresh_payouts');
     // Push: games kicking off in the next hour that haven't been notified.
     await notifyGamesSoon(db);
-    return { expiredVends, confirmedResults, releasedHolds, expiredSeats, settledSlots, judgedNoShows, payoutsDue };
+    return { expiredVends, confirmedResults, releasedHolds, expiredSeats, settledSlots, judgedNoShows, rewardedGames, payoutsDue };
   },
   refunds: async (db) => {
     const refundedVends = await count(db, 'refund_stuck_vends');
@@ -52,7 +53,9 @@ const work: Record<JobName, (db: SupabaseClient) => Promise<Result>> = {
     const { data, error } = await db.rpc('due_payouts');
     if (error) throw new Error(`due_payouts: ${error.message}`);
     const due = (data ?? []) as { amount: number }[];
-    return { due: due.length, taka: due.reduce((n, p) => n + p.amount, 0) };
+    // Daily, so earned points older than 12 months expire here too.
+    const expiredWallets = await count(db, 'expire_points');
+    return { due: due.length, taka: due.reduce((n, p) => n + p.amount, 0), expiredWallets };
   },
   reconcile: async () => {
     const { error, ...r } = await reconcilePending();

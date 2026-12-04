@@ -51,4 +51,7 @@ export const pushTokenBody = z.object({
   platform: z.enum(['ios', 'android', 'web']),
 });
 
+/** Who invited you to LineUp, by their handle (with or without the @). */
+export const referrerBody = z.object({ handle: z.string().trim().min(3, "Enter your friend's handle.").max(25) });
+
 export const empty = z.object({});

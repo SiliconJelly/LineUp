@@ -1,6 +1,6 @@
 # Checkpoint rewrite: client architecture changes
 
-Status: phases 1–3 built (2026-12-04); phases 4–5 are plan only. Each phase is one session; read this file at the start, then the phase you're on.
+Status: phases 1–4 built (2026-12-04); phase 5 is plan only. Each phase is one session; read this file at the start, then the phase you're on.
 
 Source: the client's "LineUp System Architecture: One Page" document (two pages: "How LineUp works" and "Architecture and rules"). The gap analysis that produced this plan compared that document against the codebase as of `development` on 2026-12-03.
 
@@ -237,6 +237,14 @@ Test cases:
 **Branch:** `feat/points-v2`
 
 **Depends on:** Phase 3 merged (reliability needed for some earn rules), but could start in parallel if careful.
+
+### As built (2026-12-04, migration 019)
+
+- **Earning** is wallet kind `'reward'`. `award_turnout_points()` runs in `tick` after `detect_no_shows`, once per judged game (`bookings.points_at`): 10 for turning up, 20 more for joining someone else's KICK-OFF lane game, a streak bonus on the week's first game (10 × weeks in a row, from week 2, capped at 5), and 100 to your referrer when you turn up for your first game. MVP: 25 to `games.best_id` when the result is confirmed (`finalize_game`, now once only). Games judged before 019 pay nothing. All amounts are in `points_for()`: defaults until the client answers Q6.
+- **Referrals:** `set_referrer(handle)` / `POST /api/identity/referrer` / store `setReferrer`, once, before your first game. The wallet has an "Invited by a friend?" sheet. `referred_by` isn't loaded back to the app, so the button returns after a restart (the server refuses a second answer).
+- **Spending:** nothing new. Shares and tournament entry already take points (`pay_with_wallet`), and kits are on the turf shop's shelf (seed "Kit set") with drinks. Priority seats wait on Q7.
+- **Expiry:** earned points (`reward`, `bonus`, `sub_split`) expire after 12 months; bought points and refunds never do. Spending counts against earned points first. `expire_points()` runs in the daily `payouts` job and writes a negative `'expired'` row; the wallet shows "N points expire this month" (`pointsExpiringSoon`, the twin of `points_expiring`).
+- Demo mode: no turnout/MVP points (server-only, like no-shows); referral validates against loaded handles.
 
 ### What to change
 

@@ -167,7 +167,13 @@ await fails('the timeline is locked after hand-in', rumi, `insert into public.ga
 await fails('the referee can’t confirm their own result', rumi, `select public.confirm_result('g1')`, /Only the two captains/);
 ok('one side confirming isn’t enough', (await one(p2, `select public.confirm_result('g1') r`)).r === 'submitted');
 await fails('a side signs off once', p1, `select public.confirm_result('g1')`, /already signed off/);
+await as(rumi, `select public.pick_best('g1', $1)`, [p4]);
+const mvpRows = () => one('server', `select count(*)::int n, sum(amount)::int total from public.wallet_ledger where profile_id = $1 and kind = 'reward' and title like 'Best player%'`, [p4]);
+ok('no MVP points before the result counts', (await mvpRows()).n === 0);
 ok('both sides confirming makes it count', (await one(p4, `select public.confirm_result('g1') r`)).r === 'confirmed');
+ok('the best player gets MVP points when it counts (migration 019)', (await mvpRows()).total === 25);
+await as('server', `select public.finalize_game('g1')`);
+ok('once', (await mvpRows()).n === 1);
 const s1 = await one('anon', `select * from public.player_stats where profile_id = $1`, [p1]);
 ok('player stats come from confirmed games', s1.goals === 1 && s1.wins === 1 && s1.matches === 1, JSON.stringify(s1));
 const s3 = await one('anon', `select * from public.player_stats where profile_id = $1`, [p3]);
@@ -674,6 +680,14 @@ ok('the turf is paid once, not again', (await one('server', `select count(*)::in
 await as(rafi, `select public.mark_arrived($1, $2)`, [A.booking_id, p2]);
 ok('the late joiner checking in releases their ৳49', (await shareOf(lateJoin)).pending_sub_points === 0 && (await squadPts()) === 116 + 49);
 
+// Referrals (migration 019): by handle, once, before your first game.
+await db.exec(`update public.profiles set handle = 'player' || substr(id::text, 34)::int - 100 where id in ('${squad[14]}', '${squad[15]}')`);
+await fails('a referrer must be on LineUp', squad[10], `select public.set_referrer('nobody_here')`, /Nobody on LineUp/);
+await fails('nobody invites themselves', squad[15], `select public.set_referrer('@player15')`, /yourself/);
+await as(squad[10], `select public.set_referrer('@Player15')`);
+await fails('and only once', squad[10], `select public.set_referrer('player14')`, /already said/);
+await fails('nobody sets it by hand', squad[10], `update public.profiles set referred_by = null where id = '${squad[10]}'`, /permission denied/);
+
 // No-shows (migration 018): check-in closes 75 minutes after kick-off. squad[8] never
 // checked in: their ৳78 goes ৳58 to the 12 who turned up, ৳20 to LineUp. Substitutes
 // squad[11], squad[12] and slow never did either: their ৳58 each goes to LineUp.
@@ -690,6 +704,35 @@ ok('a substitute who didn’t turn up has nothing left waiting', (await seatOf(s
 const rel = Object.fromEntries((await as(p5, `select id, reliability from public.profiles where id in ('${squad[8]}', '${rafi}', '${p2}')`)).map((r) => [r.id, r.reliability]));
 ok('reliability is games turned up ÷ games paid, and anyone can see it', rel[squad[8]] === 0 && rel[rafi] === 100 && rel[p2] === 100, JSON.stringify(rel));
 await fails('nobody sets their own reliability', squad[8], `update public.profiles set reliability = 100 where id = '${squad[8]}'`, /permission denied/);
+// Points for turning up (migration 019): 10 each to the 12 who did; rafi (booker of
+// planned-lane A) played a week earlier too, so 2 weeks in a row = 20 streak points;
+// squad[10] was invited by squad[15], whose 100 points come with squad[10]'s first game.
+const reward = (who, like) => one('server', `select coalesce(sum(amount), 0)::int n from public.wallet_ledger where kind = 'reward' and profile_id = $1 and title like $2`, [who, like]).then((r) => r.n);
+await fails('players can’t pay out turnout points', p1, `select public.award_turnout_points()`, /permission denied/);
+await db.exec(`insert into public.bookings (id, turf_id, night, hour, price, label, no_shows_at, points_at)
+    select 'b-last-week', 'f-kala', night - 7, hour, 1000, 'Last week', now(), now() from public.bookings where id = '${A.booking_id}';
+  insert into public.booking_shares (booking_id, profile_id, amount, status, pay_until, no_show) values ('b-last-week', '${rafi}', 100, 'paid', now(), false)`);
+ok('turnout is paid once per game', (await one('server', `select public.award_turnout_points() n`)).n === 1 && (await one('server', `select public.award_turnout_points() n`)).n === 0);
+ok('10 points for each player who turned up, none for a no-show', (await one('server', `select count(*)::int n from public.wallet_ledger where kind = 'reward' and title like 'Played at%'`)).n === 12 && (await reward(squad[8], 'Played%')) === 0);
+ok('a planned game has no kick-off seat points', (await reward(p3, 'Filled%')) === 0);
+ok('two weeks in a row: 20 streak points', (await reward(rafi, '2 weeks%')) === 20 && (await reward(p3, '%weeks%')) === 0);
+ok('the referrer gets 100 when the friend turns up for their first game', (await reward(squad[15], '%first game')) === 100);
+await fails('a referrer is set before your first game', squad[3], `select public.set_referrer('player14')`, /before your first game/);
+
+// Earned points expire after 12 months; spending uses them first; bought points never expire.
+const oldie = '00000000-0000-0000-0000-000000000999';
+await db.exec(`insert into auth.users (id, phone) values ('${oldie}', '8801900000999')`);
+await as(oldie, `insert into public.profiles (id, name) values ($1, 'Old timer')`, [oldie]);
+await db.exec(`insert into public.wallet_ledger (profile_id, amount, kind, title, method, created_at) values
+  ('${oldie}', 100, 'reward', 'Played', 'LineUp', now() - interval '13 months'),
+  ('${oldie}', 500, 'topup', 'Top-up', 'bKash', now() - interval '13 months'),
+  ('${oldie}', -30, 'shop', 'Drink', 'Wallet', now() - interval '6 months'),
+  ('${oldie}', 40, 'reward', 'Played', 'LineUp', now() - interval '11 months' - interval '10 days')`);
+await fails('players can’t expire points', oldie, `select public.expire_points()`, /permission denied/);
+ok('expiry runs per wallet', (await one('server', `select public.expire_points() n`)).n === 1);
+ok('70 of the 100 old earned points were unspent: they expire, the top-up stays', (await ledger(oldie)) === 540 && (await one('server', `select amount from public.wallet_ledger where profile_id = $1 and kind = 'expired'`, [oldie])).amount === -70);
+ok('expiring again takes nothing more', (await one('server', `select public.expire_points() n`)).n === 0);
+ok('the 40 earned 11 months ago expire next month', (await one('server', `select public.points_expiring($1, now() - interval '11 months') n`, [oldie])).n === 40);
 await as(rafi, `select public.mark_arrived($1, $2)`, [A.booking_id, squad[8]]);
 ok('turning up after it’s judged pays nothing more', (await one('server', `select count(*)::int n from public.wallet_ledger where kind = 'refund' and profile_id = $1 and title like 'Settlement%'`, [squad[8]])).n === 0);
 
