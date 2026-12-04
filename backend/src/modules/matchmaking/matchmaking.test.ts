@@ -8,7 +8,7 @@ import { parse } from '../../lib/http.js';
 import {
   hostBody, lobbyParam, inviteBody, messageBody,
   holdBody, maxPlayersBody, friendBody,
-  seatRequestBody, seatInviteBody, answerBody,
+  seatRequestBody, seatInviteBody, answerBody, autoJoinBody,
 } from './matchmaking.schema.js';
 
 const uid = '11111111-1111-4111-8111-111111111111';
@@ -82,4 +82,15 @@ test('answerBody takes approve as a boolean', () => {
   assert.ok(answerBody.safeParse({ id: 'r-1', approve: true }).success);
   assert.ok(answerBody.safeParse({ id: 'r-1', approve: false }).success);
   assert.ok(!answerBody.safeParse({ id: 'r-1' }).success, 'missing approve');
+});
+
+test('autoJoinBody: any format and no friends by default; up to 5 friends; radii from the list', () => {
+  const base = { night: '2026-12-14', lat: 23.79, lng: 90.41, radiusKm: 10 };
+  const r = parse(autoJoinBody, base, '');
+  assert.equal(r.format, null);
+  assert.deepEqual(r.party, []);
+  assert.ok(autoJoinBody.safeParse({ ...base, party: Array(5).fill(uid) }).success, 'a half-squad');
+  assert.ok(!autoJoinBody.safeParse({ ...base, party: Array(6).fill(uid) }).success, 'six friends is a whole side');
+  assert.ok(!autoJoinBody.safeParse({ ...base, party: ['p-tasnia'] }).success, 'friends are people ids');
+  assert.ok(!autoJoinBody.safeParse({ ...base, radiusKm: 3 }).success, 'radius from the list');
 });

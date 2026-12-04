@@ -4,7 +4,7 @@ import { View } from 'react-native';
 
 import { PayShareSheet } from '@/components/slotCard';
 import { Button, Card, Empty, List, ListRow, Pill, Screen, Section, taka, Txt } from '@/components/ui';
-import { backTo, holdsSeat, moneyWorry, slotKickoff, slotWords, timeLeft } from '@/data/solo';
+import { autoJoinWords, backTo, holdsSeat, moneyWorry, slotKickoff, slotWords, timeLeft } from '@/data/solo';
 import type { Refund, SeatRequest, Share } from '@/data/types';
 import { useNow } from '@/hooks/useNow';
 import { ME_ID, useLineUp } from '@/store/useLineUp';
@@ -27,6 +27,8 @@ export default function Requests() {
   const refunds = useLineUp((s) => s.refunds);
   const turfs = useLineUp((s) => s.turfs);
   const withdraw = useLineUp((s) => s.withdrawSeatRequest);
+  const autoJoins = useLineUp((s) => s.autoJoins);
+  const cancelAutoJoin = useLineUp((s) => s.cancelAutoJoin);
   const toast = useLineUp((s) => s.showToast);
   const now = useNow(1000);
   const [paying, setPaying] = useState<string | null>(null);
@@ -51,7 +53,9 @@ export default function Requests() {
     .filter((r) => r.playerId === ME_ID && r.kind === 'ask' && r.status !== 'pending' && r.status !== 'approved' && (r.decidedAt ?? r.expiresAt) > now - 3 * 86400_000)
     .sort((a, b) => (b.decidedAt ?? b.expiresAt) - (a.decidedAt ?? a.expiresAt));
 
-  const nothing = !toPay.length && !waiting.length && !playing.length && !back.length && !ended.length;
+  const looking = Object.values(autoJoins).filter((a) => a.status === 'waiting').sort((a, b) => a.createdAt - b.createdAt);
+
+  const nothing = !looking.length && !toPay.length && !waiting.length && !playing.length && !back.length && !ended.length;
 
   return (
     <Screen back title="My requests" subtitle="Asks wait up to 2 hours. Once you’re approved, you have 30 minutes to pay.">
@@ -104,6 +108,32 @@ export default function Requests() {
                     onPress={() => {
                       withdraw(r.id);
                       toast('Ask withdrawn');
+                    }}
+                  />
+                }
+                chevron={false}
+              />
+            ))}
+          </List>
+        </Section>
+      ) : null}
+
+      {looking.length ? (
+        <Section title="Looking for a game">
+          <List>
+            {looking.map((a) => (
+              <ListRow
+                key={a.id}
+                title={autoJoinWords(a)}
+                subtitle="We’ll ask to join as soon as a game has room"
+                right={
+                  <Button
+                    compact
+                    kind="secondary"
+                    label="Stop"
+                    onPress={() => {
+                      cancelAutoJoin(a.id);
+                      toast('Stopped looking');
                     }}
                   />
                 }

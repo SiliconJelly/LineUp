@@ -6,7 +6,7 @@ import { SlotCard } from '@/components/slotCard';
 import { SwipeDeck } from '@/components/swipeDeck';
 import { Button, Empty, IconButton, Screen, Txt } from '@/components/ui';
 import { UndoToast } from '@/components/undoToast';
-import { nightKey } from '@/data/game';
+import { nightKey, shiftNight } from '@/data/game';
 import { holdsSeat, MAX_OPEN_ASKS, rankDeck, slotWords, type DeckCard, type DeckFilter, type DeckWindow } from '@/data/solo';
 import type { Format, Position } from '@/data/types';
 import { useHere } from '@/hooks/useHere';
@@ -34,6 +34,7 @@ export default function Deck() {
   const skip = useLineUp((s) => s.skipSlot);
   const toast = useLineUp((s) => s.showToast);
   const freeNow = useLineUp((s) => s.freeNow);
+  const saveAutoJoin = useLineUp((s) => s.saveAutoJoin);
   const here = useHere();
   const now = useNow(30_000);
   const tonight = nightKey(now);
@@ -94,6 +95,13 @@ export default function Deck() {
   };
 
   const wider = RADII.find((r) => r > radiusKm);
+  const night = filter.window === 'pick' ? (filter.night ?? tonight) : filter.window === 'tomorrow' ? shiftNight(tonight, 1) : tonight;
+  const watch = () => {
+    const r = saveAutoJoin({ night, format: filter.format === 'any' ? undefined : filter.format, radiusKm, party: [], at: here.coords });
+    if (!r.ok) return toast(r.error);
+    toast(r.requestId ? 'A game just opened: we asked to join for you' : `We’ll ask to join the first game that opens within ${radiusKm} km`);
+    router.push('/requests');
+  };
 
   return (
     <Screen
@@ -121,6 +129,7 @@ export default function Deck() {
           action={
             <View style={{ gap: space.sm, alignSelf: 'stretch' }}>
               {wider ? <Button kind="secondary" label={`Look within ${wider} km`} onPress={() => setRadius(wider)} /> : null}
+              <Button kind="secondary" icon="bell-outline" label="Ask for me when one opens" onPress={watch} />
               <Button kind="secondary" label="Split a slot at a turf" onPress={() => router.push({ pathname: '/(player)/play', params: { tab: 'pitches' } })} />
               <Button kind="ghost" label="Find an open game" onPress={() => router.push('/find')} />
             </View>

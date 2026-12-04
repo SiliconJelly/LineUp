@@ -156,11 +156,11 @@ export async function world(db: SupabaseClient, uid: string, { night, turf }: Wo
   // any the caller has a seat or an ask in (full or released too), each with
   // the slot's public state; the caller's asks and the asks to slots they
   // booked; their refunds; and, for an owner, what LineUp owes their turf.
-  const [openSlots, seatRequests, refunds, payouts] = await Promise.all([
+  const [openSlots, seatRequests, refunds, payouts, autoJoins] = await Promise.all([
     rpc<({ id: string; host_id: string } & Row)[]>(db, 'slot_listings', { since: night, until: shiftNight(night, 14) }),
     db
       .from('seat_requests')
-      .select('id, lobby_id, booking_id, profile_id, kind, status, note, expires_at, decided_at, created_at')
+      .select('id, lobby_id, booking_id, profile_id, kind, status, note, party, expires_at, decided_at, created_at')
       .gte('created_at', daysAgo(14))
       .order('created_at', { ascending: false })
       .limit(300)
@@ -182,6 +182,8 @@ export async function world(db: SupabaseClient, uid: string, { night, turf }: Wo
             .then(rows<Row>)
         : ([] as Row[]),
     ),
+    // The caller's searches still waiting for a game (migration 020). A fired one is its ask.
+    db.from('auto_joins').select('id, party, night, format, radius_km, status, created_at').eq('profile_id', uid).eq('status', 'waiting').then(rows<Row>),
   ]);
 
   const bookingIds = bookings.map((b) => b.id);
@@ -277,6 +279,7 @@ export async function world(db: SupabaseClient, uid: string, { night, turf }: Wo
     seatRequests,
     refunds,
     payouts,
+    autoJoins,
   };
 }
 

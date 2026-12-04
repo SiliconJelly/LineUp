@@ -833,6 +833,62 @@ await fails('signed out, no listings', 'anon', `select * from public.slot_listin
 ok('anyone can read a turf’s photo', (await as('anon', `select photo_url from public.turfs limit 1`)).length === 1);
 ok('a player can read every turf column the read model asks for', (await as(p1, `select id, name, area, address, rooftop, formats, price_per_hour, rating, amenities, slot_hours, lat, lng, photo_url from public.turfs limit 1`)).length === 1);
 
+/* Auto-join and half-squad pairing (migration 020) */
+const mx = Array.from({ length: 8 }, (_, i) => `00000000-0000-0000-0000-${String(300 + i).padStart(12, '0')}`);
+await db.exec(`insert into auth.users (id, phone) values ${mx.map((u, i) => `('${u}', '8801900000${300 + i}')`).join(', ')}`);
+for (const [i, u] of mx.entries()) await as(u, `insert into public.profiles (id, name) values ($1, $2)`, [u, `Matcher ${i}`]);
+const [hb1, hb2, lead, , , , , solo] = mx;
+const crew = mx.slice(3, 7);
+for (const u of [hb1, hb2]) await give(u, 2000);
+await db.exec(`insert into public.connections (requester_id, addressee_id, status) values ${crew.map((f) => `('${lead}', '${f}', 'accepted')`).join(', ')}`);
+const mNight = (await one('anon', `select (public.night_of() + 10)::text n`)).n;
+const banani = [23.7937, 90.4066];
+const saveJoin = (u, party = [], km = 2) => one(u, `select public.save_auto_join($1, $2, $3, $4::smallint, null, $5::uuid[]) id`, [mNight, ...banani, km, party]).then((r) => r.id);
+const joinOf = (id) => one('server', `select * from public.auto_joins where id = $1`, [id]);
+
+await fails('you bring only players you’re connected with', lead, `select public.save_auto_join('${mNight}', 23.79, 90.41, 2::smallint, null, '{${solo}}')`, /connected with/);
+await fails('a search needs a radius from the list', lead, `select public.save_auto_join('${mNight}', 23.79, 90.41, 3::smallint)`, /2, 5, 10 or 20/);
+const squadJoin = await saveJoin(lead, crew);
+ok('with no game yet, a half-squad’s search waits', (await joinOf(squadJoin)).status === 'waiting' && (await joinOf(squadJoin)).request_id === null);
+ok('only you see your search', (await as(hb1, `select id from public.auto_joins where id = $1`, [squadJoin])).length === 0);
+
+// H1: one paid, 9 seats left. H2: six paid, 4 left: fuller, but no room for 5.
+const H1 = await holdAndPay(hb1, 'f-banani', mNight, '5-a-side');
+const H2 = await one(hb2, `select * from public.hold_slot('f-banani', $1, 21::smallint, '5-a-side')`, [mNight]);
+await payPoints(hb2, H2.share_id);
+for (const u of squad.slice(1, 6)) await payPoints(u, await approve(hb2, await ask(u, H2.lobby_id)));
+ok('the games are open with 9 and 4 seats', (await one(p5, `select needed from public.lobbies where id = $1`, [H1.lobby_id])).needed === 9 && (await one(p5, `select needed from public.lobbies where id = $1`, [H2.lobby_id])).needed === 4);
+await fails('players can’t run the matcher', lead, `select public.fire_auto_joins()`, /permission denied/);
+await fails('players can’t ask for someone else', solo, `select public.ask_seat('${H1.lobby_id}', '${lead}', '{}', '')`, /permission denied/);
+ok('tick fires the search', (await one('server', `select public.fire_auto_joins() n`)).n === 1);
+const fired = await joinOf(squadJoin);
+const squadAsk = await one('server', `select * from public.seat_requests where id = $1`, [fired.request_id]);
+ok('a half-squad is matched only to a game with room for all five', fired.status === 'fired' && squadAsk.lobby_id === H1.lobby_id && squadAsk.kind === 'ask' && squadAsk.status === 'pending', JSON.stringify(squadAsk));
+ok('the ask brings the four friends', squadAsk.party.length === 4 && /me and 4 friends/.test(squadAsk.note));
+ok('a fired search fires once', (await one('server', `select public.fire_auto_joins() n`)).n === 0);
+await approve(hb1, squadAsk.id);
+const crewSeats = await as('server', `select s.status, q.kind, q.status as rq from public.booking_shares s join public.seat_requests q on q.id = s.request_id where s.booking_id = $1 and s.profile_id = any ($2::uuid[])`, [H1.booking_id, crew]);
+ok('the booker’s yes gives each friend a seat to pay', crewSeats.length === 4 && crewSeats.every((s) => s.status === 'pending' && s.kind === 'invite' && s.rq === 'approved'), JSON.stringify(crewSeats));
+for (const u of [lead, ...crew]) await give(u, 1000);
+for (const u of [lead, ...crew]) await payPoints(u, (await one('server', `select id from public.booking_shares where booking_id = $1 and profile_id = $2 and status = 'pending'`, [H1.booking_id, u])).id);
+ok('the half-squad paired with the booker’s game: 6 paid', (await one(p5, `select needed from public.lobbies where id = $1`, [H1.lobby_id])).needed === 4);
+
+// A solo search: the game it fills most (H2 has 4 left; H1 now 4 too, so the earlier one).
+const soloJoin = await saveJoin(solo);
+const soloAsk = await one('server', `select lobby_id, party from public.seat_requests where id = $1`, [(await joinOf(soloJoin)).request_id]);
+ok('a game that fits when you save is asked straight away', soloAsk.lobby_id === H1.lobby_id && soloAsk.party.length === 0, JSON.stringify(soloAsk));
+
+// Cancelling, and searches whose night is over.
+const spare = (await one(lead, `select public.save_auto_join($1, $2, $3, 20::smallint, '7-a-side') id`, [mNight, ...banani])).id;
+ok('no game in your format: it waits', (await joinOf(spare)).status === 'waiting');
+await as(solo, `select public.cancel_auto_join($1)`, [spare]);
+ok('only you cancel your search', (await joinOf(spare)).status === 'waiting');
+await as(lead, `select public.cancel_auto_join($1)`, [spare]);
+ok('cancelled', (await joinOf(spare)).status === 'cancelled');
+await db.exec(`insert into public.auto_joins (id, profile_id, night, lat, lng, radius_km) values ('aj-old', '${lead}', public.night_of() - 1, 23.79, 90.41, 2)`);
+await as('server', `select public.fire_auto_joins()`);
+ok('a search for a night that’s over expires', (await joinOf('aj-old')).status === 'expired');
+
 /* Hot paths (migration 010; timings in npm run bench:db) */
 const unindexed = await as(
   'server',

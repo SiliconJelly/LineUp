@@ -1,6 +1,6 @@
 # Checkpoint rewrite: client architecture changes
 
-Status: phases 1–4 built (2026-12-04); phase 5 is plan only. Each phase is one session; read this file at the start, then the phase you're on.
+Status: all five phases built (2026-12-04). Each phase is one session; read this file at the start, then the phase you're on.
 
 Source: the client's "LineUp System Architecture: One Page" document (two pages: "How LineUp works" and "Architecture and rules"). The gap analysis that produced this plan compared that document against the codebase as of `development` on 2026-12-03.
 
@@ -292,6 +292,14 @@ npm run typecheck && npm run lint
 
 **Depends on:** Phase 1 at minimum (lane logic affects what shows on the map).
 
+### As built (2026-12-04, migration 020)
+
+- **Google map:** already built before this phase. `components/googleMap.native.tsx` (react-native-maps, `PROVIDER_GOOGLE`, Floodlit map styles, radius circle) and the SVG fallback on web; keys come from `app.config.js`. Nothing changed here.
+- **Auto-join** is a saved search (`auto_joins`: a night, a format or any, a centre rounded to about a km, 2/5/10/20 km, up to 5 friends). `save_auto_join` / `POST /api/matchmaking/auto-joins` / store `saveAutoJoin` tries straight away; `fire_auto_joins()` in `tick` tries the rest and expires searches whose night is over. It **asks** for you (`ask_seat`, the body of `request_seat` for anyone): the booker still approves every request, per the decided rule. One search fires once; at most 3 waiting each. Cancel: `cancel_auto_join` / `POST /auto-joins/:id/cancel`.
+- **Half-squad pairing** is an auto-join with 4 or 5 friends (your connections). It only matches a game with room for the whole party (`lobbies.needed >= 1 + friends`) and prefers the game it fills most, then the nearest, then the earliest. So a half-squad pairs with the half holding the slot. The ask carries `seat_requests.party`; the booker's yes fires trigger `seat_party`, which gives each friend a pre-approved invite to pay their own share (30-minute window, as usual).
+- App: Play now has "Coming with friends" (chips of your connections); with friends picked its action is "Find a game for us". The deck's empty state offers "Ask for me when one opens". My requests lists searches under "Looking for a game" with Stop. The booker's request card says "Brings N friends". Demo mode runs the same matcher (`autoJoinMatch` in `data/solo.ts`) on save and in `soloTick`.
+- Not built: two half-squads that both have no slot yet aren't paired (one of them has to hold a slot first); no push to the booker when the tick asks for someone (realtime shows it with the app open); shared slots still aren't pins on the map (the deck lists them).
+
 ### What to change
 
 This phase is already designed in [docs/SOLO-PLAY.md](SOLO-PLAY.md) phases 4–6. The client's doc confirms the plan:
@@ -329,3 +337,5 @@ These are ambiguities in the document. Each phase notes where it matters, but th
 5. **Bonus points for owner late-cancel:** How much? A fixed amount, or proportional to the slot price?
 6. **Points earning amounts:** The doc lists categories but not amounts. Need a schedule.
 7. **Priority seats:** What does this mean? Earlier access to request a seat? A reserved spot?
+8. **Auto-join approval:** Does "auto-join" mean auto-*ask* (built: the booker still approves), or should a matching player be seated without the booker's yes?
+9. **Half-squad pairing with no slot:** Should two waiting half-squads be paired by LineUp holding a slot for them (who pays the first share?), or is pairing only into a slot one half already holds (built)?

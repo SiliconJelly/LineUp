@@ -48,3 +48,5 @@ export const answerSeatRequest = handle(s.answerBody, 'Say yes or no.', async ({
   return r;
 });
 export const withdrawSeatRequest = handle(s.requestParam, 'Pick a request.', ({ db, input }) => mm.withdrawSeatRequest(db, input.id));
+export const saveAutoJoin = handle(s.autoJoinBody, 'Pick a night and how far.', ({ db, input }) => mm.saveAutoJoin(db, input));
+export const cancelAutoJoin = handle(s.requestParam, 'Pick a search.', ({ db, input }) => mm.cancelAutoJoin(db, input.id));

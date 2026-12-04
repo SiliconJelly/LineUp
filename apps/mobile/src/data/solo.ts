@@ -11,7 +11,7 @@
  */
 import { distanceM, shiftNight } from './game';
 import type { LatLng } from './dhaka';
-import type { Format, Lane, Player, Position, SeatRequest, Share, SharedSlot, Turf, WalletMethod } from './types';
+import type { AutoJoin, Format, Lane, Player, Position, SeatRequest, Share, SharedSlot, Turf, WalletMethod } from './types';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -273,6 +273,36 @@ export function inWindow(slot: SharedSlot, f: DeckFilter, tonight: string, now =
  * most; a slot that needs your position, is short of time or seats, or has
  * people you know in it moves up. Each card says its top two reasons.
  */
+/* ---------- Auto-join (the server's fire_auto_join, for the demo) ---------- */
+
+/** Up to this many friends come with you: a half-squad. */
+export const MAX_PARTY = 5;
+
+/** The game a saved search asks for: room for the whole party, the one it fills most, then the nearest, then the earliest. */
+export function autoJoinMatch(
+  a: AutoJoin,
+  o: { slots: Record<string, SharedSlot>; shares: Record<string, Share>; requests: Record<string, SeatRequest>; turfs: Record<string, Turf>; blocked: string[]; me: string; now: number },
+) {
+  const at = a.at;
+  if (!at) return undefined;
+  const crew = [o.me, ...a.party];
+  return Object.values(o.slots)
+    .filter((x) => (x.status === 'held' || x.status === 'confirmed') && x.night === a.night && (!a.format || x.format === a.format))
+    .filter((x) => slotKickoff(x) > o.now && !(x.status === 'held' && x.payBy && x.payBy <= o.now))
+    .filter((x) => !crew.includes(x.bookerId) && !o.blocked.includes(x.bookerId))
+    .filter((x) => !Object.values(o.requests).some((r) => r.slotId === x.id && r.playerId === o.me))
+    .filter((x) => !slotShares(x, o.shares).some((s) => s.playerId && crew.includes(s.playerId)))
+    .map((x) => ({ x, room: openSeats(x, o.shares), m: o.turfs[x.turfId] ? distanceM(at, o.turfs[x.turfId].coords) : Infinity }))
+    .filter((c) => c.room >= crew.length && c.m <= a.radiusKm * 1000)
+    .sort((p, q) => p.room - q.room || p.m - q.m || slotKickoff(p.x) - slotKickoff(q.x))[0]?.x;
+}
+
+/** "Tonight · within 10 km · you + 4 friends", for a saved search. */
+export function autoJoinWords(a: AutoJoin) {
+  const who = a.party.length ? `you + ${a.party.length} ${a.party.length === 1 ? 'friend' : 'friends'}` : 'just you';
+  return `${dayKeyLabel(a.night)} · within ${a.radiusKm} km · ${a.format ?? 'any format'} · ${who}`;
+}
+
 export function rankDeck(args: {
   slots: Record<string, SharedSlot>;
   shares: Record<string, Share>;

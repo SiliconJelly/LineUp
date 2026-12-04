@@ -19,6 +19,9 @@
  *   POST /lobbies/:lobby/seat-invites { player }   → { id }      the booker; pre-approved
  *   POST /requests/:id/answer       { approve }    → { share }   the booker (null for a no)
  *   POST /requests/:id/withdraw     the asker
+ *   POST /auto-joins                { night, lat, lng, radiusKm, format?, party? } → { id }   ask for me when a game fits;
+ *                                   party = up to 5 connected friends (a half-squad), seated when the booker says yes
+ *   POST /auto-joins/:id/cancel
  *   Pay a share with purpose 'share', ref = the share id: /api/wallet/pay, /api/payments/initiate, /api/payments/bkash/initiate.
  *
  *   POST /connections               { player }     ask to connect
@@ -54,6 +57,8 @@ matchmakingRoutes.post('/lobbies/:lobby/requests', c.requestSeat);
 matchmakingRoutes.post('/lobbies/:lobby/seat-invites', c.inviteToSlot);
 matchmakingRoutes.post('/requests/:id/answer', c.answerSeatRequest);
 matchmakingRoutes.post('/requests/:id/withdraw', c.withdrawSeatRequest);
+matchmakingRoutes.post('/auto-joins', c.saveAutoJoin);
+matchmakingRoutes.post('/auto-joins/:id/cancel', c.cancelAutoJoin);
 
 matchmakingRoutes.post('/connections', c.connect);
 matchmakingRoutes.post('/connections/accept', c.accept);

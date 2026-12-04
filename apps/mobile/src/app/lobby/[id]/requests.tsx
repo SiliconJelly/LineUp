@@ -55,6 +55,7 @@ function PersonCard({ r, slot }: { r: SeatRequest; slot: SharedSlot }) {
         {slot.wants.includes(p.position) ? <Chip label={`The ${p.position} you need`} icon="account-search-outline" /> : null}
         {connected ? <Chip label="You’re connected" icon="account-check-outline" /> : null}
         <Chip label={`Rated ${p.stats.rating.toFixed(1)}`} />
+        {r.party?.length ? <Chip label={`Brings ${r.party.length} ${r.party.length === 1 ? 'friend' : 'friends'}: a yes seats all ${r.party.length + 1}`} icon="account-group-outline" /> : null}
       </View>
       {r.note ? <Txt v="dim">“{r.note}”</Txt> : null}
       <Txt v="caption">Asked {timeLeft(now - r.createdAt)} ago. Ends by itself in {timeLeft(r.expiresAt - now)}.</Txt>

@@ -1,5 +1,5 @@
 import { nightKey } from '@/data/game';
-import type { Booking, Chat, Payout, Refund, SeatRequest, Share, SharedSlot, EventDetail, Format, Game, GameEvent, GameEventType, GameMode, Kyc, Lobby, Match, Member, Payment, PayMethod, Plan, Player, PlayerStats, Position, Referee, ShopItem, ShopOrder, Side, Team, Tournament, Turf, VendingMachine, WalletMethod, WalletTxn } from '@/data/types';
+import type { AutoJoin, Booking, Chat, Payout, Refund, SeatRequest, Share, SharedSlot, EventDetail, Format, Game, GameEvent, GameEventType, GameMode, Kyc, Lobby, Match, Member, Payment, PayMethod, Plan, Player, PlayerStats, Position, Referee, ShopItem, ShopOrder, Side, Team, Tournament, Turf, VendingMachine, WalletMethod, WalletTxn } from '@/data/types';
 
 import { localEventId, localIds, toLocal } from './ids';
 
@@ -653,8 +653,18 @@ export type SeatRequestRow = {
   kind: SeatRequest['kind'];
   status: SeatRequest['status'];
   note: string;
+  party?: string[] | null;
   expires_at: string;
   decided_at: string | null;
+  created_at: string;
+};
+export type AutoJoinRow = {
+  id: string;
+  party: string[] | null;
+  night: string;
+  format: Format | null;
+  radius_km: number;
+  status: AutoJoin['status'];
   created_at: string;
 };
 export type RefundRow = {
@@ -759,8 +769,21 @@ export function seatRequest(r: SeatRequestRow): SeatRequest {
     kind: r.kind,
     status: r.status,
     note: r.note,
+    party: (r.party ?? []).map((p) => toLocal(p)!),
     expiresAt: ms(r.expires_at)!,
     decidedAt: ms(r.decided_at),
+    createdAt: ms(r.created_at)!,
+  };
+}
+
+export function autoJoin(r: AutoJoinRow): AutoJoin {
+  return {
+    id: r.id,
+    night: r.night,
+    format: r.format ?? undefined,
+    radiusKm: r.radius_km,
+    party: (r.party ?? []).map((p) => toLocal(p)!),
+    status: r.status,
     createdAt: ms(r.created_at)!,
   };
 }
