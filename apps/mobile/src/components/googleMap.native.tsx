@@ -156,12 +156,14 @@ function TrackedPin({ pin, selectedId, onSelect, dark }: { pin: MapPin; selected
   const tint = selected
     ? dark ? '#F4F7F2' : '#0E110C'
     : pinColor[pin.tone][dark ? 'dark' : 'light'];
-  const [track, setTrack] = useState(true);
+  // Track view changes for 500ms after the pin's look changes, then freeze it.
+  const look = `${pin.label}|${pin.tone}|${selected}`;
+  const [frozen, setFrozen] = useState<string | null>(null);
+  const track = frozen !== look;
   useEffect(() => {
-    setTrack(true);
-    const t = setTimeout(() => setTrack(false), 500);
+    const t = setTimeout(() => setFrozen(look), 500);
     return () => clearTimeout(t);
-  }, [pin.label, pin.tone, selected]);
+  }, [look]);
 
   return (
     <Marker

@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import { router } from 'expo-router';
 import { Platform, AppState } from 'react-native';
 
@@ -13,7 +14,8 @@ import { Platform, AppState } from 'react-native';
 Notifications.setNotificationHandler({
   handleNotification: async (notification) => {
     // Remote push from the backend: show it (banner + sound).
-    if (notification.request.trigger?.type === 'push') {
+    const trigger = notification.request.trigger;
+    if (trigger && 'type' in trigger && trigger.type === 'push') {
       return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false };
     }
     // Local (vend callback): the screen shows it, no banner needed.
@@ -24,7 +26,7 @@ Notifications.setNotificationHandler({
 if (Platform.OS === 'android') {
   Notifications.setNotificationChannelAsync('default', {
     name: 'LineUp',
-    importance: Notifications.AndroidImportance.HIGH,
+    importance: AndroidImportance.HIGH,
     sound: 'default',
   }).catch(() => {});
 }
