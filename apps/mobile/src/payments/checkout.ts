@@ -83,21 +83,22 @@ export async function checkout(req: CheckoutRequest, gateway: Gateway = 'sslcomm
   if (!init.redirectUrl || !init.merchantTransactionId) return { kind: 'failed', message: 'The checkout page didn’t open. Try again.' };
 
   const session = await WebBrowser.openAuthSessionAsync(init.redirectUrl, returnTo);
-  if (session.type !== 'success') return { kind: 'cancelled' };
+  // Closed before the checkout handed back: it may still have been paid, so ask either way.
+  const back = session.type === 'success' ? new URL(session.url).searchParams.get('status') : 'cancel';
 
   try {
     const res = await fetch(api(`/api/payments/verify?merchantTransactionId=${init.merchantTransactionId}`), { headers: await authHeader() });
     const v = (await res.json()) as Verified;
-    if (!res.ok) return { kind: 'failed', message: v.error ?? 'Couldn’t confirm the payment.' };
+    if (!res.ok) return back === 'cancel' ? { kind: 'cancelled' } : { kind: 'failed', message: v.error ?? 'Couldn’t confirm the payment.' };
     if (v.status === 'paid') return { kind: 'paid', method: v.method ?? 'Bank', ref: v.providerRef ?? init.merchantTransactionId };
     if (v.held) return { kind: 'failed', message: `${via} is reviewing this payment. It shows up here once it clears.` };
-    const back = new URL(session.url).searchParams.get('status');
     if (back === 'cancel') return { kind: 'cancelled' };
     return {
       kind: 'failed',
       message: back === 'success' ? `${via} is still processing this payment. It shows up here once it clears.` : 'The payment didn’t go through. No money was taken.',
     };
   } catch {
+    if (back === 'cancel') return { kind: 'cancelled' };
     return { kind: 'failed', message: `Couldn’t confirm the payment. If money left your account, it shows up here once ${via} confirms.` };
   }
 }

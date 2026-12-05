@@ -272,7 +272,8 @@ export default function TurfDetail() {
           onClose={() => {
             const slotId = paying.slotId;
             setPaying(null);
-            router.replace({ pathname: '/lobby/[id]', params: { id: slotId } });
+            // The server can refuse the hold after the phone showed it; then there's no game to open.
+            if (useLineUp.getState().slots[slotId]) router.replace({ pathname: '/lobby/[id]', params: { id: slotId } });
           }}
         />
       ) : null}

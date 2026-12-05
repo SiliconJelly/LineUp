@@ -82,7 +82,7 @@ export const env = {
   /** Cloudflare Turnstile secret for the web app's sign-in forms. Empty = skip verification. */
   turnstileSecret: str('TURNSTILE_SECRET_KEY'),
 
-  /** Expo Push API access token (expo.dev → project → credentials). Empty = push disabled. */
+  /** Expo Push API access token, needed only with enhanced push security (expo.dev → project → credentials). */
   expoPushToken: str('EXPO_PUSH_ACCESS_TOKEN'),
 
   /** What a scheduler sends (Bearer <this>) to run /api/jobs/*. Empty = jobs can't be run over HTTP. */

@@ -8,7 +8,7 @@
  * the rows it changes, and settling a payment is idempotent.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { onGameSoon, onSlotConfirmed, onSlotReleased } from '../../lib/push-events.js';
+import { onGameSoon, onSeatsAsked } from '../../lib/push-events.js';
 import { asServer } from '../../lib/supabase.js';
 import { HttpError } from '../../middleware/error.js';
 import { reconcilePending } from '../payments/payments.service.js';
@@ -36,7 +36,10 @@ const work: Record<JobName, (db: SupabaseClient) => Promise<Result>> = {
     const releasedHolds = await count(db, 'release_shared_holds');
     const expiredSeats = await count(db, 'expire_seats');
     // After expiry, so a seat that just lapsed has room for a saved search.
-    const autoJoined = await count(db, 'fire_auto_joins');
+    const asked = await db.rpc('fire_auto_joins');
+    if (asked.error) throw new Error(`fire_auto_joins: ${asked.error.message}`);
+    onSeatsAsked(asked.data as string[]);
+    const autoJoined = (asked.data as string[] | null)?.length ?? 0;
     const settledSlots = await count(db, 'settle_shared_slots');
     const judgedNoShows = await count(db, 'detect_no_shows');
     const rewardedGames = await count(db, 'award_turnout_points');

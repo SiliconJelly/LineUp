@@ -347,6 +347,8 @@ export function soloSlice(set: SetState, get: GetState): SoloState {
       const kick = slotKickoff({ night: n, hour });
       const now = Date.now();
       if (kick - now < SPLIT_LEAD_MS) return fail('Splitting needs at least 3 hours to fill. Pay the whole slot instead.');
+      // Same rule as hold_slot(): one unpaid hold at a time.
+      if (Object.values(s.slots).some((x) => x.bookerId === ME_ID && x.status === 'pending')) return fail('Pay for the slot you’re holding first, or let it lapse (15 minutes).');
       const taken =
         Object.values(s.slots).some((x) => x.turfId === turfId && x.night === n && x.hour === hour && x.status !== 'released') ||
         Object.values(s.bookings).some((b) => b.turfId === turfId && b.date === n && b.hour === hour) ||
