@@ -68,7 +68,7 @@ npx supabase start # local stack (Docker); npx supabase db reset to apply migrat
 
 The server is stateless: deploy it anywhere Node 22 runs. Apply new migrations to the database first (a server ahead of its database fails its smoke test, and the app's calls).
 
-**Vercel** (`vercel.json` sends every path to `api/index.ts`): a project with root directory `backend`, framework "Other". Vercel runs `npm run build` (the typecheck), then serves `api/index.ts` as one function. Set the environment variables below in the project. Rate-limit counts are in memory, per instance (`src/middleware/rateLimit.ts`).
+**Vercel** (`vercel.json` sends every path to `api/index.ts`): a project with root directory `backend`. `vercel.json` pins framework "Other" (Vercel otherwise picks its Express preset, whose own compile rejects helmet's types) and a one-file `public/` output, which "Other" requires. Vercel runs `npm run build` (the typecheck), then serves `api/index.ts` as one function. `.vercelignore` keeps `.env`, tests and migrations out of the upload. Deployed (staging, against the hosted project, region `sin1` next to its Singapore database): `https://lineup-api-nine.vercel.app`, project `lineup-api`; redeploy with `cd backend && vercel deploy --prod`. Set the environment variables below in the project. Rate-limit counts are in memory, per instance (`src/middleware/rateLimit.ts`).
 
 **A long-running host** (Render, Railway, Fly, a VM): `npm ci && npm start`, listening on `PORT` (default 8080). `tsx` is a dependency, so a production-only install still starts.
 

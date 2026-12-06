@@ -1,0 +1,8 @@
+# Only src/, api/ and the package files are needed to build and run on Vercel.
+.env
+.env.*
+tests
+scripts
+supabase
+Dockerfile
+.dockerignore
