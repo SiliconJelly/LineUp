@@ -444,17 +444,32 @@ export function Pill({ label, tone = 'neutral', icon }: { label: string; tone?: 
 }
 
 export function Field({ label, helper, error, style, ...input }: TextInputProps & { label: string; helper?: string; error?: string }) {
+  // Password fields get an eye button to show what you typed.
+  const secret = !!input.secureTextEntry;
+  const [shown, setShown] = useState(false);
   return (
     <View style={{ gap: 6 }}>
       <Txt v="label" tint={color.ink}>
         {label}
       </Txt>
-      <TextInput
-        accessibilityLabel={label}
-        placeholderTextColor={color.inkFaint}
-        {...input}
-        style={[styles.input, error ? { borderColor: color.live } : null, style]}
-      />
+      <View>
+        <TextInput
+          accessibilityLabel={label}
+          placeholderTextColor={color.inkFaint}
+          {...input}
+          secureTextEntry={secret && !shown}
+          style={[styles.input, secret ? { paddingRight: 52 } : null, error ? { borderColor: color.live } : null, style]}
+        />
+        {secret ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={shown ? 'Hide password' : 'Show password'}
+            onPress={() => setShown((v) => !v)}
+            style={styles.eye}>
+            <Icon name={shown ? 'eye-off-outline' : 'eye-outline'} size={22} tint={color.inkDim} />
+          </Pressable>
+        ) : null}
+      </View>
       {error ? (
         <Txt v="caption" tint={color.live} accessibilityRole="alert">
           {error}
@@ -842,6 +857,7 @@ const styles = themed(() => StyleSheet.create({
     fontSize: size.body,
     color: color.ink,
   },
+  eye: { position: 'absolute', right: 0, top: 0, bottom: 0, width: 52, alignItems: 'center', justifyContent: 'center' },
   formCell: { width: 22, height: 22, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   tile: { flex: 1, flexBasis: 0, minWidth: 0, padding: space.md, gap: 2 },
   tileIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: space.sm },
