@@ -201,6 +201,7 @@
           "schemes": []
         }
       ],
+      "./plugins/with-no-r8",
       "expo-status-bar",
       "expo-web-browser",
       "expo-apple-authentication"
