@@ -1,3 +1,5 @@
+import { asset } from '@/lib/utils';
+
 export function Footer() {
   return (
     <footer className="mt-auto border-t border-line py-3xl pb-2xl">
@@ -7,8 +9,8 @@ export function Footer() {
           <span className="text-faint text-sm">Football at Dhaka turfs</span>
         </div>
         <div className="flex gap-xl">
-          <a href="/#turfs" className="text-dim text-sm no-underline hover:text-accent">Turfs</a>
-          <a href="/auth/signin" className="text-dim text-sm no-underline hover:text-accent">Sign in</a>
+          <a href={asset('/#turfs')} className="text-dim text-sm no-underline hover:text-accent">Turfs</a>
+          <a href={asset('/auth/signin')} className="text-dim text-sm no-underline hover:text-accent">Sign in</a>
         </div>
         <p className="text-faint text-[0.8125rem]">
           &copy; {new Date().getFullYear()} LineUp. All rights reserved.

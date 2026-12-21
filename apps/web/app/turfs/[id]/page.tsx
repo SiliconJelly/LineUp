@@ -11,11 +11,14 @@ import { ShareButton } from '@/components/ShareButton';
 import { BookCta } from '@/components/BookCta';
 
 export async function generateStaticParams() {
+  // A static export (GitHub Pages) must build at least one turf page, so with
+  // no backend reachable at build time it builds a placeholder that 404s.
+  const none = process.env.STATIC_EXPORT === '1' ? [{ id: '_' }] : [];
   try {
     const turfs = await getTurfs();
-    return turfs.map((t) => ({ id: t.id }));
+    return turfs.length ? turfs.map((t) => ({ id: t.id })) : none;
   } catch {
-    return [];
+    return none;
   }
 }
 

@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { useSession } from '@/components/AuthProvider';
 import { submitOnboarding } from '@/lib/auth';
 import { toast } from 'sonner';
+import { asset } from '@/lib/utils';
 
 const POSITIONS = ['GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
 const AREAS = ['Gulshan', 'Banani', 'Dhanmondi', 'Uttara', 'Mirpur', 'Bashundhara', 'Mohammadpur', 'Motijheel'];
@@ -64,7 +65,7 @@ export default function Onboarding() {
       </div>
       <div className="w-full max-w-[420px] bg-surface border border-line rounded-card px-xl py-lg">
         <div className="flex justify-center mb-sm">
-          <img src="/icon.png" alt="LineUp" width={40} height={40} className="rounded-lg" />
+          <img src={asset('/icon.png')} alt="LineUp" width={40} height={40} className="rounded-lg" />
         </div>
         <h1 className="text-xl font-semibold leading-tight text-center">Set up your profile</h1>
         <p className="text-dim text-center text-sm mb-md">

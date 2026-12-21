@@ -3,11 +3,12 @@ import type { Metadata, Viewport } from 'next';
 import { Toaster } from '@/components/ui/sonner';
 import { AuthProvider } from '@/components/AuthProvider';
 import './globals.css';
+import { asset } from '@/lib/utils';
 
 export const metadata: Metadata = {
   title: 'LineUp - Football at Dhaka turfs',
   description: 'Find a turf, check tonight\'s slots, and book your game. Football at Dhaka\'s best turfs.',
-  icons: { icon: '/favicon.png', apple: '/icon.png' },
+  icons: { icon: asset('/favicon.png'), apple: asset('/icon.png') },
   openGraph: {
     title: 'LineUp - Football at Dhaka turfs',
     description: 'Find a turf, check tonight\'s slots, and book your game.',
