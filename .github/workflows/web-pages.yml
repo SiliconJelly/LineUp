@@ -1,0 +1,67 @@
+# Publishes apps/web to GitHub Pages as a static site.
+#
+# One-time setup (repo Settings):
+#   - Pages → Source: "GitHub Actions". Custom domain goes there too.
+#   - Secrets and variables → Actions → Variables (optional):
+#       NEXT_PUBLIC_API_BASE           the deployed backend, e.g. https://api.example.com
+#       NEXT_PUBLIC_GOOGLE_MAPS_API_KEY Maps Embed key
+#       NEXT_PUBLIC_TURNSTILE_SITE_KEY Cloudflare Turnstile site key
+#     Without NEXT_PUBLIC_API_BASE the site builds and shows "No turfs yet".
+#
+# Turf pages are built from the backend's turf list at build time, so run this
+# workflow again (Actions → Web (GitHub Pages) → Run workflow) after adding turfs.
+name: Web (GitHub Pages)
+
+on:
+  push:
+    # feat/web-github-pages deploys too, until this is merged to master.
+    branches: [master, feat/web-github-pages]
+    paths: ['apps/web/**', '.github/workflows/web-pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # base_path is "/<repo>" on <owner>.github.io/<repo>, and empty once a
+      # custom domain is set in Settings → Pages.
+      - id: pages
+        uses: actions/configure-pages@v5
+      - run: npm ci
+      - run: npm run build
+        env:
+          STATIC_EXPORT: '1'
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          NEXT_PUBLIC_API_BASE: ${{ vars.NEXT_PUBLIC_API_BASE }}
+          NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ vars.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY }}
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+      - run: touch out/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/web/out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

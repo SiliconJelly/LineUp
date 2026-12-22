@@ -10,6 +10,7 @@ import { useSession } from '@/components/AuthProvider';
 import { sendOtp, verifyOtp, emailSignIn, emailSignUp, fetchMe } from '@/lib/auth';
 import { Turnstile, type TurnstileRef } from '@/components/Turnstile';
 import { toast } from 'sonner';
+import { asset } from '@/lib/utils';
 
 type Tab = 'phone' | 'email';
 type EmailMode = 'signin' | 'signup';
@@ -120,7 +121,7 @@ export default function SignIn() {
       </div>
       <div className="w-full max-w-[420px] bg-surface border border-line rounded-card px-xl py-lg">
         <div className="flex justify-center mb-sm">
-          <img src="/icon.png" alt="LineUp" width={40} height={40} className="rounded-lg" />
+          <img src={asset('/icon.png')} alt="LineUp" width={40} height={40} className="rounded-lg" />
         </div>
         <h1 className="text-xl font-semibold leading-tight text-center">Sign in</h1>
         <p className="text-dim text-center text-sm mb-md">
