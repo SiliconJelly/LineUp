@@ -4,7 +4,7 @@
 #   - Pages → Source: "GitHub Actions". Custom domain goes there too.
 #   - Secrets and variables → Actions → Variables (optional):
 #       NEXT_PUBLIC_API_BASE           the deployed backend, e.g. https://api.example.com
-#       NEXT_PUBLIC_GOOGLE_MAPS_KEY    Maps Embed key
+#       NEXT_PUBLIC_GOOGLE_MAPS_API_KEY Maps Embed key
 #       NEXT_PUBLIC_TURNSTILE_SITE_KEY Cloudflare Turnstile site key
 #     Without NEXT_PUBLIC_API_BASE the site builds and shows "No turfs yet".
 #
@@ -49,7 +49,7 @@ jobs:
           STATIC_EXPORT: '1'
           PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
           NEXT_PUBLIC_API_BASE: ${{ vars.NEXT_PUBLIC_API_BASE }}
-          NEXT_PUBLIC_GOOGLE_MAPS_KEY: ${{ vars.NEXT_PUBLIC_GOOGLE_MAPS_KEY }}
+          NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ vars.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY }}
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
       - run: touch out/.nojekyll
       - uses: actions/upload-pages-artifact@v3
