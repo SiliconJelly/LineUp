@@ -84,6 +84,22 @@ test('failed, pending or no attempts are never final', () => {
   assert.equal(readTransactions({ APIConnect: 'DONE', no_of_trans_found: 0 } as never, TXN).status, 'pending');
 });
 
+// The shape the sandbox actually returned on 2026-12-22 (gw_version 4): one flat record, no `element`
+// list, and empty strings, not missing fields, for currency_type and currency_amount.
+test('a single flat record from the status check is read, and empty currency fields mean taka', () => {
+  const v = readTransactions(
+    {
+      status: 'VALID', tran_id: TXN, val_id: 'VAL1', amount: '2600.00', store_amount: '2470.00', currency: 'BDT',
+      bank_tran_id: 'BANK1', card_type: 'NAGAD-Nagad', currency_type: '', currency_amount: '', currency_rate: '',
+      risk_title: 'Safe', risk_level: '0', APIConnect: 'DONE', validated_on: '', gw_version: 4,
+    } as never,
+    TXN,
+  );
+  assert.deepEqual(v, { status: 'paid', amount: 2600, providerRef: 'BANK1', method: 'NAGAD-Nagad' });
+  assert.equal(readTransactions({ APIConnect: 'DONE', status: 'FAILED', tran_id: TXN, amount: '2600.00' } as never, TXN).status, 'pending');
+  assert.equal(readTransactions({ APIConnect: 'DONE', status: 'VALID', tran_id: '999', amount: '2600.00' } as never, TXN).status, 'pending');
+});
+
 test("another payment's success doesn't count for this one", () => {
   assert.equal(readTransactions({ APIConnect: 'DONE', element: [{ status: 'VALID', tran_id: '999', amount: '500.00' }] }, TXN).status, 'pending');
 });

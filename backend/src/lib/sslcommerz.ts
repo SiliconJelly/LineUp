@@ -124,12 +124,15 @@ export type GatewayStatus = {
  * VALIDATED one means the money arrived. Failed attempts are never final
  * here, because a later attempt in the same session can still succeed.
  */
-export function readTransactions(data: { APIConnect?: string; element?: Txn[] }, tranId: string): GatewayStatus {
+export function readTransactions(data: Txn & { APIConnect?: string; element?: Txn[] }, tranId: string): GatewayStatus {
   if (data.APIConnect && data.APIConnect !== 'DONE') throw new Error(`SSLCommerz refused the status check (${data.APIConnect})`);
-  const ok = (data.element ?? []).find((t) => (t.status === 'VALID' || t.status === 'VALIDATED') && (t.tran_id ?? tranId) === tranId);
+  // A list under `element`, or (as the sandbox answered in Dec 2026) the one record itself.
+  const list = data.element ?? (data.status ? [data] : []);
+  const ok = list.find((t) => (t.status === 'VALID' || t.status === 'VALIDATED') && (t.tran_id ?? tranId) === tranId);
   if (!ok) return { status: 'pending', amount: 0 };
-  const currency = ok.currency_type ?? ok.currency ?? 'BDT';
-  const amount = Number(currency === 'BDT' ? (ok.currency_amount ?? ok.amount) : ok.amount);
+  // Empty strings, not missing fields, when the payment wasn't converted: `||`, not `??`.
+  const currency = ok.currency_type || ok.currency || 'BDT';
+  const amount = Number(currency === 'BDT' ? ok.currency_amount || ok.amount : ok.amount);
   const base = { amount: Number.isFinite(amount) ? amount : 0, providerRef: ok.bank_tran_id || ok.val_id, method: ok.card_type };
   if (currency !== 'BDT') return { status: 'pending', ...base, held: `Paid in ${currency}, not taka` };
   // SSLCommerz's docs: hold the service when it flags a payment as high risk.
@@ -142,7 +145,7 @@ export async function verify(c: GatewayConfig, tranId: string, fetcher: typeof f
   const q = new URLSearchParams({ tran_id: tranId, store_id: c.storeId, store_passwd: c.storePassword, format: 'json', v: '1' });
   const res = await fetcher(`${base(c)}/validator/api/merchantTransIDvalidationAPI.php?${q}`);
   if (!res.ok) throw new Error(`SSLCommerz status check failed (${res.status})`);
-  return readTransactions((await res.json()) as { APIConnect?: string; element?: Txn[] }, tranId);
+  return readTransactions((await res.json()) as Txn & { APIConnect?: string; element?: Txn[] }, tranId);
 }
 
 /* ---------- Refunds (developer.sslcommerz.com/doc/v4, "Refund API") ---------- */

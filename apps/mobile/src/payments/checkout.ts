@@ -1,3 +1,5 @@
+import { isRunningInExpoGo } from 'expo';
+import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 
@@ -59,13 +61,23 @@ export function paymentMethods(): Promise<PaymentMethods> {
 type Verified = { status?: 'paid' | 'pending'; method?: WalletMethod | null; providerRef?: string; held?: string; error?: string };
 
 /**
+ * Where the checkout hands back to. Expo Go 58 calls itself a bare app, so
+ * createURL gives lineup://, which Expo Go can't open: the player was left on
+ * the checkout's last page. In Expo Go, link to the dev server's exp:// address.
+ */
+function returnLink() {
+  const host = Constants.expoConfig?.hostUri;
+  return isRunningInExpoGo() && host ? `exp://${host}/--/payments/return` : Linking.createURL('payments/return');
+}
+
+/**
  * Pays online: our server starts the payment, the gateway's page opens in an
  * in-app browser (SSLCommerz: bKash, Nagad, Rocket, cards, banks; or bKash's
  * own), and when it hands back we ask the server, which asks the gateway.
  */
 export async function checkout(req: CheckoutRequest, gateway: Gateway = 'sslcommerz'): Promise<CheckoutOutcome> {
   const via = gateway === 'bkash' ? 'bKash' : 'SSLCommerz';
-  const returnTo = Linking.createURL('payments/return');
+  const returnTo = returnLink();
   let init: { mode?: string; redirectUrl?: string; merchantTransactionId?: string; error?: string };
   const auth = await authHeader();
   // Signed in on screen, but the sign-in couldn't be renewed: say so, instead of the server's "Sign in to pay."
