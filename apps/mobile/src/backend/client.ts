@@ -48,9 +48,13 @@ export function problem(e: unknown): string {
   return m || 'Something went wrong. Try again.';
 }
 
-/** The signed-in person's access token, sent to the backend API. */
+/** The signed-in person's access token, sent to the backend API. Null when signed out or the sign-in can't be renewed. */
 export async function accessToken() {
   if (!supabase) return null;
   const { data } = await supabase.auth.getSession();
-  return data.session?.access_token ?? null;
+  if (data.session) return data.session.access_token;
+  // getSession() gives null (no throw) when an expired sign-in's renewal fails, often on a
+  // dropped connection; the sign-in is still stored, so try renewing it once more.
+  const { data: again } = await supabase.auth.refreshSession();
+  return again.session?.access_token ?? null;
 }
