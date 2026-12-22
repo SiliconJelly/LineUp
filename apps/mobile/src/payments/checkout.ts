@@ -67,10 +67,13 @@ export async function checkout(req: CheckoutRequest, gateway: Gateway = 'sslcomm
   const via = gateway === 'bkash' ? 'bKash' : 'SSLCommerz';
   const returnTo = Linking.createURL('payments/return');
   let init: { mode?: string; redirectUrl?: string; merchantTransactionId?: string; error?: string };
+  const auth = await authHeader();
+  // Signed in on screen, but the sign-in couldn't be renewed: say so, instead of the server's "Sign in to pay."
+  if (backendEnabled && !auth.Authorization) return { kind: 'failed', message: 'Couldn’t renew your sign-in. Check your connection and try again. If it keeps happening, sign out and sign back in.' };
   try {
     const res = await fetch(api(gateway === 'bkash' ? '/api/payments/bkash/initiate' : '/api/payments/initiate'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
+      headers: { 'Content-Type': 'application/json', ...auth },
       body: JSON.stringify({ ...req, returnTo }),
     });
     init = await res.json();
