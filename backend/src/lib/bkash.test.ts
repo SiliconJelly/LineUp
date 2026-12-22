@@ -133,8 +133,29 @@ test('a Bangla QR notification is refused when the server has no acquirer set up
 test("bKash's callback never settles on its own word, and bounces only to the app", async () => {
   await withServer(async (base) => {
     const res = await fetch(`${base}/api/payments/bkash/callback?txn=${TXN}&to=${encodeURIComponent('https://evil.example')}&paymentID=PAY1&status=success`, { redirect: 'manual' });
+    assert.equal(res.status, 200);
+    assert.match(await res.text(), /href="lineup:\/\/payments\/return\?status=fail&amp;merchantTransactionId=/);
+  });
+});
+
+// Chrome on Android drops a redirect to an app link that no tap started (SSLCommerz's
+// "Please wait" page submits itself), so app links get a page with a button to tap.
+test('back from SSLCommerz: an app link gets a page with an Open LineUp button', async () => {
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/api/payments/return?outcome=success&txn=${TXN}&to=${encodeURIComponent('lineup://payments/return')}`, { method: 'POST', redirect: 'manual' });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') ?? '', /text\/html/);
+    const html = await res.text();
+    assert.match(html, new RegExp(`<a [^>]*href="lineup://payments/return\\?status=success&amp;merchantTransactionId=${TXN}"[^>]*>Open LineUp</a>`));
+    assert.match(html, /http-equiv="refresh" content="0;url=lineup:\/\/payments\/return/);
+  });
+});
+
+test('back from SSLCommerz: a link on this server is still a plain redirect', async () => {
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/api/payments/return?outcome=cancel&txn=${TXN}&to=${encodeURIComponent(`${base}/done`)}`, { redirect: 'manual' });
     assert.equal(res.status, 303);
-    assert.match(res.headers.get('location') ?? '', /^lineup:\/\/payments\/return\?status=fail/);
+    assert.equal(res.headers.get('location'), `${base}/done?status=cancel&merchantTransactionId=${TXN}`);
   });
 });
 
