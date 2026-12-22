@@ -34,7 +34,8 @@ Last updated 2026-11-23 (Day 7).
 | Meet players: ask to connect, accept, team requests | `meet`, `player/[id]` | ✅ checked on hosted | |
 | Messages: direct and team chats, read receipts | `messages`, `chat/[id]` | ✅ checked on hosted | New messages arrive by realtime |
 | Games: results, confirm a result, pick the best player, stats | `game/[id]`, `match/[id]` | ✅ checked on hosted | Undisputed results count after a day (`tick` job, and pg_cron) |
-| Cups: register a team, fixtures | `cups`, `tournament/[id]`, `fixture/[id]` | ✅ | |
+| My bookings: what you owe, what's coming up, your last 5 played; the tab shows how many seats you still have to pay | `bookings` | ✅ demo; live untested | Reads only what the app already loads; paying stays on `lobby/[id]` |
+| Cups: register a team, fixtures | `cups`, `tournament/[id]`, `fixture/[id]` | ⏸ hidden for v1 | Tab and Home banner commented out (`(player)/_layout.tsx`, `(player)/index.tsx`); referees still see an assigned cup fixture |
 | Memberships: join or renew a turf's plan | `memberships` | ✅ | |
 | Wallet: points balance (৳1 each), pay with points | `wallet` | ✅ checked on hosted | |
 | Earn points: playing, kick-off seats, weekly streaks, referrals, MVP; earned points expire after 12 months | `wallet` | ✅ in `test:db`; not on hosted yet | Needs migration 019 on hosted. Amounts are defaults until the client sets them ([CHECKPOINT-REWRITE.md](CHECKPOINT-REWRITE.md) phase 4) |

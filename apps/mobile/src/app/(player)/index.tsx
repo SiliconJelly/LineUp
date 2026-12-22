@@ -1,4 +1,4 @@
-import { LinearGradient } from 'expo-linear-gradient';
+// import { LinearGradient } from 'expo-linear-gradient'; // the cup banner (off for v1)
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -6,12 +6,12 @@ import { backendEnabled } from '@/backend/client';
 import { useKit } from '@/components/actions';
 import { Art } from '@/components/art';
 import { PlayerCard } from '@/components/card';
-import { prizePool } from '@/components/cups';
+// import { prizePool } from '@/components/cups'; // the cup banner (off for v1)
 import { Floodlight } from '@/components/glow';
 import { Matchday, RefuelCard } from '@/components/matchday';
 import { GameRow } from '@/components/nearby';
 import { Tile } from '@/components/tile';
-import { Avatar, Button, Card, firstName, FormStrip, greeting, hourLabel, Icon, IconButton, List, Screen, Section, taka, Txt } from '@/components/ui';
+import { Avatar, Button, Card, firstName, FormStrip, greeting, hourLabel, Icon, IconButton, List, Screen, Section, Txt } from '@/components/ui';
 import { useAtTurf } from '@/hooks/useAtTurf';
 import { checkinWindow, clockMs, mmss, nightKey, periodMs, score, SIDE_NAME } from '@/data/game';
 import { lobbyOpen, metres, slotOver } from '@/data/nearby';
@@ -167,7 +167,7 @@ export default function Home() {
   const games = useLineUp((s) => s.games);
   const lobbies = useLineUp((s) => s.lobbies);
   const turfs = useLineUp((s) => s.turfs);
-  const tournaments = useLineUp((s) => s.tournaments);
+  // const tournaments = useLineUp((s) => s.tournaments); // the cup banner (off for v1)
   const balance = useLineUp(walletBalance);
   const kit = useKit();
   const live = Object.values(games).find((g) => g.status !== 'finished' && g.refereeId === ME_ID);
@@ -192,9 +192,10 @@ export default function Home() {
     .filter((l) => lobbyOpen(l, now) && !l.joinedIds.includes(ME_ID) && turfs[l.turfId])
     .sort((a, b) => metres(here.coords, turfs[a.turfId].coords) - metres(here.coords, turfs[b.turfId].coords))
     .slice(0, 6);
-  const cup = Object.values(tournaments)
-    .filter((t) => t.status === 'registering')
-    .sort((a, b) => prizePool(b) - prizePool(a))[0];
+  // Cups launch after v1. To bring the banner back, restore this and the block below.
+  // const cup = Object.values(tournaments)
+  //   .filter((t) => t.status === 'registering')
+  //   .sort((a, b) => prizePool(b) - prizePool(a))[0];
 
   return (
     <Screen>
@@ -294,6 +295,7 @@ export default function Home() {
         </Section>
       ) : null}
 
+      {/* Cups launch after v1.
       {cup ? (
         <Pressable
           accessibilityRole="button"
@@ -313,6 +315,7 @@ export default function Home() {
           <Icon name="chevron-right" tint={tier.gold.ink} />
         </Pressable>
       ) : null}
+      */}
 
     </Screen>
   );
