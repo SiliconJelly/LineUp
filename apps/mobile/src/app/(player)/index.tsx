@@ -217,7 +217,6 @@ export default function Home() {
         <>
           <Matchday booking={matchday} />
           <RefuelCard turfId={matchday.turfId} />
-          <Tile tone="carbon" art="boot" size="sm" title="Rent gear" caption="Boots, kits, balls from the desk" onPress={() => router.push({ pathname: '/shop/[turfId]', params: { turfId: matchday.turfId } })} />
         </>
       ) : null}
 
@@ -254,7 +253,6 @@ export default function Home() {
             </Txt>
           </View>
           <RefuelCard turfId={atTurf.id} />
-          <Tile tone="carbon" art="boot" size="sm" title="Rent gear" caption="Boots, kits, balls from the desk" onPress={() => router.push({ pathname: '/shop/[turfId]', params: { turfId: atTurf.id } })} />
         </View>
       ) : null}
 

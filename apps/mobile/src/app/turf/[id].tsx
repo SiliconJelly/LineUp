@@ -4,14 +4,14 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { placeLine, spotsWord } from '@/components/nearby';
 import { PayShareSheet } from '@/components/slotCard';
-import { Button, Card, Chip, goBack, hourLabel, Icon, Screen, Section, Segmented, taka, tap, Txt } from '@/components/ui';
+import { Button, Chip, hourLabel, Icon, Screen, Section, Segmented, taka, tap, Txt } from '@/components/ui';
 import { nightKey, shiftNight } from '@/data/game';
-import { freeSlots, lobbyOpen, metres, slotJoinable, spotsLeft } from '@/data/nearby';
+import { lobbyOpen, metres, slotJoinable, spotsLeft } from '@/data/nearby';
 import { dayKeyLabel, kickoffAt, minPlayers, openSeats, shareOf, SPLIT_LEAD_MS } from '@/data/solo';
 import type { Format } from '@/data/types';
 import { useHere } from '@/hooks/useHere';
 import { useNow } from '@/hooks/useNow';
-import { ME_ID, useLineUp } from '@/store/useLineUp';
+import { bookingId, ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, radius, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
 
@@ -56,7 +56,6 @@ export default function TurfDetail() {
 
   const isTonight = night === tonight;
   const games = isTonight ? lobbies.filter((l) => l.turfId === turf.id && lobbyOpen(l, now)) : [];
-  const free = isTonight ? freeSlots(turf, lobbies, now) : [];
   const player = session?.role === 'player';
   const fmt = format ?? turf.formats[0];
   const min = minPlayers(fmt);
@@ -70,8 +69,8 @@ export default function TurfDetail() {
     if (how === 'whole' || !splitOk) {
       book(turf.id, hour, isTonight ? undefined : night);
       tap('success');
-      toast(`Booked ${hourLabel(hour)} ${isTonight ? 'tonight' : dayKeyLabel(night)} at ${turf.name}`);
-      goBack();
+      // Cashless: the slot is paid in the app straight away, on the booking's own screen.
+      router.replace({ pathname: '/booking/[id]', params: { id: isTonight ? bookingId(turf.id, hour) : `b-${turf.id}-${night}-${hour}`, pay: '1' } });
       return;
     }
     const r = hold({ turfId: turf.id, night, hour, format: fmt, level, wants: [], note: forTeam && myTeam ? `${myTeam.name} game` : '' });
@@ -101,7 +100,7 @@ export default function TurfDetail() {
                   : `${hourLabel(hour)} to ${hourLabel((hour + 1) % 24)}, the whole slot`}
             </Txt>
           </View>
-          <Button label={hour != null && how === 'split' && splitOk ? `Pay ${taka(share)} now` : 'Book slot'} disabled={hour == null || !player} onPress={go} />
+          <Button label={hour != null && how === 'split' && splitOk ? `Pay ${taka(share)} now` : `Pay ${taka(turf.pricePerHour)}`} disabled={hour == null || !player} onPress={go} />
         </>
       }>
       <View style={styles.wrap}>
@@ -213,7 +212,7 @@ export default function TurfDetail() {
               disabled={!splitOk}
               onPress={() => setHow('split')}
             />
-            <Option icon="cash" title={`Pay the whole slot, ${taka(turf.pricePerHour)}`} body="Book it now and pay the turf as you do today." selected={how === 'whole' || !splitOk} onPress={() => setHow('whole')} />
+            <Option icon="soccer-field" title={`Pay the whole slot, ${taka(turf.pricePerHour)}`} body="Book it now and pay for it in the app." selected={how === 'whole' || !splitOk} onPress={() => setHow('whole')} />
           </View>
           {how === 'split' && splitOk ? (
             <View style={{ gap: space.sm }}>
@@ -250,21 +249,6 @@ export default function TurfDetail() {
         </Section>
       ) : null}
 
-      {player && isTonight && free.length ? (
-        <Card
-          onPress={() => router.push({ pathname: '/host', params: { turfId: turf.id, hour: String(hour != null && free.includes(hour) ? hour : free[0]) } })}
-          label={`Short of players? Start an open game at ${hourLabel(hour != null && free.includes(hour) ? hour : free[0])} and we’ll fill it with players nearby`}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-          <View style={styles.hostIcon}>
-            <Icon name="account-multiple-plus" tint={color.accent} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Txt v="headline">Rather pay at the turf?</Txt>
-            <Txt v="label">Start an open game at {hourLabel(hour != null && free.includes(hour) ? hour : free[0])}. Everyone pays their part at the turf, and it books itself when it’s full.</Txt>
-          </View>
-          <Icon name="chevron-right" tint={color.inkFaint} />
-        </Card>
-      ) : null}
 
       {paying ? (
         <PayShareSheet
@@ -281,7 +265,7 @@ export default function TurfDetail() {
   );
 }
 
-function Option({ icon, title, body, selected, disabled, onPress }: { icon: 'account-group-outline' | 'cash'; title: string; body: string; selected: boolean; disabled?: boolean; onPress: () => void }) {
+function Option({ icon, title, body, selected, disabled, onPress }: { icon: 'account-group-outline' | 'soccer-field'; title: string; body: string; selected: boolean; disabled?: boolean; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="radio"
@@ -318,7 +302,6 @@ const styles = themed(() => StyleSheet.create({
   },
   slotTaken: { borderColor: color.surfaceAlt, backgroundColor: color.surfaceAlt },
   slotGame: { borderColor: color.accent, backgroundColor: color.accentSoft },
-  hostIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.accentSoft, alignItems: 'center', justifyContent: 'center' },
   option: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, padding: space.md, borderRadius: radius.md, borderWidth: 1.5, borderColor: color.line },
   teamChip: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: 1.5, borderColor: color.line },
   teamDot: { width: 14, height: 14, borderRadius: 7 },

@@ -237,8 +237,14 @@ try {
   const slots = await call(p2, 'GET', '/api/turfs/slots', undefined, { night: TOMORROW });
   const slot = (Array.isArray(slots.body) ? slots.body : []).find((x) => x.turf_id === turf && x.hour === 21);
   ok('turfs: slots show the hour as taken to others', slot?.taken === true, slot);
-  const paid = await call(owner, 'POST', `/api/turfs/bookings/${booking}/paid`, { method: 'Cash' });
-  ok('turfs: the owner marks it paid in cash', paid.status === 200, paid.body);
+  const cash = await call(owner, 'POST', `/api/turfs/bookings/${booking}/paid`, { method: 'Cash' });
+  ok('turfs: cash is refused, LineUp is cashless (readable)', cash.status === 400 && /cashless/.test(cash.body.error ?? ''), cash.body);
+  // The player pays the whole slot in the app: the test checkout, as SSLCommerz would confirm it.
+  const bInit = await call(p1, 'POST', '/api/payments/initiate', { purpose: 'Booking', order: { purpose: 'booking', ref: booking } });
+  ok('payments: the booker starts the slot’s checkout, priced by the server', bInit.status === 200 && bInit.body.mode === 'test' && bInit.body.amount > 0, bInit.body);
+  const bPaid = await call(p1, 'GET', '/api/payments/verify', undefined, { merchantTransactionId: bInit.body.merchantTransactionId, test: '1' });
+  const bRow = (await admin.from('bookings').select('paid, paid_method').eq('id', booking).single()).data;
+  ok('payments: and the booking is paid in the app, not in cash', bPaid.body.status === 'paid' && bRow?.paid === true && bRow.paid_method !== 'Cash', { v: bPaid.body, bRow });
   const assign = await call(owner, 'POST', `/api/turfs/bookings/${booking}/referee`, { referee: refereeId });
   ok('turfs: the owner puts the referee on it', assign.status === 200, assign.body);
   const cin = await call(p1, 'POST', `/api/turfs/bookings/${booking}/checkin`, { lat: 23.7, lng: 90.4 });
@@ -254,9 +260,9 @@ try {
   /* ---------- Members ---------- */
 
   if (plan.data) {
-    const mem = await call(owner, 'POST', `/api/turfs/${turf}/members`, { plan: plan.data.id, name: 'Walk-in Member', phone: '+8801799000402', method: 'Cash' });
-    ok('turfs: the owner signs up a member and takes cash', mem.status === 200 && typeof mem.body.id === 'string', mem.body);
-    const memP = await call(p1, 'POST', `/api/turfs/${turf}/members`, { plan: plan.data.id, name: 'Sneaky', phone: '+8801799000403', method: 'Cash' });
+    const mem = await call(owner, 'POST', `/api/turfs/${turf}/members`, { plan: plan.data.id, name: 'Walk-in Member', phone: '+8801799000402', method: 'bKash' });
+    ok('turfs: the owner signs up a member paying by bKash', mem.status === 200 && typeof mem.body.id === 'string', mem.body);
+    const memP = await call(p1, 'POST', `/api/turfs/${turf}/members`, { plan: plan.data.id, name: 'Sneaky', phone: '+8801799000403', method: 'bKash' });
     ok('turfs: a player can’t', memP.status === 403, memP.body);
   }
 
@@ -664,7 +670,7 @@ try {
   ok('world: the listing shows 8 seats open at the share', !!wOpen.body.openSlots?.find((l) => l.id === held.body.lobby && l.needed === 8 && l.split_per_head === SHARE && l.paid_seats === 2), wOpen.body.openSlots);
   const tooFew = await call(p1, 'POST', `/api/matchmaking/slots/${held.body.booking}/max`, { players: 8 });
   ok('shared: the maximum can’t go below two sides (readable)', tooFew.status === 400 && /At least 10/.test(tooFew.body.error ?? ''), tooFew.body);
-  const markIt = await call(owner, 'POST', `/api/turfs/bookings/${held.body.booking}/paid`, { method: 'Cash' });
+  const markIt = await call(owner, 'POST', `/api/turfs/bookings/${held.body.booking}/paid`, { method: 'bKash' });
   ok('shared: the turf can’t mark it paid: LineUp collects it', markIt.status === 400 && /LineUp pays you/.test(markIt.body.error ?? ''), markIt.body);
   const sharedTick = await job('tick');
   ok('jobs: tick runs the shared-slot clocks', sharedTick.status === 200 && typeof sharedTick.body.result?.releasedHolds === 'number' && typeof sharedTick.body.result?.settledSlots === 'number', sharedTick.body);

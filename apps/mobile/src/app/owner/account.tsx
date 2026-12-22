@@ -225,7 +225,8 @@ export default function TurfSettings() {
         )}
       </Section>
 
-      <Section title="Rentals at the desk">
+      {/* shortcut: the rental cart is hidden for now (client ask, Dec 2026); drop the `false &&` here and restore the player tiles in (player)/index.tsx to bring it back */}
+      {false && <Section title="Rentals at the desk">
         <Txt v="label">Players pay with points from the app. Change stock as things come back or run out.</Txt>
         {open.length ? (
           <List>
@@ -275,7 +276,7 @@ export default function TurfSettings() {
             />
           ))}
         </List>
-      </Section>
+      </Section>}
 
       <Section title="Members">
         <List>

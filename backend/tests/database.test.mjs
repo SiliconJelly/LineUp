@@ -244,7 +244,8 @@ ok('the turf sees payments to it', (await as(owner, `select id from public.payme
 
 /* Memberships */
 const m = (await one(p5, `select public.join_turf('f-kala-monthly', 'Stranger Danger') m`)).m;
-await as(owner, `select public.record_cash_payment($1)`, [m]);
+await fails('LineUp is cashless: the desk can’t take cash', owner, `select public.record_cash_payment($1)`, /cashless/, [m]);
+await as(owner, `select public.record_cash_payment($1, 'bKash')`, [m]);
 const mem = await one(p5, `select paid_until > now() + interval '29 days' ok from public.memberships where id = $1`, [m]);
 ok('a desk payment extends the membership a month', mem.ok === true);
 

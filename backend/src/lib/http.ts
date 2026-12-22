@@ -106,6 +106,7 @@ export const night = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a night.');
 export const hour = z.coerce.number().int().min(0).max(23);
 export const lat = z.number().min(-90).max(90);
 export const lng = z.number().min(-180).max(180);
-export const payMethod = z.enum(['Cash', 'bKash', 'Nagad', 'Rocket', 'Card', 'Bank', 'Bangla QR', 'LineUp wallet']);
+// LineUp is cashless: 'Cash' stays in the database enum for old records but is never taken.
+export const payMethod = z.enum(['bKash', 'Nagad', 'Rocket', 'Card', 'Bank', 'Bangla QR', 'LineUp wallet'], { message: 'LineUp is cashless. Pay with bKash, Nagad, Rocket, a card, a bank or Bangla QR.' });
 export const paymentPurpose = z.enum(['booking', 'membership', 'entry', 'desk', 'topup', 'share']);
 export const taka = z.number().int().min(0).max(1_000_000);

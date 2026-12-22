@@ -484,7 +484,7 @@ const walkInNames = [
 
 /** Days from now each member is paid up to: a few overdue, a few due this week, the rest fine. */
 const paidOffsets = [-9, -2, 2, 4, 6, 11, 14, 17, 19, 21, 23, 25, 27, 29];
-const methods: PayMethod[] = ['bKash', 'bKash', 'Nagad', 'Cash', 'bKash', 'Card'];
+const methods: PayMethod[] = ['bKash', 'bKash', 'Nagad', 'Card', 'bKash', 'Card'];
 
 export const members: Member[] = turfs.flatMap((t, ti) => {
   const people = [
