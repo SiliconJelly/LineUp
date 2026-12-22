@@ -55,7 +55,7 @@ test('bookBody takes a turf, night, hour and optional team', () => {
 
 test('paidBody takes a booking and a pay method', () => {
   assert.ok(paidBody.safeParse({ booking: 'b-1', method: 'bKash' }).success);
-  assert.ok(paidBody.safeParse({ booking: 'b-1', method: 'Cash' }).success);
+  assert.ok(!paidBody.safeParse({ booking: 'b-1', method: 'Cash' }).success, 'cashless: no cash');
   assert.ok(!paidBody.safeParse({ booking: 'b-1', method: 'Bitcoin' }).success, 'invalid method');
 });
 
@@ -82,8 +82,9 @@ test('addRefereeBody takes a turf, name, phone and optional fee', () => {
 });
 
 test('addMemberBody requires name, phone, plan, method', () => {
-  assert.ok(addMemberBody.safeParse({ turf: 't-1', plan: 'p-1', name: 'Rahim', phone: '01712345678', method: 'Cash' }).success);
-  assert.ok(!addMemberBody.safeParse({ turf: 't-1', plan: 'p-1', name: '', phone: '01712345678', method: 'Cash' }).success, 'empty name');
+  assert.ok(addMemberBody.safeParse({ turf: 't-1', plan: 'p-1', name: 'Rahim', phone: '01712345678', method: 'bKash' }).success);
+  assert.ok(!addMemberBody.safeParse({ turf: 't-1', plan: 'p-1', name: 'Rahim', phone: '01712345678', method: 'Cash' }).success, 'cashless: no cash');
+  assert.ok(!addMemberBody.safeParse({ turf: 't-1', plan: 'p-1', name: '', phone: '01712345678', method: 'bKash' }).success, 'empty name');
 });
 
 test('slotsQuery takes a night', () => {

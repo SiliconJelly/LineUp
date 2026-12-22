@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { PayoutsSection } from '@/components/holds';
 import { shareStatement, statementHtml } from '@/components/statement';
-import { Avatar, Button, Card, IconButton, List, ListRow, Pill, Screen, Section, Segmented, Sheet, taka, tap, Txt, hourLabel } from '@/components/ui';
+import { Avatar, Button, Card, IconButton, List, ListRow, Pill, Screen, Section, Segmented, Sheet, taka, Txt, hourLabel } from '@/components/ui';
 import { nightKey } from '@/data/game';
 import { dayLabel, monthOf, summarize, weekOf, type TeamLine } from '@/data/statements';
 import { useNow } from '@/hooks/useNow';
@@ -18,7 +18,6 @@ export default function Statements() {
   const { turf, bookings, payments } = useOwner();
   const referees = useLineUp((s) => s.referees);
   const teams = useLineUp((s) => s.teams);
-  const markPaid = useLineUp((s) => s.markBookingPaid);
   const toast = useLineUp((s) => s.showToast);
   const now = useNow(60_000);
   const [span, setSpan] = useState<'week' | 'month'>('week');
@@ -121,7 +120,7 @@ export default function Statements() {
         <List>
           <ListRow
             title={`${s.memberPayments.length} ${s.memberPayments.length === 1 ? 'payment' : 'payments'}`}
-            subtitle="Plans and renewals, by bKash, Nagad, card or cash"
+            subtitle="Plans and renewals, paid in the app"
             right={
               <Txt v="headline" style={{ fontFamily: font.display, fontSize: 20 }}>
                 {taka(s.memberIncome)}
@@ -146,20 +145,7 @@ export default function Statements() {
                   title={`${dayLabel(b.date)}, ${hourLabel(b.hour)}`}
                   subtitle={b.refereeId ? `Referee ${referees[b.refereeId]?.name.split(' ')[0] ?? ''}` : 'No referee'}
                   right={
-                    b.paid ? (
-                      <Pill label={taka(b.price)} tone="go" icon="check" />
-                    ) : (
-                      <Button
-                        compact
-                        kind="secondary"
-                        label={`${taka(b.price)} paid`}
-                        onPress={() => {
-                          markPaid(b.id, 'Cash');
-                          tap('success');
-                          toast(`${b.label} paid ${taka(b.price)} in cash`);
-                        }}
-                      />
-                    )
+                    b.paid ? <Pill label={taka(b.price)} tone="go" icon="check" /> : <Pill label={`${taka(b.price)} due in the app`} tone="warn" />
                   }
                   chevron={false}
                 />

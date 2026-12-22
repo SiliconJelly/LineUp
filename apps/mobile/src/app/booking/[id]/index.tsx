@@ -3,6 +3,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Platform, StyleSheet, View } from 'react-native';
 
+import { asPayMethod } from '@/components/money';
+import { PaySheet } from '@/components/pay';
 import { positionName } from '@/components/profile';
 import { RefereeRow } from '@/components/referee';
 import { Avatar, Button, Card, Icon, List, ListRow, LiveTag, Pill, Screen, Section, Sheet, hourLabel, taka, tap, Txt } from '@/components/ui';
@@ -10,6 +12,8 @@ import { checkinWindow, CHECKIN_RADIUS_M, clockTime, distanceLabel, distanceM, s
 import type { Turf } from '@/data/types';
 import { useNow } from '@/hooks/useNow';
 import { realtime } from '@/realtime';
+import { backendEnabled } from '@/backend/client';
+import { serverIdSoon } from '@/backend/sync';
 import { ME_ID, useLineUp } from '@/store/useLineUp';
 import { color, radius, space } from '@/theme/tokens';
 import { themed } from '@/theme/scheme';
@@ -32,7 +36,7 @@ async function atTurf(turf: Turf): Promise<true | Problem> {
 }
 
 export default function BookingScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, pay } = useLocalSearchParams<{ id: string; pay?: string }>();
   const booking = useLineUp((s) => s.bookings[id]);
   const turf = useLineUp((s) => (booking ? s.turfs[booking.turfId] : undefined));
   const session = useLineUp((s) => s.session);
@@ -46,6 +50,8 @@ export default function BookingScreen() {
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [walkIns, setWalkIns] = useState(false);
+  // Straight from booking a whole slot: the pay sheet opens by itself.
+  const [paying, setPaying] = useState(pay === '1');
 
   if (!booking || !turf) {
     return (
@@ -66,6 +72,7 @@ export default function BookingScreen() {
   const played = booking.gameIds.map((g) => games[g]).filter(Boolean);
   const live = played.find((g) => g.status !== 'finished');
   const ready = canManage && here.length >= 2;
+  const mustPay = !booking.paid && !booking.shared && booking.bookedById === ME_ID;
 
   const confirmHere = () => {
     checkIn(booking.id, ME_ID);
@@ -127,25 +134,25 @@ export default function BookingScreen() {
               <Icon name={booking.paid ? 'check' : 'cash-clock'} tint={booking.paid ? color.accent : color.warn} />
             </View>
             <View style={{ flex: 1 }}>
-              <Txt v="headline">{booking.paid ? (booking.shared ? 'Paid in full via LineUp' : 'Slot paid') : booking.shared ? 'Held via LineUp, filling' : `${taka(booking.price)} to collect`}</Txt>
-              <Txt v="label">Mark players as they arrive, then pick sides and referee.</Txt>
+              <Txt v="headline">{booking.paid ? (booking.shared ? 'Paid in full via LineUp' : 'Slot paid') : booking.shared ? 'Held via LineUp, filling' : `${taka(booking.price)} not paid yet`}</Txt>
+              <Txt v="label">{booking.paid || booking.shared ? 'Mark players as they arrive, then pick sides and referee.' : 'The player who booked pays in the LineUp app.'}</Txt>
             </View>
           </View>
-          {!booking.paid && !booking.shared ? (
-            <Button
-              compact
-              kind="secondary"
-              icon="cash"
-              label="Mark paid in cash"
-              onPress={() => {
-                markPaid(booking.id, 'Cash');
-                tap('success');
-              }}
-            />
-          ) : null}
         </Card>
       ) : (
         <Card style={{ gap: space.md }}>
+          {mustPay ? (
+            <View style={styles.status}>
+              <View style={[styles.statusIcon, { backgroundColor: color.warnSoft }]}>
+                <Icon name="clock-alert-outline" tint={color.warn} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Txt v="headline">Not paid yet</Txt>
+                <Txt v="label">Pay {taka(booking.price)} in the app to keep this slot.</Txt>
+              </View>
+              <Button compact kind="secondary" label={`Pay ${taka(booking.price)}`} onPress={() => setPaying(true)} />
+            </View>
+          ) : null}
           {meHere ? (
             <View style={styles.status}>
               <View style={[styles.statusIcon, { backgroundColor: color.accentSoft }]}>
@@ -259,6 +266,22 @@ export default function BookingScreen() {
             })}
           </List>
         </Section>
+      ) : null}
+
+      {mustPay ? (
+        <PaySheet
+          open={paying}
+          onClose={() => setPaying(false)}
+          amount={booking.price}
+          title={`${turf.name}, ${hourLabel(booking.hour)}`}
+          kind="booking"
+          orderId={`booking-${booking.id}`}
+          order={async () => ({ purpose: 'booking', ref: await serverIdSoon(booking.id) })}
+          onPaid={({ method }) => {
+            // Live: the server marks it paid when the gateway confirms.
+            if (!backendEnabled) markPaid(booking.id, asPayMethod(method));
+          }}
+        />
       ) : null}
 
       <Sheet open={walkIns} title="Who turned up?" onClose={() => setWalkIns(false)}>

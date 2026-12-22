@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { KycBanner, Metric, MoneyCard } from '@/components/earnings';
 import { HoldsSection } from '@/components/holds';
 import { Tile } from '@/components/tile';
-import { Button, Icon, IconButton, List, ListRow, LiveTag, Pill, Screen, Section, taka, tap, Txt, hourLabel } from '@/components/ui';
+import { Icon, IconButton, List, ListRow, LiveTag, Pill, Screen, Section, taka, Txt, hourLabel } from '@/components/ui';
 import { nightKey, shiftNight } from '@/data/game';
 import type { ShopOrder } from '@/data/types';
 import { dayLabel, summarize, weekOf } from '@/data/statements';
@@ -30,10 +30,8 @@ export default function ThisWeek() {
   const games = useLineUp((s) => s.games);
   const lobbies = useLineUp((s) => s.lobbies);
   const players = useLineUp((s) => s.players);
-  const markPaid = useLineUp((s) => s.markBookingPaid);
   const kyc = useLineUp((s) => (turf ? s.kyc[turf.id] : undefined));
   const orders = useLineUp((s) => s.orders);
-  const toast = useLineUp((s) => s.showToast);
   const now = useNow(60_000);
   const [offset, setOffset] = useState(0);
   if (!turf) return null;
@@ -103,19 +101,7 @@ export default function ThisWeek() {
                 key={b.id}
                 title={b.label}
                 subtitle={`${b.date === tonight ? 'Tonight' : dayLabel(b.date)}, ${hourLabel(b.hour)}`}
-                right={
-                  <Button
-                    compact
-                    kind="secondary"
-                    label={`${taka(b.price)} paid`}
-                    accessibilityHint="Marks the slot paid in cash"
-                    onPress={() => {
-                      markPaid(b.id, 'Cash');
-                      tap('success');
-                      toast(`${b.label} paid ${taka(b.price)} in cash`);
-                    }}
-                  />
-                }
+                right={<Pill label={`${taka(b.price)} due in the app`} tone="warn" />}
                 chevron={false}
               />
             ))}

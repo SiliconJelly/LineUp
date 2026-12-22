@@ -31,7 +31,7 @@ export default function Join() {
   const [planId, setPlanId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [method, setMethod] = useState<PayMethod>(atDesk ? 'Cash' : 'bKash');
+  const [method, setMethod] = useState<PayMethod>('bKash');
   const [errors, setErrors] = useState<{ plan?: string; name?: string; phone?: string }>({});
   const [state, setState] = useState<'form' | 'paying' | 'done'>('form');
   const [paidAt, setPaidAt] = useState(0);
@@ -46,7 +46,7 @@ export default function Join() {
   }
 
   const plan = plans.find((p) => p.id === (planId ?? plans[0]?.id));
-  const methods: PayMethod[] = atDesk ? ['Cash', 'bKash', 'Nagad', 'Card'] : ['bKash', 'Nagad', 'Card'];
+  const methods: PayMethod[] = ['bKash', 'Nagad', 'Card'];
 
   const pay = () => {
     const e: typeof errors = {};
@@ -197,11 +197,7 @@ export default function Join() {
             ))}
           </View>
           <Txt v="caption">
-            {method === 'Cash'
-              ? 'Take the cash at the desk, then confirm.'
-              : method === 'Card'
-                ? 'You’ll enter your card on the secure payment page.'
-                : `You’ll approve the payment in the ${method} app.`}
+            {method === 'Card' ? 'You’ll enter your card on the secure payment page.' : `You’ll approve the payment in the ${method} app.`}
           </Txt>
         </View>
       </ScrollView>
@@ -213,8 +209,8 @@ export default function Join() {
             <Txt v="title">{plan ? taka(plan.price) : '—'}</Txt>
           </View>
           <Button
-            icon={state === 'paying' ? 'timer-sand' : method === 'Cash' ? 'cash-check' : 'lock-outline'}
-            label={state === 'paying' ? 'Confirming…' : method === 'Cash' ? 'Confirm cash' : `Pay ${plan ? taka(plan.price) : ''}`}
+            icon={state === 'paying' ? 'timer-sand' : 'lock-outline'}
+            label={state === 'paying' ? 'Confirming…' : `Pay ${plan ? taka(plan.price) : ''}`}
             disabled={state === 'paying'}
             onPress={pay}
             style={{ flex: 1.4 }}

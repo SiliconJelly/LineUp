@@ -96,7 +96,7 @@ export const terms: LegalSection[] = [
     heading: 'Bookings and payments',
     body: [
       'Turfs set their own prices. What you pay for a slot, membership or cup entry goes to the turf.',
-      'Online payments are processed by SSLCommerz. You can cancel a booking before kick-off; anything you paid online comes back to your LineUp balance. Cash paid at the desk is between you and the turf.',
+      'Online payments are processed by SSLCommerz. You can cancel a booking before kick-off; anything you paid online comes back to your LineUp balance.',
       'Each turf’s own rules apply there.',
     ],
   },

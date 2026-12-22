@@ -35,7 +35,7 @@ export default function MemberDetail() {
     .sort((a, b) => b.at - a.at);
 
   const remind = async () => {
-    const body = `Hi ${firstName(m.name)}, your ${plan.name} at ${turf.name} ${st === 'overdue' ? 'ran out' : 'runs out'} ${daysLabel(m.paidUntil, now)}. Renew for ${taka(plan.price)} by bKash or at the desk. Thanks!`;
+    const body = `Hi ${firstName(m.name)}, your ${plan.name} at ${turf.name} ${st === 'overdue' ? 'ran out' : 'runs out'} ${daysLabel(m.paidUntil, now)}. Renew for ${taka(plan.price)} in the LineUp app. Thanks!`;
     const to = m.phone.replace(/[^\d+]/g, '');
     try {
       await Linking.openURL(`sms:${to}${Platform.OS === 'ios' ? '&' : '?'}body=${encodeURIComponent(body)}`);
@@ -50,7 +50,7 @@ export default function MemberDetail() {
       footer={
         <>
           <Button kind="secondary" icon="message-text-outline" label="Remind" style={{ flex: 1 }} onPress={remind} />
-          <Button icon="cash-plus" label="Renew" style={{ flex: 1.4 }} onPress={() => setPaying(true)} />
+          <Button icon="autorenew" label="Renew" style={{ flex: 1.4 }} onPress={() => setPaying(true)} />
         </>
       }>
       <View style={styles.head}>
@@ -101,7 +101,7 @@ export default function MemberDetail() {
       <Sheet open={paying} title={`Renew for ${taka(plan.price)}`} onClose={() => setPaying(false)}>
         <View style={{ padding: space.lg, gap: space.sm }}>
           <Txt v="dim">Adds 30 days from {st === 'overdue' ? 'today' : shortDate(m.paidUntil)}.</Txt>
-          {(['Cash', 'bKash', 'Nagad', 'Card'] as const).map((method) => (
+          {(['bKash', 'Nagad', 'Card'] as const).map((method) => (
             <Button
               key={method}
               kind="secondary"

@@ -489,11 +489,14 @@ export function installBackend() {
       orig.bookSlot(turfId, hour, night);
       const date = night ?? nightKey();
       const local = date === nightKey() ? `b-${turfId}-${hour}` : `b-${turfId}-${date}-${hour}`;
-      server(async () => {
+      // The pay sheet opens straight after; it waits on this for the server's booking id.
+      const job = (async () => {
         const made = await api<{ id: string }>(`/api/turfs/${seg(turfId)}/bookings`, { body: { night: date, hour, team } });
         alias(local, made.id);
         refreshSoon();
-      });
+      })();
+      creating.set(local, job);
+      server(() => job);
     },
     markBookingPaid: (bookingId, method) => {
       orig.markBookingPaid(bookingId, method);

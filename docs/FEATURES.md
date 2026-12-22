@@ -49,7 +49,7 @@ Last updated 2026-11-23 (Day 7).
 | --- | --- | --- |
 | List or claim a turf; set the turf's and plans' prices | `owner/index`, `owner/account` | ✅ checked on hosted |
 | Bookings: mark paid, assign a referee, mark arrivals | `owner/index` | ✅ checked on hosted |
-| Members: walk-ins, cash payments | `owner/members`, `member/[id]` | ✅ checked on hosted |
+| Members: walk-ins, paid in the app (cashless: cash is refused, migration 022) | `owner/members`, `member/[id]` | ✅ checked on hosted |
 | Referees: add and remove by phone number | `owner/account` | ✅ checked on hosted |
 | Statements: who paid what, by week or month | `owner/statements` | ✅ |
 | Shared slots held via LineUp: progress, deadline, decline as an exception; LineUp payouts | `owner/index`, `owner/statements` | ✅ in `test:db`; not on hosted yet |

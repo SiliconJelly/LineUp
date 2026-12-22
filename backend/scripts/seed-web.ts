@@ -84,7 +84,7 @@ async function run() {
   // Upsert bookings (paid, so they show as taken in turf_nights).
   for (const b of bookings) {
     const { error } = await db.from('bookings').upsert(
-      { ...b, paid: true, paid_method: 'Cash' },
+      { ...b, paid: true, paid_method: 'bKash' },
       { onConflict: 'id' },
     );
     if (error) {
