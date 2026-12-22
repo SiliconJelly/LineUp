@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
+import NotFound from '@/app/not-found';
 import { Star, ArrowLeft } from 'lucide-react';
 import { getTurfs, getSlots, nightKey, taka } from '@/lib/api';
 import { Header } from '@/components/Header';
@@ -10,10 +11,13 @@ import { MapEmbed } from '@/components/MapEmbed';
 import { ShareButton } from '@/components/ShareButton';
 import { BookCta } from '@/components/BookCta';
 
+const staticExport = process.env.STATIC_EXPORT === '1';
+const placeholderId = '_';
+
 export async function generateStaticParams() {
-  // A static export (GitHub Pages) must build at least one turf page, so with
-  // no backend reachable at build time it builds a placeholder that 404s.
-  const none = process.env.STATIC_EXPORT === '1' ? [{ id: '_' }] : [];
+  // Keep the dynamic route exportable even when there are no turfs.
+  const none = staticExport ? [{ id: placeholderId }] : [];
+  if (staticExport && !process.env.NEXT_PUBLIC_API_BASE) return none;
   try {
     const turfs = await getTurfs();
     return turfs.length ? turfs.map((t) => ({ id: t.id })) : none;
@@ -24,6 +28,17 @@ export async function generateStaticParams() {
 
 export default async function TurfDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+
+  // The placeholder has no data. Render it directly so the static exporter
+  // never has to fetch slots or resolve a thrown notFound() for this path.
+  if (staticExport && id === placeholderId) {
+    return (
+      <>
+        <meta name="robots" content="noindex" />
+        <NotFound />
+      </>
+    );
+  }
 
   const tonight = nightKey();
   const [turfs, slots] = await Promise.all([getTurfs(), getSlots(tonight)]).catch(() => [[], []] as const);
