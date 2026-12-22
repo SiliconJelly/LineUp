@@ -11,6 +11,29 @@ import * as pay from './payments.service.js';
 const originOf = (req: Request) => `${req.protocol}://${req.get('host') ?? 'localhost'}`;
 const TXN = /^\d{10,30}$/;
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
+const attr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/**
+ * Sends the customer back. Chrome on Android drops a redirect to an app link
+ * that no tap started (SSLCommerz's "Please wait" page submits itself), which
+ * left people stuck on that page, so an app link gets a page that tries it and
+ * an Open LineUp button, whose tap Chrome always follows.
+ */
+function bounce(res: Response, dest: string, origin: string): void {
+  if (dest.startsWith(`${origin}/`)) return res.redirect(303, dest);
+  const href = attr(dest);
+  res
+    .status(200)
+    .type('html')
+    .send(
+      `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
+        `<meta http-equiv="refresh" content="0;url=${href}"><title>Back to LineUp</title></head>` +
+        `<body style="font-family:sans-serif;text-align:center;padding:48px 24px;background:#0B0D0C;color:#EEF2E6">` +
+        `<p style="font-size:20px">Back to LineUp</p>` +
+        `<a href="${href}" style="display:inline-block;margin-top:16px;padding:16px 32px;border-radius:999px;background:#C6F432;color:#0B0D0C;font-size:18px;font-weight:600;text-decoration:none">Open LineUp</a>` +
+        `<p style="margin-top:24px;color:#9AA39A">See how your payment went in the app.</p></body></html>`,
+    );
+}
 
 /** GET /api/payments/methods: which ways to pay this server offers. */
 export function methods(_req: Request, res: Response): void {
@@ -57,7 +80,7 @@ export async function paymentReturn(req: Request, res: Response): Promise<void> 
   const txn = str(req.query.txn);
   const to = str(req.query.to) || 'lineup://payments/return';
   await pay.settleOnReturn(outcome, txn);
-  res.redirect(303, pay.returnDestination({ outcome, txn, to, origin: originOf(req) }));
+  bounce(res, pay.returnDestination({ outcome, txn, to, origin: originOf(req) }), originOf(req));
 }
 
 /** GET /api/payments/bkash/callback?txn=...&to=...&paymentID=...&status=success|failure|cancel */
@@ -67,7 +90,7 @@ export async function bkashCallback(req: Request, res: Response): Promise<void> 
   // bKash's callback says paymentID; its JSON says paymentId.
   const paymentId = str(req.query.paymentID) || str(req.query.paymentId);
   const outcome = await pay.bkashCallback({ paymentId, status: str(req.query.status), txn });
-  res.redirect(303, pay.returnDestination({ outcome, txn, to, origin: originOf(req) }));
+  bounce(res, pay.returnDestination({ outcome, txn, to, origin: originOf(req) }), originOf(req));
 }
 
 /** POST /api/payments/banglaqr/notify: a Bangla QR acquirer says a QR was paid (signed; see lib/banglaqr.ts). */
